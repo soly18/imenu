@@ -30,7 +30,9 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows] = await pool.execute(
     `SELECT mi.id, mi.group_id AS groupId, mi.code, mi.name_primary AS namePrimary,
             mi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu, mi.price, mi.price_takeaway AS priceTakeaway,
-            mi.vat_rate AS vatRate, mi.has_choices AS hasChoices,
+            mi.vat_rate AS vatRate,
+            EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = mi.id AND cg.is_active = 1) AS hasChoices,
+            (SELECT GROUP_CONCAT(ig.group_id) FROM item_choice_groups ig WHERE ig.item_id = mi.id) AS choiceGroupIds,
             mi.is_combo AS isCombo, mi.is_pizza AS isPizza,
             mi.weight_item AS weightItem, mi.barcode, mi.image_url AS imageUrl, mi.icon, mi.is_active AS isActive, mi.sort_order AS sortOrder
      FROM menu_items mi
@@ -42,15 +44,92 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
   return res.json(rows);
 });
 
-// GET /api/menu/items/:id/choices
+// GET /api/menu/items/:id/choices  → option groups of the item, each with its options
 router.get('/items/:id/choices', authenticate, async (req: AuthRequest, res: Response) => {
-  const [rows] = await pool.execute(
-    `SELECT id, name_primary AS namePrimary, name_secondary AS nameSecondary, name_ar AS nameAr, name_ru AS nameRu,
-            extra_price AS extraPrice, sort_order AS sortOrder
-     FROM menu_choices WHERE item_id = ? AND is_active = 1 ORDER BY sort_order`,
-    [req.params.id]
-  );
-  return res.json(rows);
+  const [groups]: any = await pool.execute(
+    `SELECT cg.id, cg.name_primary AS namePrimary, cg.name_secondary AS nameSecondary, cg.name_ar AS nameAr, cg.name_ru AS nameRu,
+            cg.is_mandatory AS isMandatory, cg.max_allowed AS maxAllowed
+       FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id
+      WHERE ig.item_id = ? AND cg.is_active = 1 AND cg.branch_id = ? ORDER BY ig.sort_order, cg.sort_order, cg.id`,
+    [req.params.id, req.user!.branchId]);
+  return res.json(await withOptions(groups, false));
+});
+
+async function withOptions(groups: any[], includeInactive: boolean) {
+  if (!groups.length) return groups;
+  const [opts]: any = await pool.query(
+    `SELECT id, group_id AS groupId, name_primary AS namePrimary, name_secondary AS nameSecondary, name_ar AS nameAr, name_ru AS nameRu,
+            extra_price AS extraPrice, is_active AS isActive
+       FROM choice_options WHERE group_id IN (?) ${includeInactive ? '' : 'AND is_active = 1'} ORDER BY sort_order, id`, [groups.map((g) => g.id)]);
+  for (const g of groups) { g.isMandatory = !!g.isMandatory; g.options = opts.filter((o: any) => o.groupId === g.id).map((o: any) => ({ ...o, extraPrice: Number(o.extraPrice), isActive: !!o.isActive })); }
+  return groups;
+}
+
+// GET /api/menu/choice-groups  (back office)
+router.get('/choice-groups', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const [groups]: any = await pool.execute(
+    `SELECT cg.id, cg.name_primary AS namePrimary, cg.name_secondary AS nameSecondary, cg.name_ar AS nameAr, cg.name_ru AS nameRu,
+            cg.is_mandatory AS isMandatory, cg.max_allowed AS maxAllowed, cg.is_active AS isActive,
+            (SELECT COUNT(*) FROM item_choice_groups ig WHERE ig.group_id = cg.id) AS itemCount
+       FROM choice_groups cg WHERE cg.branch_id = ? ORDER BY cg.sort_order, cg.id`, [req.user!.branchId]);
+  for (const g of groups) g.isActive = !!g.isActive;
+  return res.json(await withOptions(groups, true));
+});
+
+async function saveChoiceGroup(req: AuthRequest, res: Response, id: number | null) {
+  const b = req.body || {}; const name = clip(b.namePrimary, 100);
+  if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
+  const opts: any[] = Array.isArray(b.options) ? b.options : [];
+  for (const o of opts) {
+    if (!clip(o.namePrimary, 100)) return res.status(400).json({ code: 'NAME_REQUIRED' });
+    const p = Number(o.extraPrice ?? 0); if (!Number.isFinite(p) || p < 0) return res.status(400).json({ code: 'BAD_PRICE' });
+  }
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const max = Math.max(0, Math.floor(Number(b.maxAllowed) || 0));
+    if (id === null) {
+      const [r]: any = await conn.execute(
+        'INSERT INTO choice_groups (branch_id, name_primary, name_secondary, name_ar, name_ru, is_mandatory, max_allowed) VALUES (?,?,?,?,?,?,?)',
+        [req.user!.branchId, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), b.isMandatory ? 1 : 0, max]);
+      id = r.insertId as number;
+    } else {
+      const [r]: any = await conn.execute(
+        'UPDATE choice_groups SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, is_mandatory=?, max_allowed=?, is_active=? WHERE id=? AND branch_id=?',
+        [name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), b.isMandatory ? 1 : 0, max, b.isActive === false ? 0 : 1, id, req.user!.branchId]);
+      if (!r.affectedRows) { await conn.rollback(); return res.status(404).json({ code: 'NOT_FOUND' }); }
+    }
+    // options: update the ones sent, add new ones, hide (never delete) the ones left out — old orders still point to them
+    const keep: number[] = [];
+    let order = 0;
+    for (const o of opts) {
+      const vals = [clip(o.namePrimary, 100), clip(o.nameSecondary, 100), clip(o.nameAr, 200), clip(o.nameRu, 200), Number(o.extraPrice) || 0, order++, o.isActive === false ? 0 : 1];
+      if (o.id) {
+        const [r]: any = await conn.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, extra_price=?, sort_order=?, is_active=? WHERE id=? AND group_id=?', [...vals, o.id, id]);
+        if (r.affectedRows) keep.push(Number(o.id));
+      } else {
+        const [r]: any = await conn.execute('INSERT INTO choice_options (name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order, is_active, group_id) VALUES (?,?,?,?,?,?,?,?)', [...vals, id]);
+        keep.push(r.insertId);
+      }
+    }
+    await conn.query('UPDATE choice_options SET is_active = 0 WHERE group_id = ?' + (keep.length ? ' AND id NOT IN (?)' : ''), keep.length ? [id, keep] : [id]);
+    await conn.commit();
+    return res.json({ id });
+  } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+}
+router.post('/choice-groups', authenticate, requireRole('admin', 'manager'), (req: AuthRequest, res: Response) => saveChoiceGroup(req, res, null));
+router.put('/choice-groups/:id', authenticate, requireRole('admin', 'manager'), (req: AuthRequest, res: Response) => saveChoiceGroup(req, res, Number(req.params.id)));
+
+// PUT /api/menu/items/:id/choice-groups  { groupIds: [..] }  → which option groups this item offers
+router.put('/items/:id/choice-groups', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const ids: number[] = (Array.isArray(req.body?.groupIds) ? req.body.groupIds : []).map(Number).filter(Number.isInteger);
+  const [own]: any = await pool.execute('SELECT mi.id FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mi.id = ? AND mg.branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!own.length) return res.status(404).json({ code: 'NOT_FOUND' });
+  let valid: number[] = [];
+  if (ids.length) { const [g]: any = await pool.query('SELECT id FROM choice_groups WHERE id IN (?) AND branch_id = ?', [ids, req.user!.branchId]); valid = g.map((x: any) => x.id); }
+  await pool.execute('DELETE FROM item_choice_groups WHERE item_id = ?', [req.params.id]);
+  let n = 0; for (const gid of valid) await pool.execute('INSERT INTO item_choice_groups (item_id, group_id, sort_order) VALUES (?,?,?)', [req.params.id, gid, n++]);
+  return res.json({ success: true });
 });
 
 const clip = (v: any, n: number) => { const t = String(v ?? '').trim().slice(0, n); return t || null; };

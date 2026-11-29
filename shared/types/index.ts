@@ -74,6 +74,28 @@ export interface MenuItem {
   weightItem: boolean;
 }
 
+export interface ChoiceOption {
+  id: number;
+  groupId: number;
+  namePrimary: string;
+  nameSecondary?: string | null;
+  nameAr?: string | null;
+  nameRu?: string | null;
+  extraPrice: number;
+}
+
+export interface ChoiceGroup {
+  id: number;
+  namePrimary: string;
+  nameSecondary?: string | null;
+  nameAr?: string | null;
+  nameRu?: string | null;
+  isMandatory: boolean;
+  maxAllowed: number;           // 0 = no limit
+  options: ChoiceOption[];
+}
+
+/** @deprecated replaced by ChoiceGroup / ChoiceOption */
 export interface MenuChoice {
   id: number;
   itemId: number;

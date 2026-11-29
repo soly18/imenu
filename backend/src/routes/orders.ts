@@ -89,13 +89,15 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   );
   const [choiceRows]: any = await pool.execute(
     `SELECT oic.order_item_id AS orderItemId, oic.choice_id AS choiceId,
-            oic.name_primary AS namePrimary, mc.name_secondary AS nameSecondary, mc.name_ar AS nameAr, mc.name_ru AS nameRu, oic.extra_price AS extraPrice
+            oic.name_primary AS namePrimary, co.name_secondary AS nameSecondary, co.name_ar AS nameAr, co.name_ru AS nameRu, oic.extra_price AS extraPrice
      FROM order_item_choices oic JOIN order_items oi ON oi.id = oic.order_item_id
-     LEFT JOIN menu_choices mc ON mc.id = oic.choice_id
+     LEFT JOIN choice_options co ON co.id = oic.choice_id
      WHERE oi.order_id = ?`,
     [req.params.id]
   );
   for (const it of items) it.choices = choiceRows.filter((c: any) => c.orderItemId === it.id);
+  // the line price shown includes its paid options (stored total_price stays the base price × quantity; recalcOrder adds the options)
+  for (const it of items) it.totalPrice = round2(Number(it.totalPrice) + it.choices.reduce((n: number, c: any) => n + Number(c.extraPrice || 0), 0) * Number(it.quantity));
 
   const [discounts]: any = await pool.execute(
     `SELECT * FROM order_discounts WHERE order_id = ?`,
@@ -159,6 +161,24 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   if (!menu.length) return res.status(404).json({ error: 'Menu item not found' });
   const m = menu[0];
 
+  // Validate the selected options against the item's option groups (mandatory / max rules) before creating the line
+  const picked: number[] = (Array.isArray(choices) ? choices : []).map((c: any) => Number(c.choiceId ?? c)).filter((n: number) => Number.isInteger(n));
+  const [groups]: any = await pool.execute(
+    `SELECT cg.id, cg.is_mandatory AS mandatory, cg.max_allowed AS maxAllowed
+       FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = ? AND cg.is_active = 1`, [m.id]);
+  const options: any[] = [];
+  if (picked.length) {
+    const [rows]: any = await pool.query(
+      `SELECT co.id, co.group_id AS groupId, co.name_primary, co.extra_price FROM choice_options co
+        JOIN item_choice_groups ig ON ig.group_id = co.group_id AND ig.item_id = ? WHERE co.id IN (?) AND co.is_active = 1`, [m.id, picked]);
+    options.push(...rows);
+  }
+  for (const g of groups) {
+    const n = options.filter((o) => o.groupId === g.id).length;
+    if (g.mandatory && n === 0) return res.status(400).json({ code: 'CHOICE_REQUIRED', groupId: g.id });
+    if (g.maxAllowed > 0 && n > g.maxAllowed) return res.status(400).json({ code: 'CHOICE_TOO_MANY', groupId: g.id });
+  }
+
   const [itemRes]: any = await pool.execute(
     `INSERT INTO order_items (order_id, menu_item_id, name_primary, name_secondary, quantity, unit_price, total_price, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -166,18 +186,10 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
      round2(Number(m.price) * quantity), notes || null]
   );
   const orderItemId = itemRes.insertId;
-
-  for (const c of Array.isArray(choices) ? choices : []) {
-    const [rows]: any = await pool.execute(
-      `SELECT id, name_primary, extra_price FROM menu_choices WHERE id = ? AND item_id = ? AND is_active = 1`,
-      [c.choiceId, m.id]
-    );
-    if (rows.length) {
-      await pool.execute(
-        `INSERT INTO order_item_choices (order_item_id, choice_id, name_primary, extra_price) VALUES (?, ?, ?, ?)`,
-        [orderItemId, rows[0].id, rows[0].name_primary, rows[0].extra_price]
-      );
-    }
+  for (const o of options) {
+    await pool.execute(
+      `INSERT INTO order_item_choices (order_item_id, choice_id, name_primary, extra_price) VALUES (?, ?, ?, ?)`,
+      [orderItemId, o.id, o.name_primary, o.extra_price]);
   }
 
   await recalcOrder(req.params.id);

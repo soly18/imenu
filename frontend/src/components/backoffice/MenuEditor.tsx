@@ -78,6 +78,8 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
   const [image, setImage] = useState<string | null>(row.imageUrl || null);       // saved picture (URL)
   const [pending, setPending] = useState<string | null>(null);                    // new picture (data URL), uploaded on save
   const [removeImg, setRemoveImg] = useState(false);
+  const { data: optionGroups = [] } = useQuery({ queryKey: ['choice-groups'], queryFn: () => menuApi.choiceGroups(), enabled: mode === 'items' });
+  const [optIds, setOptIds] = useState<number[]>(() => String(row.choiceGroupIds || '').split(',').filter(Boolean).map(Number));
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const kind = mode;
@@ -94,6 +96,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
       let id = row.id as number;
       if (mode === 'groups') { if (isNew) id = (await menuApi.createGroup(body)).id; else await menuApi.updateGroup(id, body); }
       else { if (isNew) id = (await menuApi.createItem(body)).id; else await menuApi.updateItem(id, body); }
+      if (mode === 'items') await menuApi.setItemChoiceGroups(id, optIds);
       if (pending) await menuApi.uploadImage(kind, id, pending);
       else if (removeImg && row.imageUrl) await menuApi.deleteImage(kind, id);
     },
@@ -164,6 +167,19 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
               <input type="color" value={f.color || '#cccccc'} onChange={(e) => set('color', e.target.value)} className="w-14 h-11 rounded-lg border border-gray-300 dark:border-gray-600 bg-transparent" />
               {f.color && <button type="button" onClick={() => set('color', '')} className="text-sm text-gray-500 underline">{t('menuEditor.noIcon')}</button>}
             </div></div>
+        )}
+
+        {mode === 'items' && optionGroups.length > 0 && (
+          <div>
+            <span className={label}>{t('choices.attach')}</span>
+            <div className="flex flex-wrap gap-2">
+              {optionGroups.filter((g: any) => g.isActive || optIds.includes(g.id)).map((g: any) => {
+                const on = optIds.includes(g.id);
+                return <button key={g.id} type="button" aria-pressed={on} onClick={() => setOptIds((p) => on ? p.filter((x) => x !== g.id) : [...p, g.id])}
+                  className={`min-h-[40px] px-3 rounded-full border text-sm ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{g.namePrimary}</button>;
+              })}
+            </div>
+          </div>
         )}
 
         <label className="flex items-center gap-3 min-h-[44px] text-gray-800 dark:text-gray-100">

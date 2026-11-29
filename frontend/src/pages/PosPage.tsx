@@ -10,6 +10,7 @@ import { usePosStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
 import { mediaUrl } from '@/api/client';
 import MenuThumb from '@/components/common/MenuThumb';
+import ChoicePicker from '@/components/common/ChoicePicker';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
 
 // ── Order Item Row ────────────────────────────────────────────
@@ -141,7 +142,9 @@ export default function PosPage() {
     setItems(order.items);
   };
 
-  const handleAddItem = async (item: MenuItem) => {
+  const [picking, setPicking] = useState<{ item: MenuItem; groups: any[] } | null>(null);
+
+  const addToOrder = async (item: MenuItem, choices: number[] = []) => {
     try {
       let currentOrderId = orderId;
       if (!currentOrderId) {
@@ -149,11 +152,19 @@ export default function PosPage() {
         currentOrderId = res.id as number;
         setOrderId(currentOrderId);
       }
-      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: 1, unitPrice: item.price });
+      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: 1, unitPrice: item.price, choices: choices.map((choiceId) => ({ choiceId })) });
       await refresh(currentOrderId);
     } catch {
       toast.error(t('common.error'));
     }
+  };
+
+  const handleAddItem = async (item: MenuItem) => {
+    if (!item.hasChoices) return addToOrder(item);
+    try {
+      const groups = await menuApi.choices(item.id);
+      if (groups.length) setPicking({ item, groups }); else await addToOrder(item);
+    } catch { toast.error(t('common.error')); }
   };
 
   const handleVoid = async (itemId: number) => {
@@ -224,6 +235,9 @@ export default function PosPage() {
           )}
         </DragScroll>
       </div>
+
+      {picking && <ChoicePicker item={picking.item} groups={picking.groups} onCancel={() => setPicking(null)}
+        onConfirm={(ids) => { const it = picking.item; setPicking(null); addToOrder(it, ids); }} />}
 
       {!cartOpen && (
         <button onClick={() => setCartOpen(true)}

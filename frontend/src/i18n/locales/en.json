@@ -73,7 +73,8 @@
     "settings": "Settings",
     "members": "Members",
     "printers": "Printers",
-    "comingSoon": "Coming soon"
+    "comingSoon": "Coming soon",
+    "options": "Options"
   },
   "common": {
     "save": "Save",
@@ -374,5 +375,21 @@
       "BAD_IMAGE": "Could not read this picture",
       "IMAGE_TOO_BIG": "Picture is too big"
     }
+  },
+  "choices": {
+    "required": "Required",
+    "optional": "Optional",
+    "max": "max",
+    "usedBy": "{{count}} items",
+    "newGroup": "New option group",
+    "help": "Option groups (sides, toppings, cooking level…) are shared: build one here, then attach it to any item from the item screen.",
+    "mandatory": "Customer must choose",
+    "maxAllowed": "Max choices (0 = no limit)",
+    "options": "Options",
+    "extraPrice": "Extra price",
+    "addOption": "Add option",
+    "attach": "Option groups offered with this item",
+    "add": "Add to order",
+    "pickRequired": "Choose: {{name}}"
   }
 }

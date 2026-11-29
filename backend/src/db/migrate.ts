@@ -122,6 +122,43 @@ const migrations: string[] = [
     FOREIGN KEY (item_id) REFERENCES menu_items(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+  // Option groups (e.g. "Side dish", "Toppings"): shared by many items, with mandatory / max-allowed rules
+  `CREATE TABLE IF NOT EXISTS choice_groups (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id       INT NOT NULL,
+    name_primary    VARCHAR(200) NOT NULL,
+    name_secondary  VARCHAR(200),
+    name_ar         VARCHAR(200),
+    name_ru         VARCHAR(200),
+    is_mandatory    BOOLEAN DEFAULT FALSE,
+    max_allowed     INT DEFAULT 0,          -- 0 = no limit
+    sort_order      INT DEFAULT 0,
+    is_active       BOOLEAN DEFAULT TRUE,
+    FOREIGN KEY (branch_id) REFERENCES branches(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS choice_options (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    group_id        INT NOT NULL,
+    name_primary    VARCHAR(200) NOT NULL,
+    name_secondary  VARCHAR(200),
+    name_ar         VARCHAR(200),
+    name_ru         VARCHAR(200),
+    extra_price     DECIMAL(8,2) DEFAULT 0,
+    sort_order      INT DEFAULT 0,
+    is_active       BOOLEAN DEFAULT TRUE,
+    FOREIGN KEY (group_id) REFERENCES choice_groups(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS item_choice_groups (
+    item_id         INT NOT NULL,
+    group_id        INT NOT NULL,
+    sort_order      INT DEFAULT 0,
+    PRIMARY KEY (item_id, group_id),
+    FOREIGN KEY (item_id) REFERENCES menu_items(id) ON DELETE CASCADE,
+    FOREIGN KEY (group_id) REFERENCES choice_groups(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   `CREATE TABLE IF NOT EXISTS combo_components (
     id              INT AUTO_INCREMENT PRIMARY KEY,
     combo_item_id   INT NOT NULL,
@@ -402,6 +439,19 @@ async function upgrades(conn: any) {
         console.log(`  ↑ ${table}.${col} added`);
       }
     }
+  }
+  // Old flat per-item add-ons (menu_choices) become one option group per item, keeping the same ids for existing orders
+  const [flat]: any = await conn.execute(
+    `SELECT DISTINCT mc.item_id, mg.branch_id FROM menu_choices mc JOIN menu_items mi ON mi.id = mc.item_id JOIN menu_groups mg ON mg.id = mi.group_id
+      WHERE mc.item_id NOT IN (SELECT item_id FROM item_choice_groups)`);
+  for (const f of flat) {
+    const [g]: any = await conn.execute('INSERT INTO choice_groups (branch_id, name_primary, name_secondary, name_ar, name_ru) VALUES (?, ?, ?, ?, ?)',
+      [f.branch_id, 'תוספות', 'Extras', 'إضافات', 'Добавки']);
+    await conn.execute(
+      `INSERT IGNORE INTO choice_options (id, group_id, name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order, is_active)
+       SELECT id, ?, name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order, is_active FROM menu_choices WHERE item_id = ?`, [g.insertId, f.item_id]);
+    await conn.execute('INSERT INTO item_choice_groups (item_id, group_id) VALUES (?, ?)', [f.item_id, g.insertId]);
+    console.log(`  ↑ add-ons of item ${f.item_id} moved to option groups`);
   }
   // Fill the demo menu (only where still empty, so real translations are never overwritten)
   for (const [code, [ar, ru]] of Object.entries(DEMO_ITEMS))

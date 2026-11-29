@@ -130,6 +130,7 @@ separate database), imported with the same tool and a different `--customer`.
 | `itemsgroups` (`GroupprimeLang`, `GroupsecLang`, `groupColor`, `place`, `groupActive`, `imageName`) | menu groups. `parentGroup` sub-groups are imported as normal groups (the new menu has one level) |
 | `items` (`primeLang`, `secLang`, `price`, `takeawayPrice`, `ItemGroupID`, `itemPlace`, `itemActive`, `iBarcode`, `ItemImage`) | menu items |
 | `items_unicode` (`iu_itemID`, `iu_name`) | Arabic / Russian item names (language detected from the script of the text) |
+| `choice`, `choice_details`, `items_choice` | option groups + options (see below) |
 | `employees` (`empPrimeLang`, `employeeIdent`, `EmployeeActive`, `empGroupID`) + `employeesgroups` | employees. `employeeIdent` (the code typed at login in the old system) becomes the PIN if it is 3–8 digits and unique. Role guessed from the group name (manager / cashier, else waiter); nobody becomes admin |
 
 ### Pictures
@@ -138,5 +139,17 @@ The old system stores only a path relative to its program folder (e.g. `\images\
 2. Run the import again: pictures are matched by path (or by file name, case-insensitive) and copied into `backend/uploads/menu/`.
 The preview report says how many were copied and how many were referenced but not found.
 
+### Choices / add-ons
+The old `choice` table holds both groups and options, so the importer works out which is which:
+- a choice that has rows in `choice_details` (as `choiceID1`) or is another choice's `parentChoice` is an **option group**; its `choiceID2` / child rows are its **options** (with `price` as the extra price);
+- `isMandatory` and `maxAllowed` become the group's *must choose* and *max choices* rules;
+- `items_choice` attaches a group to an item. A choice with no children attached straight to an item is a loose add-on: items sharing the same loose add-ons share one auto-created **Extras** group.
+
+In the new system these are **Back Office → Options**: groups are shared, attached to items from the item screen, translated to Arabic/Russian there, and offered on the POS in a picker (required groups block *Add to order* until chosen). Only imported groups are replaced on re-import; groups you build by hand stay. Please check mandatory / max-allowed on a few real items after the first import, since the old rules were never visible to us.
+
+Older flat per-item add-ons (the previous `menu_choices` table) are converted automatically into one group per item at the next `npm run migrate`.
+
+`choice_3338`, `choice_4531` and `add_items_choice` look like per-customer or history copies and are not imported.
+
 ### Not imported yet
-Choices / add-ons (`choice`, `items_choice`), pizza and combo definitions, discounts, members, order history, payments. These need their own screens in the new system first.
+Pizza and combo definitions, discounts, members, order history, payments. These need their own screens in the new system first.

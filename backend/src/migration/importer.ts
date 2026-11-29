@@ -341,6 +341,81 @@ export async function importMasters(opts: {
     await deactivateMissing(r, 'employee', seen, 'employees');
   }
 
+  // ── Choices / add-ons ─────────────────────────────────────────────────────
+  // Old model: `choice` rows are both groups and options. A row listed as choiceID1 in choice_details (or used as parentChoice)
+  // is a GROUP, its choiceID2 rows are its OPTIONS. items_choice links an item to a group (or, if the row is a plain option,
+  // directly to the item: those are collected into an "Extras" group).
+  const tChoice = findTable(profile, ['choice']), tDet = findTable(profile, ['choice_details']), tIc = findTable(profile, ['items_choice']);
+  if (tChoice && tIc) {
+    const r = blank('choices → option groups'); report.entities.push(r); r.source = tChoice.name;
+    const has = (c: string) => tChoice.columns.some((x) => x.name.toLowerCase() === c.toLowerCase());
+    const rows = await q(`SELECT * FROM \`${tChoice.name}\``); r.found = rows.length;
+    const byId = new Map<string, any>(rows.map((x: any) => [str(x.choiceID), x]));
+    const details = tDet ? await q(`SELECT choiceID1, choiceID2 FROM \`${tDet.name}\``) : [];
+    const links = await q(`SELECT itemID, choiceID FROM \`${tIc.name}\``);
+    const kids = new Map<string, string[]>();
+    const addKid = (g: string, o: string) => { if (g && g !== '0' && o && byId.has(o) && g !== o) { const a = kids.get(g) || []; if (!a.includes(o)) a.push(o); kids.set(g, a); } };
+    for (const d of details) addKid(str(d.choiceID1), str(d.choiceID2));
+    if (has('parentChoice')) for (const x of rows) addKid(str(x.parentChoice), str(x.choiceID));
+    const isGroup = (id: string) => kids.has(id);
+    const nameOf = (x: any) => ({ a: str(x.primeLang, 100) || `Choice ${x.choiceID}`, b: str(x.secLang, 100) });
+    const seen = new Set<string>(), seenOpt = new Set<string>();
+    const groupNew = new Map<string, number>();
+    const saveGroup = async (key: string, name: { a: string; b: string }, mandatory: boolean, max: number, active: boolean) => {
+      seen.add(key);
+      let nid = await map.get('choicegroup', key);
+      if (nid) { r.updated++; if (!dryRun) await db.execute('UPDATE choice_groups SET name_primary=?, name_secondary=?, is_mandatory=?, max_allowed=?, is_active=? WHERE id=?', [name.a, name.b || null, mandatory ? 1 : 0, max, active ? 1 : 0, nid]); }
+      else { r.created++; if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO choice_groups (branch_id, name_primary, name_secondary, is_mandatory, max_allowed, is_active) VALUES (?,?,?,?,?,?)', [branchId, name.a, name.b || null, mandatory ? 1 : 0, max, active ? 1 : 0]); nid = ins.insertId; } }
+      if (nid) { groupNew.set(key, nid); await map.set('choicegroup', key, nid); }
+      return nid;
+    };
+    const saveOption = async (gnid: number | null | undefined, key: string, x: any, order: number) => {
+      seenOpt.add(key);
+      const price = Number.isFinite(num(x.price)) ? num(x.price) : 0, nm = nameOf(x), act = truthy(x.choiceActive);
+      let nid = await map.get('choiceoption', key);
+      if (nid) { if (!dryRun) await db.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, extra_price=?, sort_order=?, is_active=? WHERE id=?', [nm.a, nm.b || null, price, order, act ? 1 : 0, nid]); }
+      else if (!dryRun && gnid) { const [ins]: any = await db.execute('INSERT INTO choice_options (group_id, name_primary, name_secondary, extra_price, sort_order, is_active) VALUES (?,?,?,?,?,?)', [gnid, nm.a, nm.b || null, price, order, act ? 1 : 0]); nid = ins.insertId; }
+      if (nid) await map.set('choiceoption', key, nid);
+    };
+    for (const [gid, opts] of kids) {
+      const g = byId.get(gid); if (!g) continue;
+      const gn = await saveGroup(`g${gid}`, nameOf(g), Number(g.isMandatory) > 0, Math.max(0, Number(g.maxAllowed) || 0), truthy(g.choiceActive));
+      let i = 0; for (const o of opts) await saveOption(gn, `o${gid}_${o}`, byId.get(o), i++);
+      sample(r, { group: nameOf(g).a, options: opts.length });
+    }
+    // item links
+    const extras = new Map<string, string[]>();      // item -> loose option ids
+    let linked = 0, skippedLinks = 0;
+    const itemIds = new Map<string, number>(); for (const m of await map.allMapped('item')) itemIds.set(m.legacy_id, m.new_id);
+    const wanted = new Map<number, number[]>();
+    for (const l of links) {
+      const it = str(l.itemID), ch = str(l.choiceID);
+      if (!byId.has(ch)) { skippedLinks++; continue; }
+      if (isGroup(ch)) { const nid = groupNew.get(`g${ch}`) ?? (await map.get('choicegroup', `g${ch}`)); const inew = itemIds.get(it); if (nid && inew) { (wanted.get(inew) || wanted.set(inew, []).get(inew)!).push(nid); linked++; } else if (!dryRun) skippedLinks++; }
+      else (extras.get(it) || extras.set(it, []).get(it)!).push(ch);
+    }
+    // loose options: items sharing the same set of options share one "Extras" group
+    const sets = new Map<string, string[]>();
+    for (const [it, ch] of extras) { const k = [...new Set(ch)].sort().join(','); (sets.get(k) || sets.set(k, []).get(k)!).push(it); }
+    let n = 0;
+    for (const [k, its] of sets) {
+      const members = k.split(',');
+      const gn = await saveGroup(`x${k}`, { a: 'תוספות', b: 'Extras' }, false, 0, true); n++;
+      let i = 0; for (const o of members) await saveOption(gn, `x${k}_${o}`, byId.get(o), i++);
+      for (const it of its) { const inew = itemIds.get(it); if (gn && inew) { (wanted.get(inew) || wanted.set(inew, []).get(inew)!).push(gn); linked++; } }
+    }
+    if (!dryRun) for (const [inew, gl] of wanted) {
+      // only imported links are replaced; groups attached by hand in the new system stay
+      const imported = new Set<number>((await map.allMapped('choicegroup')).map((m) => m.new_id));
+      const [cur]: any = await db.execute('SELECT group_id FROM item_choice_groups WHERE item_id = ?', [inew]);
+      for (const c of cur) if (imported.has(c.group_id) && !gl.includes(c.group_id)) await db.execute('DELETE FROM item_choice_groups WHERE item_id=? AND group_id=?', [inew, c.group_id]);
+      let o = 0; for (const gid of new Set(gl)) await db.execute('INSERT INTO item_choice_groups (item_id, group_id, sort_order) VALUES (?,?,?) ON DUPLICATE KEY UPDATE sort_order=VALUES(sort_order)', [inew, gid, o++]);
+    }
+    await deactivateMissing(r, 'choicegroup', seen, 'choice_groups');
+    r.notes.push(`${kids.size} option groups + ${n} "Extras" groups built; ${linked} item↔group links${skippedLinks ? `, ${skippedLinks} links skipped (unknown choice or item)` : ''}.`);
+    r.notes.push('Group = a choice used in choice_details / as parentChoice. Check mandatory + max-allowed on the Back Office → Options screen. Translations (Arabic/Russian) are added there.');
+  }
+
   report.ok = report.entities.some((e) => e.found > 0);
   return report;
 }

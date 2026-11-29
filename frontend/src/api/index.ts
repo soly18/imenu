@@ -25,6 +25,10 @@ export const menuApi = {
   items: (groupId?: number, all = false) =>
     api.get<MenuItem[]>('/menu/items', { params: { ...(groupId ? { groupId } : {}), ...(all ? { all: 1 } : {}) } }).then(r => r.data),
   choices: (itemId: number) => api.get(`/menu/items/${itemId}/choices`).then(r => r.data),
+  choiceGroups: () => api.get<any[]>('/menu/choice-groups').then(r => r.data),
+  createChoiceGroup: (data: any) => api.post<{ id: number }>('/menu/choice-groups', data).then(r => r.data),
+  updateChoiceGroup: (id: number, data: any) => api.put(`/menu/choice-groups/${id}`, data).then(r => r.data),
+  setItemChoiceGroups: (itemId: number, groupIds: number[]) => api.put(`/menu/items/${itemId}/choice-groups`, { groupIds }).then(r => r.data),
   createItem: (data: any) => api.post<{ id: number }>('/menu/items', data).then(r => r.data),
   updateItem: (id: number, data: any) => api.put(`/menu/items/${id}`, data).then(r => r.data),
   createGroup: (data: any) => api.post<{ id: number }>('/menu/groups', data).then(r => r.data),
