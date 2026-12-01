@@ -395,6 +395,8 @@
     "attach": "Option groups offered with this item",
     "add": "Add to order",
     "pickRequired": "Choose: {{name}}",
-    "itemsUsing": "Items that offer this group"
+    "itemsUsing": "Items that offer this group",
+    "edit": "Change options",
+    "alreadySent": "Already sent to the kitchen — it can't be changed"
   }
 }

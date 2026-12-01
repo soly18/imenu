@@ -82,7 +82,8 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
     `SELECT oi.id, oi.order_id AS orderId, oi.menu_item_id AS menuItemId,
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu,
             oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice,
-            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen
+            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen,
+            EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = oi.menu_item_id AND cg.is_active = 1) AS hasChoices
      FROM order_items oi LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
      WHERE oi.order_id = ? AND oi.is_voided = 0 ORDER BY oi.id`,
     [req.params.id]
@@ -96,6 +97,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
     [req.params.id]
   );
   for (const it of items) it.choices = choiceRows.filter((c: any) => c.orderItemId === it.id);
+  for (const it of items) { it.hasChoices = !!it.hasChoices; it.sentToKitchen = !!it.sentToKitchen; }
   // the line price shown includes its paid options (stored total_price stays the base price × quantity; recalcOrder adds the options)
   for (const it of items) it.totalPrice = round2(Number(it.totalPrice) + it.choices.reduce((n: number, c: any) => n + Number(c.extraPrice || 0), 0) * Number(it.quantity));
 
@@ -163,21 +165,9 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
 
   // Validate the selected options against the item's option groups (mandatory / max rules) before creating the line
   const picked: number[] = (Array.isArray(choices) ? choices : []).map((c: any) => Number(c.choiceId ?? c)).filter((n: number) => Number.isInteger(n));
-  const [groups]: any = await pool.execute(
-    `SELECT cg.id, cg.is_mandatory AS mandatory, cg.max_allowed AS maxAllowed
-       FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = ? AND cg.is_active = 1`, [m.id]);
-  const options: any[] = [];
-  if (picked.length) {
-    const [rows]: any = await pool.query(
-      `SELECT co.id, co.group_id AS groupId, co.name_primary, co.extra_price FROM choice_options co
-        JOIN item_choice_groups ig ON ig.group_id = co.group_id AND ig.item_id = ? WHERE co.id IN (?) AND co.is_active = 1`, [m.id, picked]);
-    options.push(...rows);
-  }
-  for (const g of groups) {
-    const n = options.filter((o) => o.groupId === g.id).length;
-    if (g.mandatory && n === 0) return res.status(400).json({ code: 'CHOICE_REQUIRED', groupId: g.id });
-    if (g.maxAllowed > 0 && n > g.maxAllowed) return res.status(400).json({ code: 'CHOICE_TOO_MANY', groupId: g.id });
-  }
+  const chk = await pickOptions(m.id, picked);
+  if ('error' in chk) return res.status(400).json(chk.error);
+  const options = chk.options;
 
   const [itemRes]: any = await pool.execute(
     `INSERT INTO order_items (order_id, menu_item_id, name_primary, name_secondary, quantity, unit_price, total_price, notes)
@@ -206,6 +196,21 @@ router.put('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: Res
      WHERE id = ? AND order_id = ? AND is_voided = 0`,
     [quantity, quantity, req.params.itemId, req.params.id]
   );
+  await recalcOrder(req.params.id);
+  return res.json({ success: true });
+});
+
+// PUT /api/orders/:id/items/:itemId/choices  { choices: [optionId…] }  (change the add-ons of a line not yet sent to the kitchen)
+router.put('/:id/items/:itemId/choices', authenticate, async (req: AuthRequest, res: Response) => {
+  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  const [rows]: any = await pool.execute('SELECT id, menu_item_id AS menuItemId, sent_to_kitchen AS sent FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0', [req.params.itemId, req.params.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Item not found' });
+  if (rows[0].sent) return res.status(409).json({ code: 'ITEM_SENT' });
+  const picked: number[] = (Array.isArray(req.body?.choices) ? req.body.choices : []).map((c: any) => Number(c.choiceId ?? c)).filter((n: number) => Number.isInteger(n));
+  const chk = await pickOptions(rows[0].menuItemId, picked);
+  if ('error' in chk) return res.status(400).json(chk.error);
+  await pool.execute('DELETE FROM order_item_choices WHERE order_item_id = ?', [rows[0].id]);
+  for (const o of chk.options) await pool.execute('INSERT INTO order_item_choices (order_item_id, choice_id, name_primary, extra_price) VALUES (?, ?, ?, ?)', [rows[0].id, o.id, o.name_primary, o.extra_price]);
   await recalcOrder(req.params.id);
   return res.json({ success: true });
 });
@@ -302,6 +307,26 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
  * Recalculate order totals. Prices include VAT: VAT is extracted per item using that
  * item's own rate, then scaled down by any order-level discount.
  */
+/** Checks picked option ids against the item's option groups (mandatory / max-allowed) and returns the valid option rows. */
+async function pickOptions(menuItemId: number, picked: number[]): Promise<{ options: any[] } | { error: { code: string; groupId: number } }> {
+  const [groups]: any = await pool.execute(
+    `SELECT cg.id, cg.is_mandatory AS mandatory, cg.max_allowed AS maxAllowed
+       FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = ? AND cg.is_active = 1`, [menuItemId]);
+  const options: any[] = [];
+  if (picked.length) {
+    const [rows]: any = await pool.query(
+      `SELECT co.id, co.group_id AS groupId, co.name_primary, co.extra_price FROM choice_options co
+        JOIN item_choice_groups ig ON ig.group_id = co.group_id AND ig.item_id = ? WHERE co.id IN (?) AND co.is_active = 1`, [menuItemId, picked]);
+    options.push(...rows);
+  }
+  for (const g of groups) {
+    const n = options.filter((o) => o.groupId === g.id).length;
+    if (g.mandatory && n === 0) return { error: { code: 'CHOICE_REQUIRED', groupId: g.id } };
+    if (g.maxAllowed > 0 && n > g.maxAllowed) return { error: { code: 'CHOICE_TOO_MANY', groupId: g.id } };
+  }
+  return { options };
+}
+
 async function recalcOrder(orderId: string | number) {
   const [[sums]]: any = await pool.execute(
     `SELECT COALESCE(SUM(oi.total_price + COALESCE(ex.extras, 0) * oi.quantity), 0) AS subtotal,

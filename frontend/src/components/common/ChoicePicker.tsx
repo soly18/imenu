@@ -4,11 +4,15 @@ import { Check } from 'lucide-react';
 import { localName } from '@/utils/localName';
 
 /** Option picker shown on the POS when an item has option groups (mandatory / max-allowed rules apply). */
-export default function ChoicePicker({ item, groups, onCancel, onConfirm }: {
-  item: any; groups: any[]; onCancel: () => void; onConfirm: (optionIds: number[]) => void;
+export default function ChoicePicker({ item, groups, initial, confirmLabel, onCancel, onConfirm }: {
+  item: any; groups: any[]; initial?: number[]; confirmLabel?: string; onCancel: () => void; onConfirm: (optionIds: number[]) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [sel, setSel] = useState<Record<number, number[]>>({});     // groupId -> chosen option ids
+  const [sel, setSel] = useState<Record<number, number[]>>(() => {
+    const m: Record<number, number[]> = {};
+    for (const g of groups) { const own = g.options.filter((o: any) => initial?.includes(o.id)).map((o: any) => o.id); if (own.length) m[g.id] = own; }
+    return m;
+  });     // groupId -> chosen option ids
 
   const toggle = (g: any, id: number) => setSel((s) => {
     const cur = s[g.id] || [];
@@ -28,7 +32,7 @@ export default function ChoicePicker({ item, groups, onCancel, onConfirm }: {
       <div className="bg-white dark:bg-gray-800 w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-5" onClick={(e) => e.stopPropagation()}>
         <div>
           <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{localName(item, i18n.language)}</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400">₪{(Number(item.price) + extra).toFixed(2)}</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">₪{(Number(item.price ?? item.unitPrice) + extra).toFixed(2)}</p>
         </div>
 
         {groups.map((g) => {
@@ -65,7 +69,7 @@ export default function ChoicePicker({ item, groups, onCancel, onConfirm }: {
           <button onClick={onCancel} className="flex-1 min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 font-semibold">{t('common.cancel')}</button>
           <button onClick={() => onConfirm(chosen)} disabled={missing.length > 0}
             className="flex-1 min-h-[48px] rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-40">
-            {missing.length ? t('choices.pickRequired', { name: localName(missing[0], i18n.language) }) : t('choices.add')}
+            {missing.length ? t('choices.pickRequired', { name: localName(missing[0], i18n.language) }) : (confirmLabel || t('choices.add'))}
           </button>
         </div>
       </div>

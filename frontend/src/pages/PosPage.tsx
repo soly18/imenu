@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
+import { SlidersHorizontal } from 'lucide-react';
 import { menuApi, ordersApi } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import { useAuthStore } from '@/store/authStore';
@@ -14,16 +15,20 @@ import ChoicePicker from '@/components/common/ChoicePicker';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
 
 // ── Order Item Row ────────────────────────────────────────────
-function OrderItemRow({ item, onVoid, onQty }: {
+function OrderItemRow({ item, onVoid, onQty, onEdit }: {
   item: any;
+  onEdit: () => void;
   onVoid: () => void;
   onQty: (qty: number) => void;
 }) {
   const { t, i18n } = useTranslation();
   return (
     <div className="flex items-center gap-2 py-2 border-b border-gray-100 dark:border-gray-700 last:border-0">
-      <div className="flex-1 min-w-0">
-        <p className="font-medium text-gray-900 dark:text-gray-100 truncate text-sm">{localName(item, i18n.language)}</p>
+      <div className={`flex-1 min-w-0 ${item.hasChoices && !item.sentToKitchen ? 'cursor-pointer' : ''}`} onClick={item.hasChoices && !item.sentToKitchen ? onEdit : undefined}>
+        <p className="font-medium text-gray-900 dark:text-gray-100 truncate text-sm flex items-center gap-1">
+          {localName(item, i18n.language)}
+          {!!item.hasChoices && !item.sentToKitchen && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} />}
+        </p>
         {item.choices?.length > 0 && (
           <p className="text-xs text-gray-400">{item.choices.map((c: any) => localName(c, i18n.language)).join(', ')}</p>
         )}
@@ -142,6 +147,13 @@ export default function PosPage() {
     setItems(order.items);
   };
 
+  const [editing, setEditing] = useState<{ line: any; groups: any[] } | null>(null);
+  const editLine = async (line: any) => {
+    try {
+      const groups = await menuApi.choices(line.menuItemId);
+      if (groups.length) setEditing({ line, groups });
+    } catch { toast.error(t('common.error')); }
+  };
   const [picking, setPicking] = useState<{ item: MenuItem; groups: any[] } | null>(null);
 
   const addToOrder = async (item: MenuItem, choices: number[] = []) => {
@@ -236,6 +248,13 @@ export default function PosPage() {
         </DragScroll>
       </div>
 
+      {editing && <ChoicePicker item={editing.line} groups={editing.groups} initial={(editing.line.choices || []).map((c: any) => c.choiceId)} confirmLabel={t('common.save')}
+        onCancel={() => setEditing(null)}
+        onConfirm={async (ids) => {
+          const line = editing.line; setEditing(null);
+          try { await ordersApi.setItemChoices(orderId!, line.id, ids); await refresh(orderId!); }
+          catch (e: any) { toast.error(e?.response?.data?.code === 'ITEM_SENT' ? t('choices.alreadySent') : t('common.error')); }
+        }} />}
       {picking && <ChoicePicker item={picking.item} groups={picking.groups} onCancel={() => setPicking(null)}
         onConfirm={(ids) => { const it = picking.item; setPicking(null); addToOrder(it, ids); }} />}
 
@@ -273,6 +292,7 @@ export default function PosPage() {
                 item={item}
                 onVoid={() => handleVoid(item.id)}
                 onQty={(q) => handleQty(item.id, q)}
+                onEdit={() => editLine(item)}
               />
             ))
           )}

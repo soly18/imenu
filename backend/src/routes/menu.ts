@@ -41,7 +41,7 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
      ORDER BY mi.sort_order, mi.name_primary`,
     params
   );
-  return res.json(rows);
+  return res.json((rows as any[]).map((r) => ({ ...r, hasChoices: !!r.hasChoices })));
 });
 
 // GET /api/menu/items/:id/choices  → option groups of the item, each with its options
