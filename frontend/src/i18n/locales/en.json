@@ -279,7 +279,11 @@
     "importedNote": "Imported",
     "found": "found",
     "checkDone": "Check finished",
-    "importDone": "Import finished"
+    "importDone": "Import finished",
+    "resetTitle": "Start over: delete the imported data",
+    "resetHelp": "Deletes everything the importer created (menu groups, items, option groups, tables, floor plans, employees). Demo data and things you added by hand stay. Anything real orders already use is hidden instead of deleted, and gets updated by the next import. The next import needs a new approval, so you can check it against the old data. Type DELETE to confirm.",
+    "resetButton": "Delete imported data",
+    "resetDone": "Removed {{deleted}}, hidden {{kept}} (used by orders)"
   },
   "theme": {
     "title": "Theme",

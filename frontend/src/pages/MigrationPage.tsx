@@ -46,6 +46,19 @@ export default function MigrationPage() {
     },
   });
 
+  const [resetWord, setResetWord] = useState('');
+  const reset = useMutation({
+    mutationFn: () => migrationApi.reset(),
+    onSuccess: (r) => {
+      const tot = Object.values(r.result as Record<string, { deleted: number; kept: number }>).reduce((a, x) => ({ d: a.d + x.deleted, k: a.k + x.kept }), { d: 0, k: 0 });
+      toast.success(t('migration.resetDone', { deleted: tot.d, kept: tot.k }));
+      setResetWord('');
+      qc.invalidateQueries({ queryKey: ['migration'] });
+      qc.invalidateQueries();
+    },
+    onError: () => toast.error(t('common.error')),
+  });
+
   const state: string = cfg?.state ?? 'idle';
   const report = cfg?.report;
   const busy = sync.isPending || state === 'running';
@@ -162,6 +175,17 @@ export default function MigrationPage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* 4. start over */}
+      <section className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-red-200 dark:border-red-900/60 p-5 space-y-3">
+        <h2 className="font-bold text-red-700 dark:text-red-300">4. {t('migration.resetTitle')}</h2>
+        <p className="text-sm text-gray-600 dark:text-gray-300">{t('migration.resetHelp')}</p>
+        <div className="flex flex-wrap gap-3 items-center">
+          <input className="min-h-[44px] w-40 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3" dir="ltr"
+            placeholder="DELETE" value={resetWord} onChange={(e) => setResetWord(e.target.value)} />
+          <button className={`${btn} bg-red-600 text-white`} disabled={resetWord !== 'DELETE' || reset.isPending} onClick={() => reset.mutate()}>🗑 {t('migration.resetButton')}</button>
+        </div>
       </section>
     </div>
   );

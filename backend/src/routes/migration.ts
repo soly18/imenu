@@ -2,6 +2,8 @@ import { Router, Response } from 'express';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { discoverMysql, localAddresses } from '../migration/discover';
 import { getConfig, saveConfig, paramsFor, testConnection, runPipeline } from '../migration/service';
+import { resetImported } from '../migration/reset';
+import { pool } from '../db/connection';
 import type { LegacyParams } from '../migration/legacyDb';
 
 const router = Router();
@@ -56,6 +58,15 @@ router.post('/sync', async (req: AuthRequest, res: Response) => {
   const dry = req.body?.dryRun !== false;
   const r = await runPipeline(req.user!.branchId, dry ? 'dry' : 'import', !dry);
   return res.status(r.ok ? 200 : 409).json({ ...r, config: await getConfig(req.user!.branchId) });
+});
+
+// POST /api/migration/reset { confirm: 'DELETE' } — remove everything the importer created (rows in legacy_map)
+router.post('/reset', async (req: AuthRequest, res: Response) => {
+  if (req.body?.confirm !== 'DELETE') return res.status(400).json({ code: 'CONFIRM_REQUIRED' });
+  const result = await resetImported(req.user!.branchId, req.user!.employeeId);
+  // the next import must be approved again, after a fresh preview
+  await pool.execute("UPDATE legacy_connection SET approved_signature = NULL, approved_at = NULL, last_state = 'needs_approval', last_sync_at = NULL WHERE branch_id = ?", [req.user!.branchId]);
+  return res.json({ ok: true, result });
 });
 
 export default router;
