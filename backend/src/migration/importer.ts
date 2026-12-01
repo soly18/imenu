@@ -353,11 +353,19 @@ export async function importMasters(opts: {
     const byId = new Map<string, any>(rows.map((x: any) => [str(x.choiceID), x]));
     const details = tDet ? await q(`SELECT choiceID1, choiceID2 FROM \`${tDet.name}\``) : [];
     const links = await q(`SELECT itemID, choiceID FROM \`${tIc.name}\``);
+    // subitems(choiceID, itemID): the MENU ITEMS offered inside a choice (e.g. choice "Drink add-on" → Cola, Sprite…)
+    const tSub = findTable(profile, ['subitems']);
+    const subKids = new Map<string, string[]>();
+    if (tSub) for (const x of await q(`SELECT choiceID, itemID FROM \`${tSub.name}\``)) {
+      const g = str(x.choiceID), it = str(x.itemID); if (!g || g === '0' || !it || !byId.has(g)) continue;
+      const a = subKids.get(g) || []; if (!a.includes(it)) a.push(it); subKids.set(g, a);
+    }
+    const itemIds = new Map<string, number>(); for (const m of await map.allMapped('item')) itemIds.set(m.legacy_id, m.new_id);
     const kids = new Map<string, string[]>();
     const addKid = (g: string, o: string) => { if (g && g !== '0' && o && byId.has(o) && g !== o) { const a = kids.get(g) || []; if (!a.includes(o)) a.push(o); kids.set(g, a); } };
     for (const d of details) addKid(str(d.choiceID1), str(d.choiceID2));
     if (has('parentChoice')) for (const x of rows) addKid(str(x.parentChoice), str(x.choiceID));
-    const isGroup = (id: string) => kids.has(id);
+    const isGroup = (id: string) => kids.has(id) || subKids.has(id);
     const nameOf = (x: any) => ({ a: str(x.primeLang, 100) || `Choice ${x.choiceID}`, b: str(x.secLang, 100) });
     const seen = new Set<string>(), seenOpt = new Set<string>();
     const groupNew = new Map<string, number>();
@@ -383,10 +391,27 @@ export async function importMasters(opts: {
       let i = 0; for (const o of opts) await saveOption(gn, `o${gid}_${o}`, byId.get(o), i++);
       sample(r, { group: nameOf(g).a, options: opts.length });
     }
+    // groups whose options are menu items (subitems): option name + price come from the item itself
+    for (const [gid, its] of subKids) {
+      const g = byId.get(gid); if (!g) continue;
+      const gn = await saveGroup(`g${gid}`, nameOf(g), Number(g.isMandatory) > 0, Math.max(0, Number(g.maxAllowed) || 0), truthy(g.choiceActive));
+      let i = 0, made = 0;
+      for (const it of its) {
+        const inew = itemIds.get(it); if (!inew) continue;
+        const [[mi]]: any = await db.execute('SELECT name_primary, name_secondary, name_ar, name_ru, price FROM menu_items WHERE id = ?', [inew]);
+        if (!mi) continue;
+        const key = `s${gid}_${it}`; seenOpt.add(key); made++;
+        let nid = await map.get('choiceoption', key);
+        const vals = [mi.name_primary, mi.name_secondary, mi.name_ar, mi.name_ru, Number(mi.price) || 0, i++];
+        if (nid) { if (!dryRun) await db.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, extra_price=?, sort_order=?, is_active=1 WHERE id=?', [...vals, nid]); }
+        else if (!dryRun && gn) { const [ins]: any = await db.execute('INSERT INTO choice_options (group_id, name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order) VALUES (?,?,?,?,?,?,?)', [gn, ...vals]); nid = ins.insertId; }
+        if (nid) await map.set('choiceoption', key, nid);
+      }
+      sample(r, { group: nameOf(g).a, items: its.length, options: made });
+    }
     // item links
     const extras = new Map<string, string[]>();      // item -> loose option ids
     let linked = 0, skippedLinks = 0;
-    const itemIds = new Map<string, number>(); for (const m of await map.allMapped('item')) itemIds.set(m.legacy_id, m.new_id);
     const wanted = new Map<number, number[]>();
     for (const l of links) {
       const it = str(l.itemID), ch = str(l.choiceID);
@@ -413,6 +438,7 @@ export async function importMasters(opts: {
     }
     await deactivateMissing(r, 'choicegroup', seen, 'choice_groups');
     r.notes.push(`${kids.size} option groups + ${n} "Extras" groups built; ${linked} item↔group links${skippedLinks ? `, ${skippedLinks} links skipped (unknown choice or item)` : ''}.`);
+    r.notes.push(`${subKids.size} groups take their options from menu items (subitems); the option price is the item price — change it on Back Office → Options if the old system charged differently.`);
     r.notes.push('Group = a choice used in choice_details / as parentChoice. Check mandatory + max-allowed on the Back Office → Options screen. Translations (Arabic/Russian) are added there.');
   }
 

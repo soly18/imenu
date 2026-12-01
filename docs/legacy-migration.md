@@ -130,7 +130,7 @@ separate database), imported with the same tool and a different `--customer`.
 | `itemsgroups` (`GroupprimeLang`, `GroupsecLang`, `groupColor`, `place`, `groupActive`, `imageName`) | menu groups. `parentGroup` sub-groups are imported as normal groups (the new menu has one level) |
 | `items` (`primeLang`, `secLang`, `price`, `takeawayPrice`, `ItemGroupID`, `itemPlace`, `itemActive`, `iBarcode`, `ItemImage`) | menu items |
 | `items_unicode` (`iu_itemID`, `iu_name`) | Arabic / Russian item names (language detected from the script of the text) |
-| `choice`, `choice_details`, `items_choice` | option groups + options (see below) |
+| `choice`, `choice_details`, `subitems`, `items_choice` | option groups + options (see below) |
 | `employees` (`empPrimeLang`, `employeeIdent`, `EmployeeActive`, `empGroupID`) + `employeesgroups` | employees. `employeeIdent` (the code typed at login in the old system) becomes the PIN if it is 3–8 digits and unique. Role guessed from the group name (manager / cashier, else waiter); nobody becomes admin |
 
 ### Pictures
@@ -143,6 +143,7 @@ The preview report says how many were copied and how many were referenced but no
 The old `choice` table holds both groups and options, so the importer works out which is which:
 - a choice that has rows in `choice_details` (as `choiceID1`) or is another choice's `parentChoice` is an **option group**; its `choiceID2` / child rows are its **options** (with `price` as the extra price);
 - `isMandatory` and `maxAllowed` become the group's *must choose* and *max choices* rules;
+- **`subitems(choiceID, itemID)`** lists the *menu items* offered inside a choice (e.g. choice "Drink add-on" → Cola, Sprite). That choice becomes a group whose options are those items: name and translations come from the item, and the extra price defaults to the item's price (edit it on Back Office → Options if the old system charged differently);
 - `items_choice` attaches a group to an item. A choice with no children attached straight to an item is a loose add-on: items sharing the same loose add-ons share one auto-created **Extras** group.
 
 In the new system these are **Back Office → Options**: groups are shared, attached to items from the item screen, translated to Arabic/Russian there, and offered on the POS in a picker (required groups block *Add to order* until chosen). Only imported groups are replaced on re-import; groups you build by hand stay. Please check mandatory / max-allowed on a few real items after the first import, since the old rules were never visible to us.
