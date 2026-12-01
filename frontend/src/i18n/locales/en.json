@@ -11,7 +11,8 @@
     "orders": "Orders",
     "tables": "Tables",
     "migration": "Migration",
-    "admin": "Admin"
+    "admin": "Admin",
+    "kitchen": "Kitchen"
   },
   "auth": {
     "enterPin": "Enter PIN",
@@ -397,6 +398,19 @@
     "pickRequired": "Choose: {{name}}",
     "itemsUsing": "Items that offer this group",
     "edit": "Change options",
-    "alreadySent": "Already sent to the kitchen — it can't be changed"
+    "alreadySent": "Already sent to the kitchen — it can't be changed",
+    "changedResend": "Changed — send to kitchen"
+  },
+  "kitchen": {
+    "new": "New",
+    "change": "Change",
+    "cancel": "Cancelled",
+    "table": "Table",
+    "min": "min",
+    "done": "Done",
+    "undo": "Undo",
+    "empty": "Nothing to prepare",
+    "recent": "Finished in the last 30 minutes",
+    "noDiff": "Add-ons unchanged"
   }
 }

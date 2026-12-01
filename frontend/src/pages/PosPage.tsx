@@ -24,11 +24,12 @@ function OrderItemRow({ item, onVoid, onQty, onEdit }: {
   const { t, i18n } = useTranslation();
   return (
     <div className="flex items-center gap-2 py-2 border-b border-gray-100 dark:border-gray-700 last:border-0">
-      <div className={`flex-1 min-w-0 ${item.hasChoices && !item.sentToKitchen ? 'cursor-pointer' : ''}`} onClick={item.hasChoices && !item.sentToKitchen ? onEdit : undefined}>
+      <div className={`flex-1 min-w-0 ${item.hasChoices ? 'cursor-pointer' : ''}`} onClick={item.hasChoices ? onEdit : undefined}>
         <p className="font-medium text-gray-900 dark:text-gray-100 truncate text-sm flex items-center gap-1">
           {localName(item, i18n.language)}
-          {!!item.hasChoices && !item.sentToKitchen && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} />}
+          {!!item.hasChoices && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} />}
         </p>
+        {item.kitchenDirty && <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{t('choices.changedResend')}</p>}
         {item.choices?.length > 0 && (
           <p className="text-xs text-gray-400">{item.choices.map((c: any) => localName(c, i18n.language)).join(', ')}</p>
         )}
@@ -253,7 +254,7 @@ export default function PosPage() {
         onConfirm={async (ids) => {
           const line = editing.line; setEditing(null);
           try { await ordersApi.setItemChoices(orderId!, line.id, ids); await refresh(orderId!); }
-          catch (e: any) { toast.error(e?.response?.data?.code === 'ITEM_SENT' ? t('choices.alreadySent') : t('common.error')); }
+          catch { toast.error(t('common.error')); }
         }} />}
       {picking && <ChoicePicker item={picking.item} groups={picking.groups} onCancel={() => setPicking(null)}
         onConfirm={(ids) => { const it = picking.item; setPicking(null); addToOrder(it, ids); }} />}
@@ -310,7 +311,7 @@ export default function PosPage() {
           </div>
           <button
             onClick={() => orderId && sendToKitchen.mutate()}
-            disabled={!orderId || items.length === 0 || sendToKitchen.isPending}
+            disabled={!orderId || !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty) || sendToKitchen.isPending}
             className="w-full pos-btn bg-orange-500 text-white h-12 hover:bg-orange-600 disabled:opacity-40"
           >
             🍽️ {t('pos.sendToKitchen')}

@@ -109,3 +109,9 @@ export const adminApi = {
   settings: () => api.get('/admin/settings').then(r => r.data as { requireDeviceApproval: boolean }),
   saveSettings: (b: { requireDeviceApproval: boolean }) => api.put('/admin/settings', b).then(r => r.data),
 };
+
+export const kitchenApi = {
+  tickets: () => api.get<any[]>('/kitchen/tickets').then(r => r.data),
+  done: (id: number) => api.post(`/kitchen/tickets/${id}/done`).then(r => r.data),
+  undo: (id: number) => api.post(`/kitchen/tickets/${id}/undo`).then(r => r.data),
+};

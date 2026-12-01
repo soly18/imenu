@@ -12,6 +12,8 @@ import TablesPage from '@/pages/TablesPage';
 import AdminPage from '@/pages/AdminPage';
 import MigrationPage from '@/pages/MigrationPage';
 import OrdersPage from '@/pages/OrdersPage';
+import KitchenPage from '@/pages/KitchenPage';
+import { useAuthStore } from '@/store/authStore';
 import LicenceGate from '@/components/common/LicenceGate';
 import ProtectedRoute from '@/components/common/ProtectedRoute';
 
@@ -23,6 +25,12 @@ const qc = new QueryClient({
     },
   },
 });
+
+/** A kitchen/bar tablet opens straight on the kitchen screen; everybody else gets the dashboard. */
+function Home() {
+  const role = useAuthStore((s) => s.employee?.role);
+  return role === 'kitchen' ? <Navigate to="/kitchen" replace /> : <DashboardPage />;
+}
 
 export default function App() {
   return (
@@ -37,7 +45,10 @@ export default function App() {
               <ProtectedRoute>
                 <AppLayout>
                   <Routes>
-                    <Route path="/dashboard"  element={<DashboardPage />} />
+                    <Route path="/dashboard"  element={<Home />} />
+                    <Route path="/kitchen"    element={
+                      <ProtectedRoute feature="kitchen" roles={['admin', 'manager', 'kitchen']}><KitchenPage /></ProtectedRoute>
+                    } />
                     <Route path="/pos"        element={<ProtectedRoute feature="pos"><PosPage /></ProtectedRoute>} />
                     <Route path="/tables"     element={<ProtectedRoute feature="tables"><TablesPage /></ProtectedRoute>} />
                     <Route path="/orders"     element={<ProtectedRoute feature="orders"><OrdersPage /></ProtectedRoute>} />

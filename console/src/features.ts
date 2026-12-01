@@ -4,6 +4,7 @@ export const FEATURES = [
   { key: 'tables',    label: 'Tables map' },
   { key: 'orders',    label: 'Orders board' },
   { key: 'reports',   label: 'Reports (X / Z / declaration)' },
+  { key: 'kitchen',   label: 'Kitchen screen' },
   { key: 'migration', label: 'Legacy data migration' },
   { key: 'admin',     label: 'In-app admin panel' },
   { key: 'backoffice', label: 'Back office' },

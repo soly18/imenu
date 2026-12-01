@@ -159,6 +159,25 @@ const migrations: string[] = [
     FOREIGN KEY (group_id) REFERENCES choice_groups(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+  // What the kitchen has to prepare or change: one ticket row per order line event (new / change / cancel)
+  `CREATE TABLE IF NOT EXISTS kitchen_tickets (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id      INT NOT NULL,
+    order_id       INT NOT NULL,
+    order_item_id  INT NOT NULL,
+    kind           ENUM('new','change','cancel') NOT NULL,
+    quantity       INT NOT NULL DEFAULT 1,
+    old_choices    TEXT NULL,
+    new_choices    TEXT NULL,
+    notes          VARCHAR(255) NULL,
+    created_by     INT NULL,
+    created_at     DATETIME DEFAULT CURRENT_TIMESTAMP,
+    done_at        DATETIME NULL,
+    done_by        INT NULL,
+    INDEX idx_kt_open (branch_id, done_at),
+    INDEX idx_kt_order (order_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   `CREATE TABLE IF NOT EXISTS combo_components (
     id              INT AUTO_INCREMENT PRIMARY KEY,
     combo_item_id   INT NOT NULL,
@@ -429,6 +448,13 @@ async function upgrades(conn: any) {
         await conn.execute(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
         console.log(`  ↑ ${table}.${col} added`);
       }
+    }
+  }
+  // What the kitchen was last told about each line (add-ons snapshot), and whether the line changed since
+  for (const [col, def] of [['kitchen_choices', 'TEXT NULL'], ['kitchen_dirty', 'BOOLEAN NOT NULL DEFAULT 0']]) {
+    if (!(await columnExists(conn, 'order_items', col))) {
+      await conn.execute(`ALTER TABLE order_items ADD COLUMN ${col} ${def}`);
+      console.log(`  ↑ order_items.${col} added`);
     }
   }
   // Menu names in Arabic and Russian (name_primary = local language, name_secondary = English)

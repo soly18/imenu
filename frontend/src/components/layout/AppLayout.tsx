@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { LayoutDashboard, Armchair, ShoppingCart, ClipboardList, Receipt, ShieldCheck, DatabaseZap, Settings, Power, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Armchair, ShoppingCart, ClipboardList, Receipt, ShieldCheck, DatabaseZap, Settings, CookingPot, Power, type LucideIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
@@ -30,6 +30,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { to: '/tables',    label: t('nav.tables'),    icon: Armchair },
     { to: '/pos',       label: t('nav.pos'),       icon: ShoppingCart },
     { to: '/orders',    label: t('nav.orders'),    icon: ClipboardList },
+    ...(isManager || employee?.role === 'kitchen' ? [{ to: '/kitchen', label: t('nav.kitchen'), icon: CookingPot }] : []),
     ...(isManager || employee?.role === 'cashier' ? [{ to: '/reports', label: t('nav.reports'), icon: Receipt }] : []),
     ...(isAdmin ? [{ to: '/admin', label: t('nav.admin'), icon: ShieldCheck, badge: sum?.pendingDevices }] : []),
     ...(isAdmin ? [{ to: '/migration', label: t('nav.migration'), icon: DatabaseZap }] : []),
