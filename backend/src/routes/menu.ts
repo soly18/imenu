@@ -70,7 +70,8 @@ router.get('/choice-groups', authenticate, requireRole('admin', 'manager'), asyn
   const [groups]: any = await pool.execute(
     `SELECT cg.id, cg.name_primary AS namePrimary, cg.name_secondary AS nameSecondary, cg.name_ar AS nameAr, cg.name_ru AS nameRu,
             cg.is_mandatory AS isMandatory, cg.max_allowed AS maxAllowed, cg.is_active AS isActive,
-            (SELECT COUNT(*) FROM item_choice_groups ig WHERE ig.group_id = cg.id) AS itemCount
+            (SELECT COUNT(*) FROM item_choice_groups ig WHERE ig.group_id = cg.id) AS itemCount,
+            (SELECT GROUP_CONCAT(ig.item_id) FROM item_choice_groups ig WHERE ig.group_id = cg.id) AS itemIds
        FROM choice_groups cg WHERE cg.branch_id = ? ORDER BY cg.sort_order, cg.id`, [req.user!.branchId]);
   for (const g of groups) g.isActive = !!g.isActive;
   return res.json(await withOptions(groups, true));
@@ -113,6 +114,14 @@ async function saveChoiceGroup(req: AuthRequest, res: Response, id: number | nul
       }
     }
     await conn.query('UPDATE choice_options SET is_active = 0 WHERE group_id = ?' + (keep.length ? ' AND id NOT IN (?)' : ''), keep.length ? [id, keep] : [id]);
+    // optional: which items offer this group (only when the client sends the list)
+    if (Array.isArray(b.itemIds)) {
+      const want: number[] = b.itemIds.map(Number).filter(Number.isInteger);
+      let ok: number[] = [];
+      if (want.length) { const [r]: any = await conn.query('SELECT mi.id FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mi.id IN (?) AND mg.branch_id = ?', [want, req.user!.branchId]); ok = r.map((x: any) => x.id); }
+      await conn.query('DELETE FROM item_choice_groups WHERE group_id = ?' + (ok.length ? ' AND item_id NOT IN (?)' : ''), ok.length ? [id, ok] : [id]);
+      for (const it of ok) await conn.execute('INSERT IGNORE INTO item_choice_groups (item_id, group_id) VALUES (?, ?)', [it, id]);
+    }
     await conn.commit();
     return res.json({ id });
   } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }

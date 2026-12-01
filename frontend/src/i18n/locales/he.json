@@ -390,6 +390,7 @@
     "addOption": "הוסף אפשרות",
     "attach": "קבוצות אפשרויות לפריט זה",
     "add": "הוסף להזמנה",
-    "pickRequired": "יש לבחור: {{name}}"
+    "pickRequired": "יש לבחור: {{name}}",
+    "itemsUsing": "פריטים עם קבוצה זו"
   }
 }

@@ -390,6 +390,7 @@
     "addOption": "Add option",
     "attach": "Option groups offered with this item",
     "add": "Add to order",
-    "pickRequired": "Choose: {{name}}"
+    "pickRequired": "Choose: {{name}}",
+    "itemsUsing": "Items that offer this group"
   }
 }

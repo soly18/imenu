@@ -48,7 +48,10 @@ export default function ChoiceGroupsEditor() {
 }
 
 function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void; onSaved: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { data: allItems = [] } = useQuery({ queryKey: ['menu-items-all'], queryFn: () => menuApi.items(undefined, true) });
+  const [itemIds, setItemIds] = useState<number[]>(() => String(row.itemIds || '').split(',').filter(Boolean).map(Number));
+  const [q, setQ] = useState('');
   const [f, setF] = useState({
     namePrimary: row.namePrimary || '', nameSecondary: row.nameSecondary || '', nameAr: row.nameAr || '', nameRu: row.nameRu || '',
     isMandatory: !!row.isMandatory, maxAllowed: String(row.maxAllowed ?? 0), isActive: row.isActive !== false,
@@ -59,7 +62,7 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...f, maxAllowed: Number(f.maxAllowed) || 0, options: opts.filter((o) => o.namePrimary.trim()).map((o) => ({ ...o, extraPrice: Number(String(o.extraPrice).replace(',', '.')) || 0 })) };
+      const body = { ...f, itemIds, maxAllowed: Number(f.maxAllowed) || 0, options: opts.filter((o) => o.namePrimary.trim()).map((o) => ({ ...o, extraPrice: Number(String(o.extraPrice).replace(',', '.')) || 0 })) };
       return row.id ? menuApi.updateChoiceGroup(row.id, body) : menuApi.createChoiceGroup(body);
     },
     onSuccess: () => { toast.success(t('menuEditor.saved')); onSaved(); },
@@ -99,6 +102,22 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
           <button type="button" onClick={() => setOpts((p) => [...p, blankOpt()])} className="min-h-[44px] px-4 rounded-xl border border-dashed border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 flex items-center gap-2">
             <Plus className="w-4 h-4" strokeWidth={2} /> {t('choices.addOption')}
           </button>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className={label}>{t('choices.itemsUsing')} ({itemIds.length})</span>
+            <input className="min-h-[36px] w-40 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-2 text-sm" placeholder={t('common.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <div className="max-h-56 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-700">
+            {allItems.filter((it: any) => !q || [it.namePrimary, it.nameSecondary, it.nameAr, it.nameRu].some((n) => (n || '').toLowerCase().includes(q.toLowerCase()))).map((it: any) => (
+              <label key={it.id} className="flex items-center gap-3 px-3 min-h-[40px] text-sm text-gray-800 dark:text-gray-100">
+                <input type="checkbox" className="w-4 h-4" checked={itemIds.includes(it.id)}
+                  onChange={() => setItemIds((p) => p.includes(it.id) ? p.filter((x) => x !== it.id) : [...p, it.id])} />
+                {localName(it, i18n.language)}
+              </label>
+            ))}
+          </div>
         </div>
 
         {row.id && <label className="flex items-center gap-3 min-h-[44px] text-gray-800 dark:text-gray-100">
