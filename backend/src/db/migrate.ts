@@ -451,11 +451,15 @@ async function upgrades(conn: any) {
     }
   }
   // What the kitchen was last told about each line (add-ons snapshot), and whether the line changed since
-  for (const [col, def] of [['kitchen_choices', 'TEXT NULL'], ['kitchen_dirty', 'BOOLEAN NOT NULL DEFAULT 0']]) {
+  for (const [col, def] of [['kitchen_choices', 'TEXT NULL'], ['kitchen_dirty', 'BOOLEAN NOT NULL DEFAULT 0'], ['kitchen_qty', 'INT NULL']]) {
     if (!(await columnExists(conn, 'order_items', col))) {
       await conn.execute(`ALTER TABLE order_items ADD COLUMN ${col} ${def}`);
       console.log(`  ↑ order_items.${col} added`);
     }
+  }
+  if (!(await columnExists(conn, 'kitchen_tickets', 'old_quantity'))) {
+    await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN old_quantity INT NULL AFTER quantity');
+    console.log('  ↑ kitchen_tickets.old_quantity added');
   }
   // Menu names in Arabic and Russian (name_primary = local language, name_secondary = English)
   for (const table of ['menu_groups', 'menu_items', 'menu_choices']) {

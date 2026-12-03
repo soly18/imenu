@@ -191,11 +191,17 @@ router.put('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: Res
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const quantity = Number(req.body.quantity);
   if (!(quantity > 0)) return res.status(400).json({ error: 'Quantity must be positive' });
+  // a line the kitchen already has: remember the quantity (and add-ons) they were told before it changes
+  await pool.execute(
+    `UPDATE order_items SET kitchen_qty = quantity, kitchen_choices = COALESCE(kitchen_choices, ?)
+      WHERE id = ? AND order_id = ? AND is_voided = 0 AND sent_to_kitchen = 1 AND kitchen_qty IS NULL`,
+    [JSON.stringify(await currentChoices(Number(req.params.itemId))), req.params.itemId, req.params.id]);
   await pool.execute(
     `UPDATE order_items SET quantity = ?, total_price = ROUND(unit_price * ?, 2)
      WHERE id = ? AND order_id = ? AND is_voided = 0`,
     [quantity, quantity, req.params.itemId, req.params.id]
   );
+  await refreshDirty(Number(req.params.itemId));
   await recalcOrder(req.params.id);
   return res.json({ success: true });
 });
@@ -212,14 +218,11 @@ router.put('/:id/items/:itemId/choices', authenticate, async (req: AuthRequest, 
   if (rows[0].sent) {
     const [[cur]]: any = await pool.execute('SELECT kitchen_choices AS kc FROM order_items WHERE id = ?', [rows[0].id]);
     if (cur.kc == null) await pool.execute('UPDATE order_items SET kitchen_choices = ? WHERE id = ?', [JSON.stringify(await currentChoices(rows[0].id)), rows[0].id]);
+    await pool.execute('UPDATE order_items SET kitchen_qty = quantity WHERE id = ? AND kitchen_qty IS NULL', [rows[0].id]);
   }
   await pool.execute('DELETE FROM order_item_choices WHERE order_item_id = ?', [rows[0].id]);
   for (const o of chk.options) await pool.execute('INSERT INTO order_item_choices (order_item_id, choice_id, name_primary, extra_price) VALUES (?, ?, ?, ?)', [rows[0].id, o.id, o.name_primary, o.extra_price]);
-  if (rows[0].sent) {
-    const [[l]]: any = await pool.execute('SELECT kitchen_choices AS kc FROM order_items WHERE id = ?', [rows[0].id]);
-    const changed = !sameSnap(JSON.parse(l.kc || '[]'), await currentChoices(rows[0].id));
-    await pool.execute('UPDATE order_items SET kitchen_dirty = ? WHERE id = ?', [changed ? 1 : 0, rows[0].id]);
-  }
+  await refreshDirty(rows[0].id);
   await recalcOrder(req.params.id);
   return res.json({ success: true });
 });
@@ -228,7 +231,7 @@ router.put('/:id/items/:itemId/choices', authenticate, async (req: AuthRequest, 
 router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const { reason } = req.body || {};
-  const [was]: any = await pool.execute('SELECT id, quantity, sent_to_kitchen AS sent, kitchen_choices AS kc FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0', [req.params.itemId, req.params.id]);
+  const [was]: any = await pool.execute('SELECT id, COALESCE(kitchen_qty, quantity) AS quantity, sent_to_kitchen AS sent, kitchen_choices AS kc FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0', [req.params.itemId, req.params.id]);
   if (was.length && was[0].sent) {
     await pool.execute(`INSERT INTO kitchen_tickets (branch_id, order_id, order_item_id, kind, quantity, old_choices, created_by) VALUES (?, ?, ?, 'cancel', ?, ?, ?)`,
       [req.user!.branchId, req.params.id, was[0].id, was[0].quantity, was[0].kc ?? JSON.stringify(await currentChoices(was[0].id)), req.user!.employeeId]);
@@ -246,19 +249,27 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
 router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const [lines]: any = await pool.execute(
-    `SELECT id, quantity, sent_to_kitchen AS sent, kitchen_dirty AS dirty, kitchen_choices AS kc FROM order_items
+    `SELECT id, quantity, sent_to_kitchen AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items
       WHERE order_id = ? AND is_voided = 0 AND (sent_to_kitchen = 0 OR kitchen_dirty = 1)`, [req.params.id]);
+  let tickets = 0;
   for (const l of lines) {
     const now = await currentChoices(l.id);
-    const ins = (kind: string, oldC: Snap | null) => pool.execute(
-      `INSERT INTO kitchen_tickets (branch_id, order_id, order_item_id, kind, quantity, old_choices, new_choices, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [req.user!.branchId, req.params.id, l.id, kind, l.quantity, oldC ? JSON.stringify(oldC) : null, JSON.stringify(now), req.user!.employeeId]);
-    if (!l.sent) await ins('new', null);
-    else if (!sameSnap(JSON.parse(l.kc || '[]'), now)) await ins('change', JSON.parse(l.kc || '[]'));
-    await pool.execute('UPDATE order_items SET sent_to_kitchen = 1, sent_at = COALESCE(sent_at, NOW()), kitchen_choices = ?, kitchen_dirty = 0 WHERE id = ?', [JSON.stringify(now), l.id]);
+    const ins = async (kind: string, oldC: Snap | null, oldQty: number | null) => {
+      tickets++;
+      await pool.execute(
+        `INSERT INTO kitchen_tickets (branch_id, order_id, order_item_id, kind, quantity, old_quantity, old_choices, new_choices, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [req.user!.branchId, req.params.id, l.id, kind, l.quantity, oldQty, oldC ? JSON.stringify(oldC) : null, JSON.stringify(now), req.user!.employeeId]);
+    };
+    if (!l.sent) await ins('new', null, null);
+    else {
+      const oldC: Snap = JSON.parse(l.kc || '[]');
+      const qtyChanged = l.kq != null && Number(l.kq) !== Number(l.quantity);
+      if (qtyChanged || !sameSnap(oldC, now)) await ins('change', oldC, qtyChanged ? Number(l.kq) : null);
+    }
+    await pool.execute('UPDATE order_items SET sent_to_kitchen = 1, sent_at = COALESCE(sent_at, NOW()), kitchen_choices = ?, kitchen_qty = quantity, kitchen_dirty = 0 WHERE id = ?', [JSON.stringify(now), l.id]);
   }
   await pool.execute(`UPDATE orders SET status = 'sent', sent_at = NOW() WHERE id = ?`, [req.params.id]);
-  return res.json({ success: true, tickets: lines.length });
+  return res.json({ success: true, tickets });
 });
 
 // POST /api/orders/:id/pay
@@ -338,6 +349,14 @@ async function currentChoices(orderItemId: number): Promise<Snap> {
 }
 const sameSnap = (a: Snap, b: Snap) => JSON.stringify(a.map((x) => x.namePrimary).sort()) === JSON.stringify(b.map((x) => x.namePrimary).sort());
 
+
+/** Marks a sent line as changed when its quantity or add-ons differ from what the kitchen was last told. */
+async function refreshDirty(orderItemId: number) {
+  const [[l]]: any = await pool.execute('SELECT quantity, sent_to_kitchen AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items WHERE id = ?', [orderItemId]);
+  if (!l || !l.sent) return;
+  const changed = (l.kq != null && Number(l.kq) !== Number(l.quantity)) || (l.kc != null && !sameSnap(JSON.parse(l.kc), await currentChoices(orderItemId)));
+  await pool.execute('UPDATE order_items SET kitchen_dirty = ? WHERE id = ?', [changed ? 1 : 0, orderItemId]);
+}
 
 /** Checks picked option ids against the item's option groups (mandatory / max-allowed) and returns the valid option rows. */
 async function pickOptions(menuItemId: number, picked: number[]): Promise<{ options: any[] } | { error: { code: string; groupId: number } }> {

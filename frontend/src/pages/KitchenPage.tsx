@@ -41,12 +41,18 @@ export default function KitchenPage() {
           <span className="text-brand-600 dark:text-brand-400">{k.quantity}×</span> {localName(k, lng)}
         </div>
 
+        {k.kind === 'change' && k.oldQuantity != null && (
+          <div className="rounded-xl bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 px-3 py-2 font-bold text-lg flex items-center gap-2">
+            {t('kitchen.quantity')}: <span className="line-through opacity-60">{k.oldQuantity}</span> → {k.quantity}
+            <span className={k.quantity > k.oldQuantity ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>({k.quantity > k.oldQuantity ? '+' : '−'}{Math.abs(k.quantity - k.oldQuantity)})</span>
+          </div>
+        )}
         {k.kind === 'change' ? (
           <div className="space-y-1 text-base">
             {removed.map((n) => <div key={`r${n}`} className="line-through text-red-600 dark:text-red-400">− {n}</div>)}
             {added.map((n) => <div key={`a${n}`} className="font-bold text-green-700 dark:text-green-400">+ {n}</div>)}
             {kept.map((n) => <div key={`k${n}`} className="text-gray-500 dark:text-gray-400">{n}</div>)}
-            {!removed.length && !added.length && <div className="text-gray-500">{t('kitchen.noDiff')}</div>}
+            {!removed.length && !added.length && k.oldQuantity == null && <div className="text-gray-500">{t('kitchen.noDiff')}</div>}
           </div>
         ) : (
           <div className={`text-base ${k.kind === 'cancel' ? 'line-through text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-200'}`}>

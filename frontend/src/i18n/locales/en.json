@@ -411,6 +411,7 @@
     "undo": "Undo",
     "empty": "Nothing to prepare",
     "recent": "Finished in the last 30 minutes",
-    "noDiff": "Add-ons unchanged"
+    "noDiff": "Add-ons unchanged",
+    "quantity": "Quantity"
   }
 }
