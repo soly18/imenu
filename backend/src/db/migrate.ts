@@ -460,6 +460,10 @@ async function upgrades(conn: any) {
   for (const [col, def] of [['image_url', 'VARCHAR(255) NULL'], ['icon', 'VARCHAR(40) NULL']]) {
     if (!(await columnExists(conn, 'choice_options', col))) { await conn.execute(`ALTER TABLE choice_options ADD COLUMN ${col} ${def}`); console.log(`  ↑ choice_options.${col} added`); }
   }
+  if (!(await columnExists(conn, 'menu_items', 'image_pop'))) {      // picture with transparent background that "pops out" of the POS button
+    await conn.execute('ALTER TABLE menu_items ADD COLUMN image_pop BOOLEAN NOT NULL DEFAULT 0');
+    console.log('  ↑ menu_items.image_pop added');
+  }
   if (!(await columnExists(conn, 'legacy_connection', 'images_dir'))) {
     await conn.execute('ALTER TABLE legacy_connection ADD COLUMN images_dir VARCHAR(500) NULL');
     console.log('  ↑ legacy_connection.images_dir added');

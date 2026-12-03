@@ -45,6 +45,18 @@ body {
          dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100 dark:hover:border-brand-500;
 }
 
+/* "Pop-out" item: a cut-out picture (transparent background) rises above the top edge of the button, its shadow follows the shape */
+.menu-item-card--pop { position: relative; margin-top: 2.5rem; padding-top: 3.5rem; overflow: visible; }
+.menu-item-card--pop .pop-img {
+  position: absolute; top: -2.5rem; left: 50%; width: 6.75rem; height: 6.75rem; object-fit: contain; pointer-events: none;
+  transform: translateX(-50%); transition: transform .15s ease;
+  filter: drop-shadow(0 10px 7px rgb(0 0 0 / 0.30)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+}
+.dark .menu-item-card--pop .pop-img { filter: drop-shadow(0 10px 9px rgb(0 0 0 / 0.65)) drop-shadow(0 0 1px rgb(255 255 255 / 0.35)); }
+.menu-item-card--pop:hover .pop-img { transform: translateX(-50%) translateY(-3px) scale(1.04); }
+.menu-item-card--pop:active .pop-img { transform: translateX(-50%) scale(0.97); }
+
+
 .group-btn {
   @apply pos-btn px-4 py-3 rounded-lg text-sm font-medium
          whitespace-nowrap transition-colors;

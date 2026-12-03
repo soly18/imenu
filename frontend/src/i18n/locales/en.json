@@ -389,7 +389,16 @@
       "BAD_GROUP": "Choose a group",
       "BAD_IMAGE": "Could not read this picture",
       "IMAGE_TOO_BIG": "Picture is too big"
-    }
+    },
+    "pop": "Pop-out style (picture rises above the button)",
+    "cut": "Cut out background",
+    "cutUndo": "Undo cut-out",
+    "cutStrength": "Strength",
+    "cutHelp": "Works best on a plain or white background. For a busy background upload a PNG that is already cut out.",
+    "cutNothing": "No plain background found. Try a higher strength, or upload a PNG that is already cut out.",
+    "cutTooMuch": "Almost everything was removed. Lower the strength.",
+    "cutFail": "Could not process this picture.",
+    "cutShadow": "Remove shadow"
   },
   "choices": {
     "required": "Required",

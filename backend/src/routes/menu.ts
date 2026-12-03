@@ -34,14 +34,14 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = mi.id AND cg.is_active = 1) AS hasChoices,
             (SELECT GROUP_CONCAT(ig.group_id) FROM item_choice_groups ig WHERE ig.item_id = mi.id) AS choiceGroupIds,
             mi.is_combo AS isCombo, mi.is_pizza AS isPizza,
-            mi.weight_item AS weightItem, mi.barcode, mi.image_url AS imageUrl, mi.icon, mi.is_active AS isActive, mi.sort_order AS sortOrder
+            mi.weight_item AS weightItem, mi.barcode, mi.image_url AS imageUrl, mi.image_pop AS imagePop, mi.icon, mi.is_active AS isActive, mi.sort_order AS sortOrder
      FROM menu_items mi
      JOIN menu_groups mg ON mg.id = mi.group_id
      WHERE ${where}
      ORDER BY mi.sort_order, mi.name_primary`,
     params
   );
-  return res.json((rows as any[]).map((r) => ({ ...r, hasChoices: !!r.hasChoices })));
+  return res.json((rows as any[]).map((r) => ({ ...r, hasChoices: !!r.hasChoices, imagePop: !!r.imagePop })));
 });
 
 // GET /api/menu/items/:id/choices  → option groups of the item, each with its options
@@ -234,7 +234,7 @@ async function savePicture(req: AuthRequest, res: Response, table: 'menu_groups'
   fs.writeFileSync(path.join(MENU_IMG_DIR, file), buf);
   removePicture(rows[0].image_url);
   const url = `/uploads/menu/${file}`;
-  await pool.execute(`UPDATE ${table} SET image_url = ? WHERE id = ?`, [url, req.params.id]);
+  await pool.execute(`UPDATE ${table} SET image_url = ?${table === 'menu_items' ? ', image_pop = ' + (req.body?.pop ? 1 : 0) : ''} WHERE id = ?`, [url, req.params.id]);
   return res.json({ imageUrl: url });
 }
 function removePicture(url?: string | null) {
@@ -244,9 +244,14 @@ function removePicture(url?: string | null) {
 }
 async function clearPicture(req: AuthRequest, res: Response, table: 'menu_groups' | 'menu_items') {
   const [rows]: any = await pool.execute(`SELECT image_url FROM ${table} WHERE id = ?`, [req.params.id]);
-  if (rows.length) { removePicture(rows[0].image_url); await pool.execute(`UPDATE ${table} SET image_url = NULL WHERE id = ?`, [req.params.id]); }
+  if (rows.length) { removePicture(rows[0].image_url); await pool.execute(`UPDATE ${table} SET image_url = NULL${table === 'menu_items' ? ', image_pop = 0' : ''} WHERE id = ?`, [req.params.id]); }
   return res.json({ success: true });
 }
+// PUT /api/menu/items/:id/pop { pop: boolean } — switch the pop-out style of an item's existing picture
+router.put('/items/:id/pop', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  await pool.execute('UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id SET mi.image_pop = ? WHERE mi.id = ? AND mg.branch_id = ?', [req.body?.pop ? 1 : 0, req.params.id, req.user!.branchId]);
+  return res.json({ success: true });
+});
 router.post('/groups/:id/image', authenticate, requireRole('admin', 'manager'), (req: AuthRequest, res: Response) => savePicture(req, res, 'menu_groups', 'g'));
 router.post('/items/:id/image', authenticate, requireRole('admin', 'manager'), (req: AuthRequest, res: Response) => savePicture(req, res, 'menu_items', 'i'));
 router.delete('/groups/:id/image', authenticate, requireRole('admin', 'manager'), (req: AuthRequest, res: Response) => clearPicture(req, res, 'menu_groups'));

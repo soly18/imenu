@@ -33,7 +33,8 @@ export const menuApi = {
   updateItem: (id: number, data: any) => api.put(`/menu/items/${id}`, data).then(r => r.data),
   createGroup: (data: any) => api.post<{ id: number }>('/menu/groups', data).then(r => r.data),
   updateGroup: (id: number, data: any) => api.put(`/menu/groups/${id}`, data).then(r => r.data),
-  uploadImage: (kind: 'groups' | 'items', id: number, dataUrl: string) => api.post<{ imageUrl: string }>(`/menu/${kind}/${id}/image`, { dataUrl }).then(r => r.data),
+  uploadImage: (kind: 'groups' | 'items', id: number, dataUrl: string, pop = false) => api.post<{ imageUrl: string }>(`/menu/${kind}/${id}/image`, { dataUrl, pop }).then(r => r.data),
+  setItemPop: (id: number, pop: boolean) => api.put(`/menu/items/${id}/pop`, { pop }).then(r => r.data),
   deleteImage: (kind: 'groups' | 'items', id: number) => api.delete(`/menu/${kind}/${id}/image`).then(r => r.data),
 };
 

@@ -2,11 +2,12 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Plus, Camera, Trash2 } from 'lucide-react';
+import { Plus, Camera, Trash2, Scissors } from 'lucide-react';
 import { menuApi } from '@/api';
 import { mediaUrl } from '@/api/client';
 import { localName } from '@/utils/localName';
 import { resizeImage } from '@/utils/resizeImage';
+import { cutOutBackground } from '@/utils/cutout';
 import MenuThumb, { MENU_ICONS } from '@/components/common/MenuThumb';
 
 type Mode = 'groups' | 'items';
@@ -78,6 +79,12 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
   const [image, setImage] = useState<string | null>(row.imageUrl || null);       // saved picture (URL)
   const [pending, setPending] = useState<string | null>(null);                    // new picture (data URL), uploaded on save
   const [removeImg, setRemoveImg] = useState(false);
+  const [orig, setOrig] = useState<string | null>(null);                          // the photo as chosen, before any cut-out
+  const [pop, setPop] = useState<boolean>(!!row.imagePop);                         // pop-out style on the POS button
+  const [tol, setTol] = useState(35);
+  const [shadows, setShadows] = useState(false);
+  const [cutting, setCutting] = useState(false);
+  const [cutNote, setCutNote] = useState<string | null>(null);
   const { data: optionGroups = [] } = useQuery({ queryKey: ['choice-groups'], queryFn: () => menuApi.choiceGroups(), enabled: mode === 'items' });
   const [optIds, setOptIds] = useState<number[]>(() => String(row.choiceGroupIds || '').split(',').filter(Boolean).map(Number));
   const [busy, setBusy] = useState(false);
@@ -87,8 +94,20 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
 
   const pick = async (file?: File) => {
     if (!file) return;
-    try { setPending(await resizeImage(file)); setRemoveImg(false); } catch { toast.error(t('menuEditor.err.BAD_IMAGE')); }
+    try { const d = await resizeImage(file); setOrig(d); setPending(d); setPop(false); setCutNote(null); setRemoveImg(false); } catch { toast.error(t('menuEditor.err.BAD_IMAGE')); }
   };
+
+  const runCut = async (tolerance = tol, sh = shadows) => {
+    const src = orig || (pending ?? (image ? mediaUrl(image) : null)); if (!src) return;
+    setCutting(true); setCutNote(null);
+    try {
+      const r = await cutOutBackground(src, tolerance, 640, sh);
+      if (!orig) setOrig(src);
+      setPending(r.dataUrl); setPop(true); setRemoveImg(false);
+      if (r.removed < 0.03) setCutNote(t('menuEditor.cutNothing')); else if (r.removed > 0.93) setCutNote(t('menuEditor.cutTooMuch'));
+    } catch { toast.error(t('menuEditor.cutFail')); } finally { setCutting(false); }
+  };
+  const undoCut = () => { if (orig) { setPending(orig); setPop(false); setCutNote(null); } };
 
   const save = useMutation({
     mutationFn: async () => {
@@ -97,8 +116,9 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
       if (mode === 'groups') { if (isNew) id = (await menuApi.createGroup(body)).id; else await menuApi.updateGroup(id, body); }
       else { if (isNew) id = (await menuApi.createItem(body)).id; else await menuApi.updateItem(id, body); }
       if (mode === 'items') await menuApi.setItemChoiceGroups(id, optIds);
-      if (pending) await menuApi.uploadImage(kind, id, pending);
+      if (pending) await menuApi.uploadImage(kind, id, pending, mode === 'items' && pop);
       else if (removeImg && row.imageUrl) await menuApi.deleteImage(kind, id);
+      else if (mode === 'items' && !isNew && row.imageUrl && pop !== !!row.imagePop) await menuApi.setItemPop(id, pop);
     },
     onMutate: () => setBusy(true),
     onSuccess: () => { toast.success(t('menuEditor.saved')); onSaved(); },
@@ -117,7 +137,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
         {/* picture */}
         <div className="flex items-center gap-4">
           {preview
-            ? <img src={preview.startsWith('data:') ? preview : mediaUrl(preview)} alt="" className="w-24 h-24 object-cover menu-photo" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+            ? <img src={preview.startsWith('data:') ? preview : mediaUrl(preview)} alt="" className={pop ? 'w-24 h-24 object-contain rounded-xl bg-[conic-gradient(#e5e7eb_25%,#fff_0_50%,#e5e7eb_0_75%,#fff_0)] bg-[length:14px_14px]' : 'w-24 h-24 object-cover menu-photo'} onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
             : <MenuThumb icon={f.icon} className="w-24 h-24" iconClass="w-10 h-10" />}
           <div className="space-y-2">
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
@@ -128,6 +148,27 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
               <Trash2 className="w-4 h-4" strokeWidth={1.75} /> {t('menuEditor.removePhoto')}</button>}
           </div>
         </div>
+
+        {/* pop-out: cut the background away so the dish rises above its button */}
+        {mode === 'items' && preview && (
+          <div className="rounded-2xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-gray-800 dark:text-gray-100 min-h-[40px]">
+                <input type="checkbox" className="w-5 h-5" checked={pop} onChange={(e) => setPop(e.target.checked)} /> {t('menuEditor.pop')}
+              </label>
+              <button type="button" disabled={cutting} onClick={() => runCut()} className="min-h-[40px] px-3 rounded-xl border border-brand-500 text-brand-600 dark:text-brand-300 flex items-center gap-2 disabled:opacity-50">
+                <Scissors className="w-4 h-4" strokeWidth={1.75} /> {cutting ? '…' : t('menuEditor.cut')}
+              </button>
+              {orig && pending !== orig && <button type="button" onClick={undoCut} className="min-h-[40px] px-3 text-sm text-gray-600 dark:text-gray-300 underline">{t('menuEditor.cutUndo')}</button>}
+            </div>
+            <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
+              <span className="whitespace-nowrap">{t('menuEditor.cutStrength')}</span>
+              <input type="range" min={5} max={90} value={tol} onChange={(e) => setTol(Number(e.target.value))} onPointerUp={() => pending !== orig && runCut(tol)} className="flex-1 accent-orange-500" />
+              <label className="flex items-center gap-1.5 whitespace-nowrap"><input type="checkbox" className="w-4 h-4" checked={shadows} onChange={(e) => { setShadows(e.target.checked); if (pending !== orig) runCut(tol, e.target.checked); }} /> {t('menuEditor.cutShadow')}</label>
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400">{cutNote || t('menuEditor.cutHelp')}</p>
+          </div>
+        )}
 
         {/* icon picker */}
         <div>

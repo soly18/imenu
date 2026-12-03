@@ -67,6 +67,7 @@ export interface MenuItem {
   isCombo: boolean;
   isPizza: boolean;
   imageUrl?: string;
+  imagePop?: boolean;          // cut-out picture that rises above the POS button
   icon?: string | null;
   nameAr?: string | null;
   nameRu?: string | null;
