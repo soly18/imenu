@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
 import { localName } from '@/utils/localName';
+import MenuThumb from './MenuThumb';
 
 /** Option picker shown on the POS when an item has option groups (mandatory / max-allowed rules apply). */
 export default function ChoicePicker({ item, groups, initial, confirmLabel, onCancel, onConfirm }: {
@@ -51,7 +52,8 @@ export default function ChoicePicker({ item, groups, initial, confirmLabel, onCa
                   const on = !!sel[g.id]?.includes(o.id);
                   return (
                     <button key={o.id} type="button" onClick={() => toggle(g, o.id)} aria-pressed={on}
-                      className={`min-h-[48px] px-3 rounded-xl border text-start flex items-center gap-2 ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
+                      className={`min-h-[52px] px-3 py-1.5 rounded-xl border text-start flex items-center gap-2 ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
+                      {(o.imageUrl || o.icon) && <MenuThumb imageUrl={o.imageUrl} icon={o.icon} className="w-10 h-10" iconClass="w-5 h-5" />}
                       <span className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 ${on ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-300 dark:border-gray-500'}`}>
                         {on && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
                       </span>

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { Plus, Trash2 } from 'lucide-react';
 import { menuApi } from '@/api';
 import { localName } from '@/utils/localName';
+import OptionPicture from './OptionPicture';
 
 const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
 const label = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
@@ -62,7 +63,7 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...f, itemIds, maxAllowed: Number(f.maxAllowed) || 0, options: opts.filter((o) => o.namePrimary.trim()).map((o) => ({ ...o, extraPrice: Number(String(o.extraPrice).replace(',', '.')) || 0 })) };
+      const body = { ...f, itemIds, maxAllowed: Number(f.maxAllowed) || 0, options: opts.filter((o) => o.namePrimary.trim()).map((o) => ({ ...o, icon: o.icon || null, extraPrice: Number(String(o.extraPrice).replace(',', '.')) || 0 })) };
       return row.id ? menuApi.updateChoiceGroup(row.id, body) : menuApi.createChoiceGroup(body);
     },
     onSuccess: () => { toast.success(t('menuEditor.saved')); onSaved(); },
@@ -90,13 +91,16 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
         <div className="space-y-2">
           <span className={label}>{t('choices.options')}</span>
           {opts.map((o, i) => (
-            <div key={o.id ?? `n${i}`} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_1fr_5rem_auto] gap-2 items-center p-2 rounded-xl bg-gray-50 dark:bg-gray-900/40">
+            <div key={o.id ?? `n${i}`} className="flex gap-2 items-start p-2 rounded-xl bg-gray-50 dark:bg-gray-900/40">
+              <OptionPicture value={o} onChange={(v) => setOpts((p) => p.map((x, j) => (j === i ? { ...x, ...v } : x)))} />
+              <div className="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_1fr_5rem_auto] gap-2 items-center">
               <input className={field} dir="rtl" placeholder={t('menuEditor.nameHe')} value={o.namePrimary} onChange={(e) => setOpt(i, 'namePrimary', e.target.value)} />
               <input className={field} dir="ltr" placeholder={t('menuEditor.nameEn')} value={o.nameSecondary || ''} onChange={(e) => setOpt(i, 'nameSecondary', e.target.value)} />
               <input className={field} dir="rtl" placeholder={t('menuEditor.nameAr')} value={o.nameAr || ''} onChange={(e) => setOpt(i, 'nameAr', e.target.value)} />
               <input className={field} dir="ltr" placeholder={t('menuEditor.nameRu')} value={o.nameRu || ''} onChange={(e) => setOpt(i, 'nameRu', e.target.value)} />
               <input className={field} dir="ltr" inputMode="decimal" aria-label={t('choices.extraPrice')} placeholder="+₪" value={o.extraPrice} onChange={(e) => setOpt(i, 'extraPrice', e.target.value)} />
               <button type="button" aria-label={t('common.delete')} onClick={() => setOpts((p) => p.filter((_, j) => j !== i))} className="w-11 h-11 flex items-center justify-center text-red-600"><Trash2 className="w-5 h-5" strokeWidth={1.75} /></button>
+              </div>
             </div>
           ))}
           <button type="button" onClick={() => setOpts((p) => [...p, blankOpt()])} className="min-h-[44px] px-4 rounded-xl border border-dashed border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 flex items-center gap-2">

@@ -9,7 +9,7 @@ export type MigrationState = 'idle' | 'offline' | 'connected' | 'needs_approval'
 
 export interface ConnectionConfig {
   host: string; port: number; user: string; database: string; charset: string;
-  autoEnabled: boolean; hasPassword: boolean;
+  autoEnabled: boolean; hasPassword: boolean; imagesDir: string;
   state: MigrationState; lastError: string | null;
   lastSeenAt: string | null; lastSyncAt: string | null; approvedAt: string | null;
   approved: boolean;                 // approval matches the schema seen last
@@ -30,7 +30,7 @@ export async function getConfig(branchId: number): Promise<ConnectionConfig | nu
   const profile: LegacyProfile | null = parse(r.profile_json);
   return {
     host: r.host, port: r.port, user: r.db_user, database: r.db_name, charset: r.charset,
-    autoEnabled: !!r.auto_enabled, hasPassword: !!r.db_password_enc,
+    autoEnabled: !!r.auto_enabled, hasPassword: !!r.db_password_enc, imagesDir: r.images_dir || '',
     state: running.has(branchId) ? 'running' : (r.last_state as MigrationState) || 'idle',
     lastError: r.last_error, lastSeenAt: r.last_seen_at, lastSyncAt: r.last_sync_at, approvedAt: r.approved_at,
     approved: !!profile && !!r.approved_signature && r.approved_signature === profile.signature,
@@ -38,7 +38,7 @@ export async function getConfig(branchId: number): Promise<ConnectionConfig | nu
   };
 }
 
-export async function saveConfig(branchId: number, c: { host: string; port: number; user: string; password?: string; database: string; charset: string; autoEnabled: boolean }) {
+export async function saveConfig(branchId: number, c: { host: string; port: number; user: string; password?: string; database: string; charset: string; autoEnabled: boolean; imagesDir?: string }) {
   const old = await row(branchId);
   const enc = c.password ? encrypt(c.password) : old?.db_password_enc ?? null;
   // connecting somewhere else invalidates everything learned from the previous source
@@ -50,6 +50,7 @@ export async function saveConfig(branchId: number, c: { host: string; port: numb
        db_name=VALUES(db_name), charset=VALUES(charset), auto_enabled=VALUES(auto_enabled)`,
     [branchId, c.host, c.port, c.user, enc, c.database, c.charset, c.autoEnabled ? 1 : 0]
   );
+  await pool.execute('UPDATE legacy_connection SET images_dir = ? WHERE branch_id = ?', [c.imagesDir?.trim() || null, branchId]);
   if (old && !sameSource) {
     await pool.execute('UPDATE legacy_connection SET approved_signature=NULL, approved_at=NULL, profile_json=NULL, report_json=NULL, last_state=NULL WHERE branch_id=?', [branchId]);
   }
@@ -111,7 +112,7 @@ export async function runPipeline(branchId: number, mode: 'dry' | 'import' | 'au
       try {
         await conn.beginTransaction();
         const report = await importMasters({ q, profile, db: conn as any, branchId, dryRun: !doImport, defaultVat,
-          imagesDir: process.env.LEGACY_IMAGES_DIR || path.join(__dirname, '..', '..', 'legacy-images') });
+          imagesDir: ((await row(branchId))?.images_dir as string) || process.env.LEGACY_IMAGES_DIR || path.join(__dirname, '..', '..', 'legacy-images') });
         if (doImport) await conn.commit(); else await conn.rollback();
         return { profile, report, doImport };
       } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }

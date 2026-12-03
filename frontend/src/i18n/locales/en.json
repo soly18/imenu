@@ -284,7 +284,17 @@
     "resetTitle": "Start over: delete the imported data",
     "resetHelp": "Deletes everything the importer created (menu groups, items, option groups, tables, floor plans, employees). Demo data and things you added by hand stay. Anything real orders already use is hidden instead of deleted, and gets updated by the next import. The next import needs a new approval, so you can check it against the old data. Type DELETE to confirm.",
     "resetButton": "Delete imported data",
-    "resetDone": "Removed {{deleted}}, hidden {{kept}} (used by orders)"
+    "resetDone": "Removed {{deleted}}, hidden {{kept}} (used by orders)",
+    "imagesDir": "Folder with the old program's pictures (on the computer that runs the server)",
+    "imagesCheck": "Check folder",
+    "imagesHelp": "Copy the old iMenu picture folder to the computer that runs the server and type its path here. The pictures named in the old groups, items and add-ons are copied into the new system on import.",
+    "imagesFound": "Folder found — {{count}} pictures.",
+    "imagesErr": {
+      "EMPTY": "Type a folder path.",
+      "NOT_FOUND": "Folder not found on the server computer.",
+      "NOT_A_FOLDER": "That path is a file, not a folder.",
+      "NO_ACCESS": "The server cannot read this folder."
+    }
   },
   "theme": {
     "title": "Theme",
@@ -399,7 +409,8 @@
     "itemsUsing": "Items that offer this group",
     "edit": "Change options",
     "alreadySent": "Already sent to the kitchen — it can't be changed",
-    "changedResend": "Changed — send to kitchen"
+    "changedResend": "Changed — send to kitchen",
+    "picture": "Picture / icon of this option"
   },
   "kitchen": {
     "new": "New",

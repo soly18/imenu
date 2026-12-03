@@ -457,6 +457,13 @@ async function upgrades(conn: any) {
       console.log(`  ↑ order_items.${col} added`);
     }
   }
+  for (const [col, def] of [['image_url', 'VARCHAR(255) NULL'], ['icon', 'VARCHAR(40) NULL']]) {
+    if (!(await columnExists(conn, 'choice_options', col))) { await conn.execute(`ALTER TABLE choice_options ADD COLUMN ${col} ${def}`); console.log(`  ↑ choice_options.${col} added`); }
+  }
+  if (!(await columnExists(conn, 'legacy_connection', 'images_dir'))) {
+    await conn.execute('ALTER TABLE legacy_connection ADD COLUMN images_dir VARCHAR(500) NULL');
+    console.log('  ↑ legacy_connection.images_dir added');
+  }
   if (!(await columnExists(conn, 'kitchen_tickets', 'old_quantity'))) {
     await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN old_quantity INT NULL AFTER quantity');
     console.log('  ↑ kitchen_tickets.old_quantity added');

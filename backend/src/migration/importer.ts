@@ -42,7 +42,7 @@ const COLS = {
   items:     { id: ['itemID', 'id'], group: ['ItemGroupID', 'groupID', 'itemGroupID', 'categoryID'], name: ['primeLang', 'itemName', 'name', 'itemPrimeLang'],
                name2: ['secLang', 'secondLang', 'secondaryLang'], price: ['price', 'OrdersPrice', 'itemPrice'], takeaway: ['takeawayPrice'],
                vat: ['vatRate', 'vat', 'taxRate'], barcode: ['iBarcode', 'barcode', 'barCode'], sort: ['itemPlace', 'sortOrder', 'orderBy', 'sort', 'position'],
-               active: ['itemActive', 'active', 'isActive'], image: ['ItemImage'], color: ['itemColor'], available: ['available'] },
+               active: ['itemActive', 'active', 'isActive'], image: ['ItemImage', 'imageName', 'itemImageName', 'picture'], color: ['itemColor'], available: ['available'] },
   employees: { id: ['EmployeeID', 'id'], name: ['empPrimeLang', 'empName', 'name'], pin: ['employeeIdent', 'pinCode', 'pin', 'empPassword', 'password', 'empCode', 'code'],
                active: ['EmployeeActive', 'active', 'isActive', 'enabled'], group: ['empGroupID'], mayOrder: ['mayOrder'] },
 } as const;
@@ -366,6 +366,7 @@ export async function importMasters(opts: {
     for (const d of details) addKid(str(d.choiceID1), str(d.choiceID2));
     if (has('parentChoice')) for (const x of rows) addKid(str(x.parentChoice), str(x.choiceID));
     const isGroup = (id: string) => kids.has(id) || subKids.has(id);
+    const picOf = (x: any, id: string) => (has('imageName') ? takeImage(x.imageName, 'c', id) : null);
     const nameOf = (x: any) => ({ a: str(x.primeLang, 100) || `Choice ${x.choiceID}`, b: str(x.secLang, 100) });
     const seen = new Set<string>(), seenOpt = new Set<string>();
     const groupNew = new Map<string, number>();
@@ -380,9 +381,10 @@ export async function importMasters(opts: {
     const saveOption = async (gnid: number | null | undefined, key: string, x: any, order: number) => {
       seenOpt.add(key);
       const price = Number.isFinite(num(x.price)) ? num(x.price) : 0, nm = nameOf(x), act = truthy(x.choiceActive);
+      const pic = picOf(x, str(x.choiceID));
       let nid = await map.get('choiceoption', key);
-      if (nid) { if (!dryRun) await db.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, extra_price=?, sort_order=?, is_active=? WHERE id=?', [nm.a, nm.b || null, price, order, act ? 1 : 0, nid]); }
-      else if (!dryRun && gnid) { const [ins]: any = await db.execute('INSERT INTO choice_options (group_id, name_primary, name_secondary, extra_price, sort_order, is_active) VALUES (?,?,?,?,?,?)', [gnid, nm.a, nm.b || null, price, order, act ? 1 : 0]); nid = ins.insertId; }
+      if (nid) { if (!dryRun) await db.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, extra_price=?, sort_order=?, is_active=?, image_url=COALESCE(?, image_url) WHERE id=?', [nm.a, nm.b || null, price, order, act ? 1 : 0, pic, nid]); }
+      else if (!dryRun && gnid) { const [ins]: any = await db.execute('INSERT INTO choice_options (group_id, name_primary, name_secondary, extra_price, sort_order, is_active, image_url) VALUES (?,?,?,?,?,?,?)', [gnid, nm.a, nm.b || null, price, order, act ? 1 : 0, pic]); nid = ins.insertId; }
       if (nid) await map.set('choiceoption', key, nid);
     };
     for (const [gid, opts] of kids) {
@@ -398,13 +400,19 @@ export async function importMasters(opts: {
       let i = 0, made = 0;
       for (const it of its) {
         const inew = itemIds.get(it); if (!inew) continue;
-        const [[mi]]: any = await db.execute('SELECT name_primary, name_secondary, name_ar, name_ru, price FROM menu_items WHERE id = ?', [inew]);
+        const [[mi]]: any = await db.execute('SELECT name_primary, name_secondary, name_ar, name_ru, price, image_url, icon FROM menu_items WHERE id = ?', [inew]);
         if (!mi) continue;
         const key = `s${gid}_${it}`; seenOpt.add(key); made++;
         let nid = await map.get('choiceoption', key);
-        const vals = [mi.name_primary, mi.name_secondary, mi.name_ar, mi.name_ru, Number(mi.price) || 0, i++];
-        if (nid) { if (!dryRun) await db.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, extra_price=?, sort_order=?, is_active=1 WHERE id=?', [...vals, nid]); }
-        else if (!dryRun && gn) { const [ins]: any = await db.execute('INSERT INTO choice_options (group_id, name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order) VALUES (?,?,?,?,?,?,?)', [gn, ...vals]); nid = ins.insertId; }
+        // the add-on shows the same picture / icon as the menu item it stands for (its own copy of the file)
+        let pic: string | null = null;
+        if (mi.image_url && String(mi.image_url).startsWith('/uploads/menu/') && !dryRun) {
+          const srcF = path.join(MENU_IMG_DIR, path.basename(mi.image_url)); const nm = `legacy-o-${gid}_${it}${path.extname(srcF).toLowerCase()}`;
+          if (fs.existsSync(srcF)) { fs.copyFileSync(srcF, path.join(MENU_IMG_DIR, nm)); pic = `/uploads/menu/${nm}`; }
+        }
+        const vals = [mi.name_primary, mi.name_secondary, mi.name_ar, mi.name_ru, Number(mi.price) || 0, i++, pic, mi.icon || null];
+        if (nid) { if (!dryRun) await db.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, extra_price=?, sort_order=?, image_url=COALESCE(?, image_url), icon=COALESCE(?, icon), is_active=1 WHERE id=?', [...vals, nid]); }
+        else if (!dryRun && gn) { const [ins]: any = await db.execute('INSERT INTO choice_options (group_id, name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order, image_url, icon) VALUES (?,?,?,?,?,?,?,?,?)', [gn, ...vals]); nid = ins.insertId; }
         if (nid) await map.set('choiceoption', key, nid);
       }
       sample(r, { group: nameOf(g).a, items: its.length, options: made });
@@ -437,6 +445,7 @@ export async function importMasters(opts: {
       let o = 0; for (const gid of new Set(gl)) await db.execute('INSERT INTO item_choice_groups (item_id, group_id, sort_order) VALUES (?,?,?) ON DUPLICATE KEY UPDATE sort_order=VALUES(sort_order)', [inew, gid, o++]);
     }
     await deactivateMissing(r, 'choicegroup', seen, 'choice_groups');
+    imageNote(r);
     r.notes.push(`${kids.size} option groups + ${n} "Extras" groups built; ${linked} item↔group links${skippedLinks ? `, ${skippedLinks} links skipped (unknown choice or item)` : ''}.`);
     r.notes.push(`${subKids.size} groups take their options from menu items (subitems); the option price is the item price — change it on Back Office → Options if the old system charged differently.`);
     r.notes.push('Group = a choice used in choice_details / as parentChoice. Check mandatory + max-allowed on the Back Office → Options screen. Translations (Arabic/Russian) are added there.');

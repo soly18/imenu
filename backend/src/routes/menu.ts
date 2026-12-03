@@ -59,7 +59,7 @@ async function withOptions(groups: any[], includeInactive: boolean) {
   if (!groups.length) return groups;
   const [opts]: any = await pool.query(
     `SELECT id, group_id AS groupId, name_primary AS namePrimary, name_secondary AS nameSecondary, name_ar AS nameAr, name_ru AS nameRu,
-            extra_price AS extraPrice, is_active AS isActive
+            extra_price AS extraPrice, image_url AS imageUrl, icon, is_active AS isActive
        FROM choice_options WHERE group_id IN (?) ${includeInactive ? '' : 'AND is_active = 1'} ORDER BY sort_order, id`, [groups.map((g) => g.id)]);
   for (const g of groups) { g.isMandatory = !!g.isMandatory; g.options = opts.filter((o: any) => o.groupId === g.id).map((o: any) => ({ ...o, extraPrice: Number(o.extraPrice), isActive: !!o.isActive })); }
   return groups;
@@ -104,13 +104,30 @@ async function saveChoiceGroup(req: AuthRequest, res: Response, id: number | nul
     const keep: number[] = [];
     let order = 0;
     for (const o of opts) {
-      const vals = [clip(o.namePrimary, 100), clip(o.nameSecondary, 100), clip(o.nameAr, 200), clip(o.nameRu, 200), Number(o.extraPrice) || 0, order++, o.isActive === false ? 0 : 1];
+      const vals = [clip(o.namePrimary, 100), clip(o.nameSecondary, 100), clip(o.nameAr, 200), clip(o.nameRu, 200), Number(o.extraPrice) || 0, order++, o.isActive === false ? 0 : 1, iconOf(o.icon)];
+      let oid: number;
       if (o.id) {
-        const [r]: any = await conn.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, extra_price=?, sort_order=?, is_active=? WHERE id=? AND group_id=?', [...vals, o.id, id]);
-        if (r.affectedRows) keep.push(Number(o.id));
+        const [r]: any = await conn.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, extra_price=?, sort_order=?, is_active=?, icon=? WHERE id=? AND group_id=?', [...vals, o.id, id]);
+        if (!r.affectedRows) continue;
+        oid = Number(o.id);
       } else {
-        const [r]: any = await conn.execute('INSERT INTO choice_options (name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order, is_active, group_id) VALUES (?,?,?,?,?,?,?,?)', [...vals, id]);
-        keep.push(r.insertId);
+        const [r]: any = await conn.execute('INSERT INTO choice_options (name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order, is_active, icon, group_id) VALUES (?,?,?,?,?,?,?,?,?)', [...vals, id]);
+        oid = r.insertId;
+      }
+      keep.push(oid);
+      // picture: a new one (data URL), removal (removeImage), or unchanged
+      const m = IMG_RE.exec(String(o.imageData || ''));
+      if (m || o.removeImage) {
+        const [[cur]]: any = await conn.execute('SELECT image_url FROM choice_options WHERE id = ?', [oid]);
+        let url: string | null = null;
+        if (m) {
+          const buf = Buffer.from(m[2], 'base64');
+          if (buf.length > 1_500_000) { await conn.rollback(); return res.status(413).json({ code: 'IMAGE_TOO_BIG' }); }
+          const file = `o-${oid}-${Date.now()}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
+          fs.writeFileSync(path.join(MENU_IMG_DIR, file), buf); url = `/uploads/menu/${file}`;
+        }
+        removePicture(cur?.image_url);
+        await conn.execute('UPDATE choice_options SET image_url = ? WHERE id = ?', [url, oid]);
       }
     }
     await conn.query('UPDATE choice_options SET is_active = 0 WHERE group_id = ?' + (keep.length ? ' AND id NOT IN (?)' : ''), keep.length ? [id, keep] : [id]);

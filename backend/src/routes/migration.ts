@@ -2,6 +2,8 @@ import { Router, Response } from 'express';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { discoverMysql, localAddresses } from '../migration/discover';
 import { getConfig, saveConfig, paramsFor, testConnection, runPipeline } from '../migration/service';
+import fs from 'fs';
+import path from 'path';
 import { resetImported } from '../migration/reset';
 import { pool } from '../db/connection';
 import type { LegacyParams } from '../migration/legacyDb';
@@ -32,8 +34,27 @@ router.put('/', async (req: AuthRequest, res: Response) => {
   if (!p) return res.status(400).json({ error: 'Host, user and database are required' });
   const existing = await getConfig(req.user!.branchId);
   if (!req.body.password && !existing?.hasPassword && req.body.password !== '') return res.status(400).json({ error: 'Password is required' });
-  await saveConfig(req.user!.branchId, { ...p, password: req.body.password || undefined, autoEnabled: !!req.body.autoEnabled });
+  await saveConfig(req.user!.branchId, { ...p, password: req.body.password || undefined, autoEnabled: !!req.body.autoEnabled, imagesDir: String(req.body.imagesDir ?? '').trim().slice(0, 500) });
   return res.json(await getConfig(req.user!.branchId));
+});
+
+// POST /api/migration/images-check { dir } — is the picture folder readable by the server, and how many pictures are in it?
+router.post('/images-check', async (req: AuthRequest, res: Response) => {
+  const dir = String(req.body?.dir ?? '').trim();
+  if (!dir) return res.json({ ok: false, reason: 'EMPTY' });
+  try {
+    if (!fs.existsSync(dir)) return res.json({ ok: false, reason: 'NOT_FOUND' });
+    if (!fs.statSync(dir).isDirectory()) return res.json({ ok: false, reason: 'NOT_A_FOLDER' });
+    let count = 0; const sample: string[] = [];
+    const walk = (d: string, depth: number) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        if (e.isDirectory() && depth < 3) walk(path.join(d, e.name), depth + 1);
+        else if (e.isFile() && /\.(jpe?g|png|gif|bmp|webp)$/i.test(e.name)) { count++; if (sample.length < 3) sample.push(e.name); }
+      }
+    };
+    walk(dir, 0);
+    return res.json({ ok: true, count, sample });
+  } catch { return res.json({ ok: false, reason: 'NO_ACCESS' }); }
 });
 
 // POST /api/migration/discover — find MySQL servers on the networks this device is connected to (Wi-Fi, USB network)

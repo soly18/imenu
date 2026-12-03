@@ -91,6 +91,7 @@ export const migrationApi = {
   get: () => api.get('/migration').then(r => r.data),
   save: (c: any) => api.put('/migration', c).then(r => r.data),
   test: (c: any) => api.post('/migration/test', c).then(r => r.data),
+  imagesCheck: (dir: string) => api.post('/migration/images-check', { dir }).then(r => r.data),
   reset: () => api.post('/migration/reset', { confirm: 'DELETE' }).then(r => r.data),
   discover: () => api.post('/migration/discover', {}, { timeout: 60_000 }).then(r => r.data),
   sync: (dryRun: boolean) =>

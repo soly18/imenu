@@ -21,14 +21,16 @@ export default function MigrationPage() {
   const { data } = useQuery({ queryKey: ['migration'], queryFn: migrationApi.get, refetchInterval: 5000 });
   const cfg = data?.config;
 
-  const [f, setF] = useState({ host: '', port: 3306, user: '', password: '', database: '', charset: 'utf8', autoEnabled: false });
+  const [f, setF] = useState({ host: '', port: 3306, user: '', password: '', database: '', charset: 'utf8', autoEnabled: false, imagesDir: '' });
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    if (cfg && !loaded) { setF((p) => ({ ...p, host: cfg.host, port: cfg.port, user: cfg.user, database: cfg.database, charset: cfg.charset, autoEnabled: cfg.autoEnabled })); setLoaded(true); }
+    if (cfg && !loaded) { setF((p) => ({ ...p, host: cfg.host, port: cfg.port, user: cfg.user, database: cfg.database, charset: cfg.charset, autoEnabled: cfg.autoEnabled, imagesDir: cfg.imagesDir || '' })); setLoaded(true); }
   }, [cfg, loaded]);
   const set = (k: string, v: any) => setF((p) => ({ ...p, [k]: v }));
 
   const [testResult, setTestResult] = useState<any>(null);
+  const [imgCheck, setImgCheck] = useState<any>(null);
+  const checkImages = useMutation({ mutationFn: () => migrationApi.imagesCheck(f.imagesDir), onSuccess: setImgCheck, onError: () => toast.error(t('common.error')) });
   const [found, setFound] = useState<any[] | null>(null);
 
   const test = useMutation({ mutationFn: () => migrationApi.test(f), onSuccess: setTestResult, onError: () => toast.error(t('common.error')) });
@@ -110,6 +112,18 @@ export default function MigrationPage() {
               <option value="utf8">utf8</option><option value="latin1">latin1</option><option value="cp1255">cp1255 (Hebrew)</option>
             </select>
           </label>
+        </div>
+        <div>
+          <label className="text-sm">{t('migration.imagesDir')}
+            <div className="flex gap-2 mt-1">
+              <input className={input} dir="ltr" placeholder="/Users/you/imenu-pictures" value={f.imagesDir} onChange={(e) => { set('imagesDir', e.target.value); setImgCheck(null); }} />
+              <button type="button" className={`${btn} bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 whitespace-nowrap`} disabled={checkImages.isPending || !f.imagesDir.trim()} onClick={() => checkImages.mutate()}>{t('migration.imagesCheck')}</button>
+            </div>
+          </label>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{t('migration.imagesHelp')}</p>
+          {imgCheck && (imgCheck.ok
+            ? <p className="text-sm text-green-700 dark:text-green-300 mt-1">✅ {t('migration.imagesFound', { count: imgCheck.count })} <bdi dir="ltr">{imgCheck.sample?.join(', ')}</bdi></p>
+            : <p className="text-sm text-red-700 dark:text-red-300 mt-1">❌ {t(`migration.imagesErr.${imgCheck.reason}`)}</p>)}
         </div>
         <div className="flex flex-wrap gap-3 items-center">
           <button className={`${btn} bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100`} disabled={test.isPending} onClick={() => test.mutate()}>{t('migration.test')}</button>

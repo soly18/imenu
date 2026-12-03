@@ -135,7 +135,8 @@ separate database), imported with the same tool and a different `--customer`.
 
 ### Pictures
 The old system stores only a path relative to its program folder (e.g. `\images\items\pizza.jpg`); the files are on the old PC.
-1. Copy the old program's picture folder (the one containing `images`) to the new server, e.g. `backend/legacy-images/` (default) or any folder, and set `LEGACY_IMAGES_DIR` in `backend/.env` if it is elsewhere.
+1. Copy the old program's picture folder (the one containing `images`) to the new server, e.g. `backend/legacy-images/` (default) or any folder, and type its path in the **Pictures folder** box of the Migration page (press *Check folder* to see how many pictures the server can read). `LEGACY_IMAGES_DIR` in `backend/.env` is only the fallback when the box is empty. The path is on the computer that runs the backend, not on the tablet or phone you are using.
+   Pictures are read from the picture field of the old groups (`imageName`), items (`ItemImage`) and choices (`imageName`); Windows paths (`C:\\iMenu\\pics\\a.jpg`) and sub-folders are handled by file name. Add-ons that come from menu items (`subitems`) get their own copy of the item's picture and icon.
 2. Run the import again: pictures are matched by path (or by file name, case-insensitive) and copied into `backend/uploads/menu/`.
 The preview report says how many were copied and how many were referenced but not found.
 
