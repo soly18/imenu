@@ -440,7 +440,7 @@
     "placeholder": "Search words (e.g. falafel) or paste a picture address",
     "search": "Search",
     "use": "Use this address",
-    "help": "Pictures are found on Openverse (Creative Commons). Check the licence shown on each picture; the chosen picture is copied to the server's pictures folder.",
+    "help": "Pictures come from free sites (Openverse and Wikimedia Commons need no key; Pixabay, Pexels and Unsplash need a free key; ✦ = icons and emoji). Check the licence shown on each picture; the chosen picture is copied to the server's pictures folder.",
     "none": "No pictures found. Try other words.",
     "searchFailed": "Picture search is not reachable from the server right now.",
     "err": {
@@ -449,6 +449,9 @@
       "NOT_IMAGE": "That address is not a picture.",
       "TOO_BIG": "The picture is too big (8 MB max).",
       "FETCH_FAILED": "The server could not download this picture."
-    }
+    },
+    "sources": "Sources",
+    "needKey": "This site needs a free key. Add {{key}}=… to backend/.env (get it at {{site}}) and restart the server.",
+    "needKeyShort": "This site needs a free key in backend/.env."
   }
 }

@@ -4,7 +4,7 @@ import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import fs from 'fs';
 import path from 'path';
 import { MENU_IMG_DIR, UPLOAD_DIR } from '../uploads';
-import { searchWebImages, fetchWebImage } from '../webImages';
+import { searchWebImages, fetchWebImage, listWebSources } from '../webImages';
 
 const router = Router();
 
@@ -252,9 +252,14 @@ async function clearPicture(req: AuthRequest, res: Response, table: 'menu_groups
 router.get('/web-images', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const q = String(req.query.q ?? '').trim().slice(0, 80);
   if (!q) return res.json([]);
-  try { return res.json(await searchWebImages(q)); }
-  catch (e: any) { return res.status(502).json({ code: 'SEARCH_FAILED', detail: String(e?.message || e) }); }
+  try { return res.json(await searchWebImages(q, String(req.query.source || 'openverse'))); }
+  catch (e: any) {
+    if (e?.message === 'NO_KEY' || e?.message === 'BAD_SOURCE') return res.status(400).json({ code: e.message });
+    return res.status(502).json({ code: 'SEARCH_FAILED', detail: String(e?.message || e) });
+  }
 });
+// GET /api/menu/web-sources — which free picture / icon sites can be searched (keyed ones need a free key in .env)
+router.get('/web-sources', authenticate, requireRole('admin', 'manager'), (_req: AuthRequest, res: Response) => res.json(listWebSources()));
 
 // POST /api/menu/web-image { url } — the server downloads the picture (so the browser has no cross-site problems) and returns it as a data URL;
 // the back office then resizes / cuts it out and saves it into the pictures folder (UPLOAD_DIR) through the normal upload.

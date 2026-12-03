@@ -24,7 +24,8 @@ export function resizeDataUrl(src: string, max = 640, quality = 0.82): Promise<{
       const ctx = c.getContext('2d', { willReadFrequently: true }); if (!ctx) return reject(new Error('canvas'));
       ctx.drawImage(img, 0, 0, c.width, c.height);
       let hasAlpha = false;
-      if (/^data:image\/(png|webp|gif)/.test(src)) {
+      if (/^data:image\/svg/.test(src)) hasAlpha = true;   // icons are transparent
+      else if (/^data:image\/(png|webp|gif)/.test(src)) {
         const d = ctx.getImageData(0, 0, c.width, c.height).data;
         for (let i = 3; i < d.length; i += 4 * 7) if (d[i] < 245) { hasAlpha = true; break; }
       }

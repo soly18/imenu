@@ -5,17 +5,60 @@ import net from 'net';
 const SEARCH_BASE = (process.env.OPENVERSE_URL || 'https://api.openverse.org').replace(/\/+$/, '');
 
 export type WebImage = { id: string; title: string; thumb: string; url: string; creator: string | null; license: string | null; page: string | null };
+export type WebSource = { id: string; label: string; kind: 'photo' | 'icon'; site: string; needsKey: string | null; available: boolean };
 
-export async function searchWebImages(q: string): Promise<WebImage[]> {
-  const u = new URL(`${SEARCH_BASE}/v1/images/`);
-  u.searchParams.set('q', q); u.searchParams.set('page_size', '24'); u.searchParams.set('license_type', 'commercial'); u.searchParams.set('mature', 'false');
-  const r = await fetch(u, { headers: { 'User-Agent': 'iMenu25/1.0', Accept: 'application/json' }, signal: AbortSignal.timeout(12_000) });
+const UA = 'iMenu25/1.0 (restaurant POS; contact: admin)';
+const strip = (h: any) => String(h ?? '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim().slice(0, 80) || null;
+async function getJson(url: URL, headers: Record<string, string> = {}): Promise<any> {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(12_000) });
   if (!r.ok) throw new Error(`SEARCH_${r.status}`);
-  const j: any = await r.json();
-  return (j.results || []).filter((x: any) => x.url).map((x: any) => ({
-    id: String(x.id), title: String(x.title || '').slice(0, 120), thumb: x.thumbnail || x.url, url: x.url,
-    creator: x.creator || null, license: x.license ? `CC ${String(x.license).toUpperCase()}${x.license_version ? ' ' + x.license_version : ''}` : null, page: x.foreign_landing_url || null,
-  }));
+  return r.json();
+}
+const withParams = (base: string, p: Record<string, string>) => { const u = new URL(base); for (const [k, v] of Object.entries(p)) u.searchParams.set(k, v); return u; };
+
+/** Free picture / icon sites. Keyless ones always work; the others need a free API key in backend/.env. */
+const SOURCES: Array<Omit<WebSource, 'available'> & { search: (q: string) => Promise<WebImage[]> }> = [
+  { id: 'openverse', label: 'Openverse', kind: 'photo', site: 'https://openverse.org', needsKey: null, search: async (q) => {
+    const j = await getJson(withParams(`${SEARCH_BASE}/v1/images/`, { q, page_size: '24', license_type: 'commercial', mature: 'false' }));
+    return (j.results || []).filter((x: any) => x.url).map((x: any) => ({
+      id: String(x.id), title: String(x.title || '').slice(0, 120), thumb: x.thumbnail || x.url, url: x.url, creator: x.creator || null,
+      license: x.license ? `CC ${String(x.license).toUpperCase()}${x.license_version ? ' ' + x.license_version : ''}` : null, page: x.foreign_landing_url || null }));
+  } },
+  { id: 'wikimedia', label: 'Wikimedia Commons', kind: 'photo', site: 'https://commons.wikimedia.org', needsKey: null, search: async (q) => {
+    const base = process.env.WIKIMEDIA_URL || 'https://commons.wikimedia.org/w/api.php';
+    const j = await getJson(withParams(base, { action: 'query', generator: 'search', gsrnamespace: '6', gsrsearch: q, gsrlimit: '24', prop: 'imageinfo', iiprop: 'url|mime|extmetadata', iiurlwidth: '800', format: 'json' }));
+    const pages: any[] = Object.values(j?.query?.pages || {});
+    return pages.sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((pg) => ({ pg, ii: pg.imageinfo?.[0] })).filter((x) => x.ii && /^image\/(jpeg|png|webp|gif)/.test(x.ii.mime) && (x.ii.thumburl || x.ii.url)).map(({ pg, ii }) => ({
+      id: String(pg.pageid), title: String(pg.title || '').replace(/^File:/, '').slice(0, 120), thumb: ii.thumburl || ii.url, url: ii.thumburl || ii.url,
+      creator: strip(ii.extmetadata?.Artist?.value), license: strip(ii.extmetadata?.LicenseShortName?.value), page: ii.descriptionurl || null }));
+  } },
+  { id: 'icons', label: 'Icons & emoji (Iconify)', kind: 'icon', site: 'https://iconify.design', needsKey: null, search: async (q) => {
+    const base = (process.env.ICONIFY_URL || 'https://api.iconify.design').replace(/\/+$/, '');
+    const j = await getJson(withParams(`${base}/search`, { query: q, limit: '48', prefixes: 'noto,fluent-emoji-flat,twemoji,openmoji,emojione,fxemoji,streamline-emojis' }));
+    return (j.icons || []).map((id: string) => { const [pre, name] = id.split(':'); const url = `${base}/${pre}/${name}.svg?height=256`;
+      return { id, title: name.replace(/-/g, ' '), thumb: `${base}/${pre}/${name}.svg?height=96`, url, creator: pre, license: 'Open icon set', page: `https://icon-sets.iconify.design/${pre}/${name}/` }; });
+  } },
+  { id: 'pixabay', label: 'Pixabay', kind: 'photo', site: 'https://pixabay.com/api/docs/', needsKey: 'PIXABAY_KEY', search: async (q) => {
+    const j = await getJson(withParams('https://pixabay.com/api/', { key: process.env.PIXABAY_KEY || '', q, per_page: '24', safesearch: 'true' }));
+    return (j.hits || []).map((x: any) => ({ id: String(x.id), title: String(x.tags || '').slice(0, 120), thumb: x.previewURL, url: x.largeImageURL || x.webformatURL, creator: x.user || null, license: 'Pixabay License', page: x.pageURL || null }));
+  } },
+  { id: 'pexels', label: 'Pexels', kind: 'photo', site: 'https://www.pexels.com/api/', needsKey: 'PEXELS_KEY', search: async (q) => {
+    const j = await getJson(withParams('https://api.pexels.com/v1/search', { query: q, per_page: '24' }), { Authorization: process.env.PEXELS_KEY || '' });
+    return (j.photos || []).map((x: any) => ({ id: String(x.id), title: String(x.alt || '').slice(0, 120), thumb: x.src?.medium, url: x.src?.large || x.src?.original, creator: x.photographer || null, license: 'Pexels License', page: x.url || null }));
+  } },
+  { id: 'unsplash', label: 'Unsplash', kind: 'photo', site: 'https://unsplash.com/developers', needsKey: 'UNSPLASH_KEY', search: async (q) => {
+    const j = await getJson(withParams('https://api.unsplash.com/search/photos', { query: q, per_page: '24' }), { Authorization: `Client-ID ${process.env.UNSPLASH_KEY || ''}` });
+    return (j.results || []).map((x: any) => ({ id: String(x.id), title: String(x.alt_description || x.description || '').slice(0, 120), thumb: x.urls?.small, url: x.urls?.regular, creator: x.user?.name || null, license: 'Unsplash License', page: x.links?.html || null }));
+  } },
+];
+
+export const listWebSources = (): WebSource[] => SOURCES.map(({ search, ...s }) => ({ ...s, available: !s.needsKey || !!process.env[s.needsKey] }));
+
+export async function searchWebImages(q: string, source = 'openverse'): Promise<WebImage[]> {
+  const s = SOURCES.find((x) => x.id === source);
+  if (!s) throw new Error('BAD_SOURCE');
+  if (s.needsKey && !process.env[s.needsKey]) throw new Error('NO_KEY');
+  return (await s.search(q)).filter((x) => x.url && x.thumb);
 }
 
 const privateIp = (ip: string): boolean => {
@@ -48,7 +91,7 @@ export async function fetchWebImage(url: string, opts: { allowPrivate?: boolean;
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { cur = new URL(r.headers.get('location')!, cur); continue; }
     if (!r.ok) throw new Error('FETCH_FAILED');
     const mime = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (!/^image\/(jpeg|png|webp|gif)$/.test(mime)) throw new Error('NOT_IMAGE');
+    if (!/^image\/(jpeg|png|webp|gif|svg\+xml)$/.test(mime)) throw new Error('NOT_IMAGE');
     const chunks: Buffer[] = []; let n = 0;
     for await (const c of r.body as any) { n += c.length; if (n > max) throw new Error('TOO_BIG'); chunks.push(Buffer.from(c)); }
     return { mime, buf: Buffer.concat(chunks) };
