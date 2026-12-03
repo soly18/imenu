@@ -236,7 +236,7 @@ export default function PosPage() {
                   className="menu-item-card"
                 >
                   {item.imageUrl
-                    ? <img src={mediaUrl(item.imageUrl)} alt="" loading="lazy" draggable={false} className="w-full h-16 object-cover rounded-lg mb-1" />
+                    ? <img src={mediaUrl(item.imageUrl)} alt="" loading="lazy" draggable={false} className="w-[calc(100%-0.5rem)] h-16 object-cover menu-photo mt-1 mb-2" />
                     : item.icon ? <MenuThumb icon={item.icon} className="w-full h-12 mb-1" iconClass="w-6 h-6" /> : null}
                   <p className="font-semibold text-gray-800 dark:text-gray-100 text-xs leading-tight mb-1 line-clamp-2">
                     {localName(item, i18n.language)}

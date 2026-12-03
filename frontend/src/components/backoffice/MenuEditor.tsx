@@ -117,7 +117,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
         {/* picture */}
         <div className="flex items-center gap-4">
           {preview
-            ? <img src={preview.startsWith('data:') ? preview : mediaUrl(preview)} alt="" className="w-24 h-24 object-cover rounded-2xl" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+            ? <img src={preview.startsWith('data:') ? preview : mediaUrl(preview)} alt="" className="w-24 h-24 object-cover menu-photo" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
             : <MenuThumb icon={f.icon} className="w-24 h-24" iconClass="w-10 h-10" />}
           <div className="space-y-2">
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />

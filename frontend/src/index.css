@@ -30,6 +30,15 @@ body {
          flex items-center justify-center gap-2;
 }
 
+/* Pictures of groups / items: rounded with a soft shadow all around (stronger and darker on the dark theme) */
+.menu-photo {
+  border-radius: 0.75rem;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 4px 10px -2px rgb(0 0 0 / 0.28), 0 0 14px 0 rgb(0 0 0 / 0.14);
+}
+.dark .menu-photo {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 4px 12px -2px rgb(0 0 0 / 0.75), 0 0 16px 0 rgb(0 0 0 / 0.45);
+}
+
 .menu-item-card {
   @apply pos-btn bg-white border-2 border-gray-100 hover:border-brand-500
          hover:shadow-md p-2 flex-col text-center
