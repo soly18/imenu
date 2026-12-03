@@ -92,7 +92,7 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
           <span className={label}>{t('choices.options')}</span>
           {opts.map((o, i) => (
             <div key={o.id ?? `n${i}`} className="flex gap-2 items-start p-2 rounded-xl bg-gray-50 dark:bg-gray-900/40">
-              <OptionPicture value={o} onChange={(v) => setOpts((p) => p.map((x, j) => (j === i ? { ...x, ...v } : x)))} />
+              <OptionPicture query={o.nameSecondary || o.namePrimary} value={o} onChange={(v) => setOpts((p) => p.map((x, j) => (j === i ? { ...x, ...v } : x)))} />
               <div className="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_1fr_5rem_auto] gap-2 items-center">
               <input className={field} dir="rtl" placeholder={t('menuEditor.nameHe')} value={o.namePrimary} onChange={(e) => setOpt(i, 'namePrimary', e.target.value)} />
               <input className={field} dir="ltr" placeholder={t('menuEditor.nameEn')} value={o.nameSecondary || ''} onChange={(e) => setOpt(i, 'nameSecondary', e.target.value)} />

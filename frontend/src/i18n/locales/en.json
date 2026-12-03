@@ -433,5 +433,22 @@
     "recent": "Finished in the last 30 minutes",
     "noDiff": "Add-ons unchanged",
     "quantity": "Quantity"
+  },
+  "webImages": {
+    "button": "From the web",
+    "title": "Picture from the web",
+    "placeholder": "Search words (e.g. falafel) or paste a picture address",
+    "search": "Search",
+    "use": "Use this address",
+    "help": "Pictures are found on Openverse (Creative Commons). Check the licence shown on each picture; the chosen picture is copied to the server's pictures folder.",
+    "none": "No pictures found. Try other words.",
+    "searchFailed": "Picture search is not reachable from the server right now.",
+    "err": {
+      "BAD_URL": "That is not a valid picture address.",
+      "BLOCKED": "This address cannot be used.",
+      "NOT_IMAGE": "That address is not a picture.",
+      "TOO_BIG": "The picture is too big (8 MB max).",
+      "FETCH_FAILED": "The server could not download this picture."
+    }
   }
 }

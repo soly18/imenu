@@ -4,6 +4,7 @@ import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import fs from 'fs';
 import path from 'path';
 import { MENU_IMG_DIR, UPLOAD_DIR } from '../uploads';
+import { searchWebImages, fetchWebImage } from '../webImages';
 
 const router = Router();
 
@@ -247,6 +248,26 @@ async function clearPicture(req: AuthRequest, res: Response, table: 'menu_groups
   if (rows.length) { removePicture(rows[0].image_url); await pool.execute(`UPDATE ${table} SET image_url = NULL${table === 'menu_items' ? ', image_pop = 0' : ''} WHERE id = ?`, [req.params.id]); }
   return res.json({ success: true });
 }
+// GET /api/menu/web-images?q=pizza — pictures from the web to choose from (back office)
+router.get('/web-images', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const q = String(req.query.q ?? '').trim().slice(0, 80);
+  if (!q) return res.json([]);
+  try { return res.json(await searchWebImages(q)); }
+  catch (e: any) { return res.status(502).json({ code: 'SEARCH_FAILED', detail: String(e?.message || e) }); }
+});
+
+// POST /api/menu/web-image { url } — the server downloads the picture (so the browser has no cross-site problems) and returns it as a data URL;
+// the back office then resizes / cuts it out and saves it into the pictures folder (UPLOAD_DIR) through the normal upload.
+router.post('/web-image', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  try {
+    const { mime, buf } = await fetchWebImage(String(req.body?.url ?? ''));
+    return res.json({ dataUrl: `data:${mime};base64,${buf.toString('base64')}` });
+  } catch (e: any) {
+    const code = ['BAD_URL', 'BLOCKED', 'NOT_IMAGE', 'TOO_BIG'].includes(e?.message) ? e.message : 'FETCH_FAILED';
+    return res.status(code === 'FETCH_FAILED' ? 502 : 400).json({ code });
+  }
+});
+
 // PUT /api/menu/items/:id/pop { pop: boolean } — switch the pop-out style of an item's existing picture
 router.put('/items/:id/pop', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   await pool.execute('UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id SET mi.image_pop = ? WHERE mi.id = ? AND mg.branch_id = ?', [req.body?.pop ? 1 : 0, req.params.id, req.user!.branchId]);

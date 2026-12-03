@@ -155,3 +155,8 @@ Older flat per-item add-ons (the previous `menu_choices` table) are converted au
 
 ### Not imported yet
 Pizza and combo definitions, discounts, members, order history, payments. These need their own screens in the new system first.
+
+
+## Pictures from the web
+
+In the item / group editor and in the add-on picture dialog there is a **From the web** button. Type search words (prefilled from the dish name) or paste a picture address. Search uses Openverse (Creative Commons images, no key needed; set `OPENVERSE_URL` to use another endpoint). The server downloads the chosen picture (http/https only, no private addresses, max 8 MB) and it is saved like any uploaded picture, into `<UPLOAD_DIR>/menu` (`UPLOAD_DIR` in `backend/.env`, default `backend/uploads`). Check the licence shown on each picture before using it commercially.

@@ -2,11 +2,12 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Plus, Camera, Trash2, Scissors } from 'lucide-react';
+import { Plus, Camera, Trash2, Scissors, Globe } from 'lucide-react';
 import { menuApi } from '@/api';
 import { mediaUrl } from '@/api/client';
 import { localName } from '@/utils/localName';
-import { resizeImage } from '@/utils/resizeImage';
+import { resizeImage, resizeDataUrl } from '@/utils/resizeImage';
+import WebImagePicker from './WebImagePicker';
 import { cutOutBackground } from '@/utils/cutout';
 import MenuThumb, { MENU_ICONS } from '@/components/common/MenuThumb';
 
@@ -85,6 +86,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
   const [shadows, setShadows] = useState(false);
   const [cutting, setCutting] = useState(false);
   const [cutNote, setCutNote] = useState<string | null>(null);
+  const [webOpen, setWebOpen] = useState(false);
   const { data: optionGroups = [] } = useQuery({ queryKey: ['choice-groups'], queryFn: () => menuApi.choiceGroups(), enabled: mode === 'items' });
   const [optIds, setOptIds] = useState<number[]>(() => String(row.choiceGroupIds || '').split(',').filter(Boolean).map(Number));
   const [busy, setBusy] = useState(false);
@@ -97,6 +99,10 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
     try { const d = await resizeImage(file); setOrig(d); setPending(d); setPop(false); setCutNote(null); setRemoveImg(false); } catch { toast.error(t('menuEditor.err.BAD_IMAGE')); }
   };
 
+  const fromWeb = async (raw: string) => {
+    const r = await resizeDataUrl(raw);
+    setOrig(r.dataUrl); setPending(r.dataUrl); setPop(mode === 'items' && r.hasAlpha); setCutNote(null); setRemoveImg(false);   // a picture that is already cut out pops out by itself
+  };
   const runCut = async (tolerance = tol, sh = shadows) => {
     const src = orig || (pending ?? (image ? mediaUrl(image) : null)); if (!src) return;
     setCutting(true); setCutNote(null);
@@ -143,6 +149,9 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
             <button type="button" onClick={() => fileRef.current?.click()} className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 flex items-center gap-2">
               <Camera className="w-5 h-5" strokeWidth={1.75} /> {t('menuEditor.photo')}
+            </button>
+            <button type="button" onClick={() => setWebOpen(true)} className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 flex items-center gap-2">
+              <Globe className="w-5 h-5" strokeWidth={1.75} /> {t('webImages.button')}
             </button>
             {preview && <button type="button" onClick={() => { setPending(null); setRemoveImg(true); }} className="min-h-[36px] px-3 text-sm text-red-600 flex items-center gap-1">
               <Trash2 className="w-4 h-4" strokeWidth={1.75} /> {t('menuEditor.removePhoto')}</button>}
@@ -232,6 +241,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
           <button onClick={() => save.mutate()} disabled={busy} className="flex-1 min-h-[48px] rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-50">{t('common.save')}</button>
         </div>
       </div>
+      {webOpen && <WebImagePicker initialQuery={f.nameSecondary || f.namePrimary} onClose={() => setWebOpen(false)} onPick={fromWeb} />}
     </div>
   );
 }
