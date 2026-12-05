@@ -441,6 +441,9 @@ const DEMO_GROUPS: Record<string, [string, string]> = {   // English name -> [Ar
 };
 
 async function upgrades(conn: any) {
+  // Tips: the tip is not part of the sales total; it is stored per payment (so cash tips and card tips can be told apart) and summed on the order
+  if (!(await columnExists(conn, 'payments', 'tip'))) { await conn.execute('ALTER TABLE payments ADD COLUMN tip DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ payments.tip added'); }
+  if (!(await columnExists(conn, 'orders', 'tip_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN tip_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.tip_total added'); }
   // Pictures and outline icons for menu groups / items (picture = existing image_url; icon = built-in outline icon key)
   for (const table of ['menu_groups', 'menu_items']) {
     for (const [col, def] of [['icon', 'VARCHAR(40) NULL']]) {

@@ -60,12 +60,12 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
   const [[sum]]: any = await db.execute(
     `SELECT COUNT(*) AS orders, COALESCE(SUM(o.guest_count), 0) AS guests,
             COALESCE(SUM(o.subtotal), 0) AS gross, COALESCE(SUM(o.discount_total), 0) AS discounts,
-            COALESCE(SUM(o.total), 0) AS net, COALESCE(SUM(o.vat_total), 0) AS vat
+            COALESCE(SUM(o.total), 0) AS net, COALESCE(SUM(o.tip_total), 0) AS tips, COALESCE(SUM(o.vat_total), 0) AS vat
      FROM orders o WHERE ${PAID}`, p
   );
 
   const [pay]: any = await db.execute(
-    `SELECT pm.method, COUNT(*) AS count, SUM(pm.amount) AS amount
+    `SELECT pm.method, COUNT(*) AS count, SUM(pm.amount) AS amount, SUM(pm.tip) AS tips
      FROM payments pm JOIN orders o ON o.id = pm.order_id
      WHERE ${PAID} GROUP BY pm.method ORDER BY amount DESC`, p
   );
@@ -84,7 +84,7 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
 
   const [emps]: any = await db.execute(
     `SELECT e.id AS employeeId, CONCAT(e.first_name, ' ', e.last_name) AS name,
-            COUNT(*) AS orders, SUM(o.total) AS amount
+            COUNT(*) AS orders, SUM(o.total) AS amount, SUM(o.tip_total) AS tips
      FROM orders o JOIN employees e ON e.id = o.employee_id
      WHERE ${PAID} GROUP BY e.id, e.first_name, e.last_name ORDER BY amount DESC`, p
   );
@@ -125,12 +125,13 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
   );
 
   const byPayment: EodPaymentRow[] = pay.map((r: any) => ({
-    method: r.method, count: Number(r.count), amount: round2(Number(r.amount)),
+    method: r.method, count: Number(r.count), amount: round2(Number(r.amount)), tips: round2(Number(r.tips || 0)),
   }));
 
   const declarations: EodDeclarationRow[] = [];
   for (const method of DECLARABLE_METHODS) {
-    const expected = byPayment.find((r) => r.method === method)?.amount ?? 0;
+    const pr = byPayment.find((r) => r.method === method);
+    const expected = round2((pr?.amount ?? 0) + (pr?.tips ?? 0));   // what should be in the till: sales + tips paid by that method
     const d = declRows.find((r: any) => r.method === method);
     const declared = d ? round2(Number(d.amount)) : null;
     if (method === 'cash' || method === 'credit_card' || expected > 0 || declared !== null) {
@@ -160,7 +161,7 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
     summary: {
       orders, guests: Number(sum.guests),
       gross: round2(Number(sum.gross)), discounts: round2(Number(sum.discounts)),
-      net, vat: round2(Number(sum.vat)),
+      net, vat: round2(Number(sum.vat)), tips: round2(Number(sum.tips)),
       avgCheck: orders ? round2(net / orders) : 0,
       voidsCount: voids.reduce((a: number, v: any) => a + v.count, 0),
       voidsTotal: round2(voids.reduce((a: number, v: any) => a + v.amount, 0)),
@@ -171,7 +172,7 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
       quantity: Number(r.quantity), amount: round2(Number(r.amount)),
     })),
     byEmployee: emps.map((r: any) => ({
-      employeeId: r.employeeId, name: r.name, orders: Number(r.orders), amount: round2(Number(r.amount)),
+      employeeId: r.employeeId, name: r.name, orders: Number(r.orders), amount: round2(Number(r.amount)), tips: round2(Number(r.tips || 0)),
     })),
     discounts: discs.map((r: any) => ({
       label: r.label, type: r.type, count: Number(r.count), amount: round2(Number(r.amount)),

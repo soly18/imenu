@@ -1,0 +1,69 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import { X } from 'lucide-react';
+import { discountsApi, ordersApi } from '@/api';
+import { useAuthStore } from '@/store/authStore';
+import { localName } from '@/utils/localName';
+
+/** Discount on the whole order: ready-made discounts for everyone, any percentage / amount for managers. */
+export default function DiscountModal({ orderId, hasDiscount, onClose, onDone }: { orderId: number; hasDiscount: boolean; onClose: () => void; onDone: () => void }) {
+  const { t, i18n } = useTranslation();
+  const isManager = ['admin', 'manager'].includes(useAuthStore((s) => s.employee?.role) || '');
+  const { data: presets = [] } = useQuery({ queryKey: ['discount-presets'], queryFn: () => discountsApi.list() });
+  const [type, setType] = useState<'percent' | 'fixed'>('percent');
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const run = async (fn: () => Promise<any>) => {
+    setBusy(true);
+    try { await fn(); onDone(); onClose(); }
+    catch (e: any) { toast.error(e?.response?.data?.code === 'MANAGER_REQUIRED' ? t('discount.managerOnly') : t('common.error')); }
+    finally { setBusy(false); }
+  };
+  const v = parseFloat(value);
+  const ok = v > 0 && (type === 'fixed' || v <= 100);
+  const shown = presets.filter((p) => isManager || !p.requiresManager);
+
+  return (
+    <div className="fixed inset-0 z-[60] bg-black/50 flex items-end md:items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6 space-y-4 max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">{t('discount.title')}</h2>
+          <button type="button" onClick={onClose} aria-label={t('common.cancel')} className="w-10 h-10 flex items-center justify-center"><X className="w-5 h-5" /></button>
+        </div>
+        {shown.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            {shown.map((p) => (
+              <button key={p.id} disabled={busy} onClick={() => run(() => ordersApi.setDiscount(orderId, { presetId: p.id }))}
+                className="min-h-[56px] rounded-xl border border-gray-200 dark:border-gray-600 px-2 py-2 text-sm font-semibold text-gray-800 dark:text-gray-100 hover:border-brand-500 disabled:opacity-50">
+                <div className="truncate">{localName(p, i18n.language)}</div>
+                <div className="text-brand-600 dark:text-brand-400">{p.type === 'percent' ? `${p.value}%` : `₪${p.value}`}</div>
+              </button>
+            ))}
+          </div>
+        )}
+        {isManager && (
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-gray-500 dark:text-gray-400">{t('discount.custom')}</div>
+            <div className="flex gap-2">
+              <div className="flex rounded-xl overflow-hidden border border-gray-300 dark:border-gray-600">
+                {(['percent', 'fixed'] as const).map((k) => (
+                  <button key={k} type="button" onClick={() => setType(k)} className={`w-12 min-h-[44px] font-bold ${type === k ? 'bg-brand-500 text-white' : 'text-gray-800 dark:text-gray-100'}`}>{k === 'percent' ? '%' : '₪'}</button>
+                ))}
+              </div>
+              <input type="number" inputMode="decimal" min="0" value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('discount.value')}
+                className="flex-1 min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 text-lg" />
+              <button disabled={!ok || busy} onClick={() => run(() => ordersApi.setDiscount(orderId, { type, value: v }))} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-40">{t('discount.apply')}</button>
+            </div>
+          </div>
+        )}
+        {!shown.length && !isManager && <p className="text-sm text-gray-500 text-center py-2">{t('discount.none')}</p>}
+        {hasDiscount && (
+          <button disabled={busy} onClick={() => run(() => ordersApi.removeDiscount(orderId))} className="w-full min-h-[44px] rounded-xl border border-red-300 text-red-600 dark:text-red-400 font-semibold disabled:opacity-50">{t('discount.remove')}</button>
+        )}
+      </div>
+    </div>
+  );
+}

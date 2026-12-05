@@ -61,7 +61,10 @@
     "choices": "תוספות",
     "addToOrder": "הוסף להזמנה",
     "selectCategory": "בחרו קטגוריה",
-    "orderClosed": "ההזמנה כבר סגורה"
+    "orderClosed": "ההזמנה כבר סגורה",
+    "tip": "טיפ",
+    "noTip": "ללא טיפ",
+    "tipAmount": "אחר ₪"
   },
   "backoffice": {
     "title": "משרד אחורי",
@@ -134,7 +137,8 @@
       "orders": "הזמנות",
       "guests": "סועדים",
       "avgCheck": "ממוצע לחשבון",
-      "voids": "פריטים שבוטלו"
+      "voids": "פריטים שבוטלו",
+      "tips": "טיפים"
     },
     "sections": {
       "byPayment": "מכירות לפי אמצעי תשלום",
@@ -166,7 +170,8 @@
       "number": "מס'",
       "closedAt": "נסגר",
       "net": "מכירות נטו",
-      "cashDiff": "הפרש מזומן"
+      "cashDiff": "הפרש מזומן",
+      "tips": "טיפים"
     },
     "declaration": {
       "title": "הצהרת קופה",
@@ -453,5 +458,21 @@
     "sources": "מקורות",
     "needKey": "האתר דורש מפתח חינמי. הוסף {{key}}=… לקובץ backend/.env (מפתח ב-{{site}}) והפעל מחדש את השרת.",
     "needKeyShort": "האתר דורש מפתח חינמי ב-backend/.env."
+  },
+  "discount": {
+    "title": "הנחה על ההזמנה",
+    "custom": "הנחה אחרת",
+    "value": "ערך",
+    "apply": "החל",
+    "remove": "הסר הנחה",
+    "none": "אין הנחות מוכנות. פנה למנהל.",
+    "managerOnly": "הנחה זו דורשת מנהל.",
+    "newPreset": "הנחה מוכנה חדשה",
+    "editPreset": "עריכת הנחה",
+    "name": "שם",
+    "nameSecondary": "שם (שפה אחרת)",
+    "managerOnlyTag": "מנהל בלבד",
+    "noPresets": "עדיין אין הנחות מוכנות.",
+    "presetHelp": "המלצרים בוחרים אותן במסך ההזמנה. מנהלים יכולים להקליד כל אחוז או סכום."
   }
 }

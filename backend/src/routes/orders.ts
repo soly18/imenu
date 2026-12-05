@@ -102,11 +102,12 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   for (const it of items) it.totalPrice = round2(Number(it.totalPrice) + it.choices.reduce((n: number, c: any) => n + Number(c.extraPrice || 0), 0) * Number(it.quantity));
 
   const [discounts]: any = await pool.execute(
-    `SELECT * FROM order_discounts WHERE order_id = ?`,
+    `SELECT id, type, value, label, applied_by AS appliedBy FROM order_discounts WHERE order_id = ?`,
     [req.params.id]
   );
 
-  return res.json({ ...orders[0], tableId: orders[0].table_id ?? undefined, items, discounts });
+  const o = orders[0];
+  return res.json({ ...o, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
 });
 
 // POST /api/orders  (open new order)
@@ -272,6 +273,46 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
   return res.json({ success: true, tickets });
 });
 
+// POST /api/orders/:id/discount { presetId } | { type: 'percent'|'fixed', value, label? } — one discount on the whole order (replaces the previous one).
+// Managers/admins may type any discount; other staff may only use a preset that does not require a manager.
+router.post('/:id/discount', authenticate, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId;
+  if (!(await isOpenOrder(req.params.id, branchId))) return res.status(409).json(CLOSED);
+  const isManager = ['admin', 'manager'].includes(req.user!.role);
+  let type: string, value: number, label: string | null = null;
+  if (req.body?.presetId) {
+    const [pr]: any = await pool.execute('SELECT * FROM discount_presets WHERE id = ? AND branch_id = ? AND is_active = 1', [req.body.presetId, branchId]);
+    if (!pr.length) return res.status(404).json({ code: 'NO_PRESET' });
+    if (pr[0].requires_manager && !isManager) return res.status(403).json({ code: 'MANAGER_REQUIRED' });
+    type = pr[0].type; value = Number(pr[0].value); label = pr[0].name_primary;
+  } else {
+    if (!isManager) return res.status(403).json({ code: 'MANAGER_REQUIRED' });
+    type = req.body?.type; value = Number(req.body?.value);
+    label = req.body?.label ? String(req.body.label).slice(0, 100) : null;
+  }
+  if (!['percent', 'fixed'].includes(type) || !(value > 0) || (type === 'percent' && value > 100)) return res.status(400).json({ code: 'BAD_DISCOUNT' });
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.execute('DELETE FROM order_discounts WHERE order_id = ?', [req.params.id]);
+    await conn.execute('INSERT INTO order_discounts (order_id, type, value, label, applied_by) VALUES (?, ?, ?, ?, ?)',
+      [req.params.id, type, round2(value), label ?? (type === 'percent' ? `${round2(value)}%` : String(round2(value))), req.user!.employeeId]);
+    await conn.commit();
+  } catch (e) { await conn.rollback(); console.error('Discount failed:', e); return res.status(500).json({ error: 'Discount failed' }); }
+  finally { conn.release(); }
+  await recalcOrder(req.params.id);
+  return res.json({ success: true });
+});
+
+// DELETE /api/orders/:id/discount — remove the order discount (managers, or whoever applied it)
+router.delete('/:id/discount', authenticate, async (req: AuthRequest, res: Response) => {
+  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  const isManager = ['admin', 'manager'].includes(req.user!.role);
+  await pool.execute(`DELETE FROM order_discounts WHERE order_id = ? ${isManager ? '' : 'AND applied_by = ?'}`, isManager ? [req.params.id] : [req.params.id, req.user!.employeeId]);
+  await recalcOrder(req.params.id);
+  return res.json({ success: true });
+});
+
 // POST /api/orders/:id/pay
 router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) => {
   const { payments } = req.body; // [{ method, amount, reference }]
@@ -303,9 +344,12 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
       return res.status(400).json({ error: 'Nothing to pay' });
     }
 
-    let paid = 0;
+    let paid = 0, tips = 0;
     for (const p of payments) {
       const amount = Number(p.amount);
+      const tip = p.tip === undefined || p.tip === null || p.tip === '' ? 0 : Number(p.tip);
+      if (!Number.isFinite(tip) || tip < 0 || tip > total) { await conn.rollback(); return res.status(400).json({ error: 'Invalid tip' }); }
+      tips += tip;
       if (!PAYMENT_METHODS.includes(p.method) || !(amount > 0)) {
         await conn.rollback();
         return res.status(400).json({ error: 'Invalid payment' });
@@ -319,11 +363,11 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
 
     for (const p of payments) {
       await conn.execute(
-        `INSERT INTO payments (order_id, method, amount, reference, processed_by) VALUES (?, ?, ?, ?, ?)`,
-        [req.params.id, p.method, round2(Number(p.amount)), p.reference || null, req.user!.employeeId]
+        `INSERT INTO payments (order_id, method, amount, tip, reference, processed_by) VALUES (?, ?, ?, ?, ?, ?)`,
+        [req.params.id, p.method, round2(Number(p.amount)), round2(Number(p.tip) || 0), p.reference || null, req.user!.employeeId]
       );
     }
-    await conn.execute(`UPDATE orders SET status = 'paid', closed_at = NOW() WHERE id = ?`, [req.params.id]);
+    await conn.execute(`UPDATE orders SET status = 'paid', closed_at = NOW(), tip_total = ? WHERE id = ?`, [round2(tips), req.params.id]);
     await conn.commit();
     return res.json({ success: true });
   } catch (err) {

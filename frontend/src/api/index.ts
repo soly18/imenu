@@ -60,8 +60,20 @@ export const ordersApi = {
     api.delete(`/orders/${orderId}/items/${itemId}`, { data: { reason } }).then(r => r.data),
   cancel: (orderId: number) => api.post(`/orders/${orderId}/cancel`).then(r => r.data),
   sendToKitchen: (orderId: number) => api.post(`/orders/${orderId}/send`).then(r => r.data),
-  pay: (orderId: number, payments: { method: string; amount: number; reference?: string }[]) =>
+  setDiscount: (orderId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>
+    api.post(`/orders/${orderId}/discount`, body).then(r => r.data),
+  removeDiscount: (orderId: number) => api.delete(`/orders/${orderId}/discount`).then(r => r.data),
+  pay: (orderId: number, payments: { method: string; amount: number; tip?: number; reference?: string }[]) =>
     api.post(`/orders/${orderId}/pay`, { payments }).then(r => r.data),
+};
+
+// ── Ready-made discounts ──────────────────────────────────────
+export type DiscountPreset = { id: number; namePrimary: string; nameSecondary: string | null; type: 'percent' | 'fixed'; value: number; requiresManager: boolean; isActive: boolean };
+export const discountsApi = {
+  list: (all = false) => api.get<DiscountPreset[]>('/discounts', { params: all ? { all: 1 } : {} }).then(r => r.data),
+  create: (d: Partial<DiscountPreset>) => api.post('/discounts', d).then(r => r.data),
+  update: (id: number, d: Partial<DiscountPreset>) => api.put(`/discounts/${id}`, d).then(r => r.data),
+  remove: (id: number) => api.delete(`/discounts/${id}`).then(r => r.data),
 };
 
 // ── Employees ─────────────────────────────────────────────────

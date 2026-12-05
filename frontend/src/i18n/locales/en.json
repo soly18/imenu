@@ -61,7 +61,10 @@
     "choices": "Add-ons",
     "addToOrder": "Add to Order",
     "selectCategory": "Select a category",
-    "orderClosed": "This order is already closed"
+    "orderClosed": "This order is already closed",
+    "tip": "Tip",
+    "noTip": "No tip",
+    "tipAmount": "Other ₪"
   },
   "backoffice": {
     "title": "Back Office",
@@ -134,7 +137,8 @@
       "orders": "Orders",
       "guests": "Guests",
       "avgCheck": "Average check",
-      "voids": "Voided items"
+      "voids": "Voided items",
+      "tips": "Tips"
     },
     "sections": {
       "byPayment": "Sales by payment method",
@@ -166,7 +170,8 @@
       "number": "No.",
       "closedAt": "Closed",
       "net": "Net sales",
-      "cashDiff": "Cash difference"
+      "cashDiff": "Cash difference",
+      "tips": "Tips"
     },
     "declaration": {
       "title": "Cash declaration",
@@ -453,5 +458,21 @@
     "sources": "Sources",
     "needKey": "This site needs a free key. Add {{key}}=… to backend/.env (get it at {{site}}) and restart the server.",
     "needKeyShort": "This site needs a free key in backend/.env."
+  },
+  "discount": {
+    "title": "Discount on the order",
+    "custom": "Other discount",
+    "value": "Value",
+    "apply": "Apply",
+    "remove": "Remove discount",
+    "none": "No ready-made discounts. Ask a manager.",
+    "managerOnly": "A manager must apply this discount.",
+    "newPreset": "New ready-made discount",
+    "editPreset": "Edit discount",
+    "name": "Name",
+    "nameSecondary": "Name (other language)",
+    "managerOnlyTag": "Manager only",
+    "noPresets": "No ready-made discounts yet.",
+    "presetHelp": "Waiters choose these on the order screen. Managers can also type any percentage or amount."
   }
 }

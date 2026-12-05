@@ -43,6 +43,7 @@ export default function ReportView({ report }: { report: EodReport }) {
     { label: t('eod.summary.discounts'), value: <Money value={s.discounts} /> },
     { label: t('eod.summary.net'), value: <Money value={s.net} />, strong: true },
     { label: t('eod.summary.vat'), value: <Money value={s.vat} /> },
+    { label: t('eod.summary.tips'), value: <Money value={s.tips} /> },
     { label: t('eod.summary.orders'), value: s.orders },
     { label: t('eod.summary.guests'), value: s.guests },
     { label: t('eod.summary.avgCheck'), value: <Money value={s.avgCheck} /> },
@@ -92,19 +93,21 @@ export default function ReportView({ report }: { report: EodReport }) {
       {report.byPayment.length > 0 && (
         <Section title={t('eod.sections.byPayment')}>
           <table className="w-full text-sm">
-            <thead><tr><th className={TH}>{t('eod.cols.method')}</th><th className={`${TH} text-end`}>{t('eod.cols.count')}</th><th className={`${TH} text-end`}>{t('eod.cols.amount')}</th></tr></thead>
+            <thead><tr><th className={TH}>{t('eod.cols.method')}</th><th className={`${TH} text-end`}>{t('eod.cols.count')}</th><th className={`${TH} text-end`}>{t('eod.cols.amount')}</th><th className={`${TH} text-end`}>{t('eod.cols.tips')}</th></tr></thead>
             <tbody>
               {report.byPayment.map((r) => (
                 <tr key={r.method} className={ROW}>
                   <td className={TXT}>{t(`payments.${r.method}`)}</td>
                   <td className={NUM}>{r.count}</td>
                   <td className={NUM}><Money value={r.amount} /></td>
+                  <td className={NUM}><Money value={r.tips} /></td>
                 </tr>
               ))}
               <tr className={TOTAL}>
                 <td className={TXT}>{t('eod.cols.total')}</td>
                 <td className={NUM}>{sum(report.byPayment.map((r) => r.count))}</td>
                 <td className={NUM}><Money value={sum(report.byPayment.map((r) => r.amount))} /></td>
+                <td className={NUM}><Money value={sum(report.byPayment.map((r) => r.tips))} /></td>
               </tr>
             </tbody>
           </table>
@@ -141,13 +144,14 @@ export default function ReportView({ report }: { report: EodReport }) {
       {report.byEmployee.length > 0 && (
         <Section title={t('eod.sections.byEmployee')}>
           <table className="w-full text-sm">
-            <thead><tr><th className={TH}>{t('eod.cols.employee')}</th><th className={`${TH} text-end`}>{t('eod.cols.orders')}</th><th className={`${TH} text-end`}>{t('eod.cols.amount')}</th></tr></thead>
+            <thead><tr><th className={TH}>{t('eod.cols.employee')}</th><th className={`${TH} text-end`}>{t('eod.cols.orders')}</th><th className={`${TH} text-end`}>{t('eod.cols.amount')}</th><th className={`${TH} text-end`}>{t('eod.cols.tips')}</th></tr></thead>
             <tbody>
               {report.byEmployee.map((e) => (
                 <tr key={e.employeeId} className={ROW}>
                   <td className={TXT}>{e.name}</td>
                   <td className={NUM}>{e.orders}</td>
                   <td className={NUM}><Money value={e.amount} /></td>
+                  <td className={NUM}><Money value={e.tips} /></td>
                 </tr>
               ))}
             </tbody>

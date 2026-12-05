@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { SlidersHorizontal } from 'lucide-react';
 import { menuApi, ordersApi } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
+import DiscountModal from '@/components/pos/DiscountModal';
 import { useAuthStore } from '@/store/authStore';
 import { usePosStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
@@ -46,23 +47,44 @@ function OrderItemRow({ item, onVoid, onQty, onEdit }: {
 }
 
 // ── Payment Modal ──────────────────────────────────────────────
+const TIP_PERCENTS = [0, 10, 12, 15];
 function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: any[]) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const [cash, setCash] = useState('');
-  const change = cash ? Math.max(0, parseFloat(cash) - total) : 0;
+  const [tipPct, setTipPct] = useState<number | null>(0);     // null = custom amount
+  const [tipCustom, setTipCustom] = useState('');
+  const tip = tipPct === null ? Math.max(0, parseFloat(tipCustom) || 0) : Math.round(total * tipPct) / 100;
+  const due = Math.round((total + tip) * 100) / 100;
+  const change = cash ? Math.max(0, parseFloat(cash) - due) : 0;
+  const pay = (method: string) => onPay([{ method, amount: total, tip }]);
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6">
-        <h2 className="text-xl font-bold mb-4">{t('pos.pay')}</h2>
-        <div className="text-3xl font-bold text-brand-600 dark:text-brand-400 mb-6">₪{total.toFixed(2)}</div>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6 max-h-[92dvh] overflow-y-auto">
+        <h2 className="text-xl font-bold mb-2">{t('pos.pay')}</h2>
+        <div className="text-3xl font-bold text-brand-600 dark:text-brand-400 mb-4">₪{due.toFixed(2)}</div>
+        <div className="mb-4">
+          <div className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('pos.tip')}</div>
+          <div className="flex flex-wrap gap-2">
+            {TIP_PERCENTS.map((p) => (
+              <button key={p} type="button" aria-pressed={tipPct === p} onClick={() => setTipPct(p)}
+                className={`min-h-[44px] px-3 rounded-xl border font-semibold ${tipPct === p ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
+                {p === 0 ? t('pos.noTip') : `${p}%`}
+              </button>
+            ))}
+            <input type="number" inputMode="decimal" min="0" placeholder={t('pos.tipAmount')} value={tipCustom}
+              onFocus={() => setTipPct(null)} onChange={(e) => { setTipPct(null); setTipCustom(e.target.value); }}
+              className={`w-28 min-h-[44px] rounded-xl border px-3 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${tipPct === null ? 'border-brand-500' : 'border-gray-300 dark:border-gray-600'}`} />
+          </div>
+          {tip > 0 && <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t('pos.tip')}: ₪{tip.toFixed(2)} · {t('pos.total')}: ₪{total.toFixed(2)}</div>}
+        </div>
         <div className="grid grid-cols-2 gap-3 mb-4">
           <button
-            onClick={() => onPay([{ method: 'cash', amount: total }])}
+            onClick={() => pay('cash')}
             className="pos-btn bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800 h-14"
           >💵 {t('pos.cash')}</button>
           <button
-            onClick={() => onPay([{ method: 'credit_card', amount: total }])}
+            onClick={() => pay('credit_card')}
             className="pos-btn bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 h-14"
           >💳 {t('pos.card')}</button>
         </div>
@@ -90,8 +112,9 @@ export default function PosPage() {
   const qc = useQueryClient();
   const [activeGroup, setActiveGroup] = useState<number | null>(null);
   const [showPay, setShowPay] = useState(false);
+  const [showDiscount, setShowDiscount] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);   // phones: the order is a full-screen sheet
-  const { items, orderId, clearOrder, setOrderId, setItems, subtotal, tableLabel, setTable } = usePosStore();
+  const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, subtotal, tableLabel, setTable } = usePosStore();
   const employee = useAuthStore((s) => s.employee);
   const [params, setParams] = useSearchParams();
 
@@ -103,7 +126,7 @@ export default function PosPage() {
       try {
         const o: any = await ordersApi.get(id);
         if (['open', 'sent'].includes(o.status)) {
-          setOrderId(id); setItems(o.items);
+          setOrderId(id); setItems(o.items); setDiscounts(o.discounts || [], Number(o.discountTotal) || 0);
           if (o.tableId) setTable(o.tableId, o.tableLabel ?? ''); else setTable(null as any, null as any);
         }
         else toast.error(t('pos.orderClosed'));
@@ -146,6 +169,7 @@ export default function PosPage() {
   const refresh = async (id: number) => {
     const order: any = await ordersApi.get(id);
     setItems(order.items);
+    setDiscounts(order.discounts || [], Number(order.discountTotal) || 0);
   };
 
   const [editing, setEditing] = useState<{ line: any; groups: any[] } | null>(null);
@@ -193,7 +217,8 @@ export default function PosPage() {
     catch { toast.error(t('common.error')); }
   };
 
-  const total = subtotal();
+  const sub = subtotal();
+  const total = Math.max(0, Math.round((sub - discountTotal) * 100) / 100);
 
   return (
     <div className="flex h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)] overflow-hidden">
@@ -305,8 +330,18 @@ export default function PosPage() {
         <div className="p-4 border-t border-gray-100 dark:border-gray-700 space-y-3">
           <div className="flex justify-between text-sm text-gray-600 dark:text-gray-300">
             <span>{t('pos.subtotal')}</span>
-            <span>₪{total.toFixed(2)}</span>
+            <span>₪{sub.toFixed(2)}</span>
           </div>
+          {discountTotal > 0 && (
+            <div className="flex justify-between text-sm text-green-700 dark:text-green-400">
+              <span className="truncate">{t('pos.discount')}{discounts[0]?.label ? ` · ${discounts[0].label}` : ''}</span>
+              <span>−₪{discountTotal.toFixed(2)}</span>
+            </div>
+          )}
+          <button onClick={() => setShowDiscount(true)} disabled={!orderId || items.length === 0}
+            className="w-full pos-btn bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 h-11 disabled:opacity-40">
+            🏷️ {t('pos.discount')}
+          </button>
           <div className="flex justify-between font-bold text-lg">
             <span>{t('pos.total')}</span>
             <span className="text-brand-600 dark:text-brand-400">₪{total.toFixed(2)}</span>
@@ -327,6 +362,10 @@ export default function PosPage() {
           </button>
         </div>
       </div>
+
+      {showDiscount && orderId && (
+        <DiscountModal orderId={orderId} hasDiscount={discounts.length > 0} onClose={() => setShowDiscount(false)} onDone={() => refresh(orderId)} />
+      )}
 
       {/* Pay modal */}
       {showPay && (

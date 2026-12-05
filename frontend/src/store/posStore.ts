@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { OrderItem } from '@imenu25/shared';
+import type { OrderItem, OrderDiscount } from '@imenu25/shared';
 
 interface OrderDraft {
   orderId: number | null;
@@ -8,12 +8,15 @@ interface OrderDraft {
   orderType: string;
   guestCount: number;
   items: OrderItem[];
+  discounts: OrderDiscount[];
+  discountTotal: number;
 }
 
 interface PosState extends OrderDraft {
   setOrderId: (id: number) => void;
   setTable: (tableId: number, label: string) => void;
   setItems: (items: OrderItem[]) => void;
+  setDiscounts: (discounts: OrderDiscount[], discountTotal: number) => void;
   addItem: (item: OrderItem) => void;
   removeItem: (itemId: number) => void;
   updateQuantity: (itemId: number, qty: number) => void;
@@ -29,6 +32,8 @@ const EMPTY: OrderDraft = {
   orderType: 'dine_in',
   guestCount: 1,
   items: [],
+  discounts: [],
+  discountTotal: 0,
 };
 
 export const usePosStore = create<PosState>()((set, get) => ({
@@ -38,6 +43,7 @@ export const usePosStore = create<PosState>()((set, get) => ({
   setTable: (tableId, tableLabel) => set({ tableId, tableLabel }),
 
   setItems: (items) => set({ items }),
+  setDiscounts: (discounts, discountTotal) => set({ discounts, discountTotal }),
 
   addItem: (item) => set((s) => {
     const existing = s.items.find(i => i.menuItemId === item.menuItemId && !i.choices?.length);

@@ -15,6 +15,7 @@ import dashboardRoutes from './routes/dashboard';
 import employeeRoutes  from './routes/employees';
 import tablesRoutes from './routes/tables';
 import adminRoutes from './routes/admin';
+import discountRoutes from './routes/discounts';
 import kitchenRoutes from './routes/kitchen';
 import migrationRoutes from './routes/migration';
 import { startMigrationWatcher } from './migration/service';
@@ -59,6 +60,7 @@ app.use('/api/tables',    tablesRoutes);
 app.use('/api/migration', migrationRoutes);
 app.use('/api/admin',     adminRoutes);
 app.use('/api/kitchen',   kitchenRoutes);
+app.use('/api/discounts', discountRoutes);
 
 // Health check
 app.get('/api/ping', (_, res) => res.json({ ok: true, app: 'iMenu25' }));   // used by the app's "Server" setting

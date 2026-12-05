@@ -243,16 +243,17 @@ export interface EodSummary {
   discounts: number;
   net: number;         // gross - discounts = what was actually charged
   vat: number;         // VAT contained in net
+  tips: number;        // tips paid with the orders (not part of net sales)
   avgCheck: number;
   voidsCount: number;
   voidsTotal: number;
 }
-export interface EodPaymentRow { method: PaymentMethod; count: number; amount: number; }
+export interface EodPaymentRow { method: PaymentMethod; count: number; amount: number; tips: number; }
 export interface EodGroupRow {
   groupId: number; namePrimary: string; nameSecondary: string | null;
   quantity: number; amount: number;
 }
-export interface EodEmployeeRow { employeeId: number; name: string; orders: number; amount: number; }
+export interface EodEmployeeRow { employeeId: number; name: string; orders: number; amount: number; tips: number; }
 export interface EodDiscountRow { label: string; type: string; count: number; amount: number; }
 export interface EodVatRow { rate: number; gross: number; base: number; vat: number; }
 export interface EodVoidRow { reason: string | null; employeeName: string | null; count: number; amount: number; }

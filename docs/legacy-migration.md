@@ -160,3 +160,9 @@ Pizza and combo definitions, discounts, members, order history, payments. These 
 ## Pictures from the web
 
 In the item / group editor and in the add-on picture dialog there is a **From the web** button. Type search words (prefilled from the dish name) or paste a picture address. A row of source buttons lets you choose the site: **Openverse** and **Wikimedia Commons** (photos, no key), **Icons & emoji** (Iconify: Noto, Twemoji, OpenMoji… no key), and **Pixabay / Pexels / Unsplash** (photos, need a free key: `PIXABAY_KEY`, `PEXELS_KEY`, `UNSPLASH_KEY` in `backend/.env`; sites without a key show 🔑). The server downloads the chosen picture (http/https only, no private addresses, max 8 MB) and it is saved like any uploaded picture, into `<UPLOAD_DIR>/menu` (`UPLOAD_DIR` in `backend/.env`, default `backend/uploads`). Check the licence shown on each picture before using it commercially.
+
+## Discounts and tips
+
+- **Discount on the whole order**: on the POS press 🏷️ Discount. Waiters/cashiers pick a ready-made discount; managers and admins can also type any percentage or amount. One discount per order (a new one replaces the old). Ready-made discounts are managed in Back Office → Discounts (a discount can be "manager only"). VAT, the order total and the X/Z reports follow the discounted total.
+- **Tip**: chosen in the Pay window (No tip / 10% / 12% / 15% / any amount). The tip is not part of sales or VAT; it is stored per payment (cash tip vs card tip) and shown in the X/Z reports (summary, per payment method, per employee). The cash/card "expected" in the end-of-day declaration includes the tips paid that way.
+- Needs `npm run migrate` (adds `payments.tip`, `orders.tip_total`).

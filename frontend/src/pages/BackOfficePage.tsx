@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import MenuEditor from '@/components/backoffice/MenuEditor';
+import DiscountsEditor from '@/components/backoffice/DiscountsEditor';
 import ChoiceGroupsEditor from '@/components/backoffice/ChoiceGroupsEditor';
 import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, Settings, type LucideIcon } from 'lucide-react';
 
@@ -48,6 +49,7 @@ export default function BackOfficePage() {
         </h1>
         {(active === 'items' || active === 'groups') ? <MenuEditor key={active} mode={active} /> :
         active === 'options' ? <ChoiceGroupsEditor /> :
+        active === 'discounts' ? <DiscountsEditor /> :
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-8 text-center text-gray-400">
           <div className="mb-4 flex justify-center">
             {(() => { const Ic = SECTIONS.find((s) => s.key === active)?.icon; return Ic ? <Ic className="w-14 h-14 text-gray-400 dark:text-gray-500" strokeWidth={1.25} aria-hidden="true" /> : null; })()}
