@@ -121,6 +121,12 @@ export default function PosPage() {
   const [showDiscount, setShowDiscount] = useState(false);
   const [discountLine, setDiscountLine] = useState<any | null>(null);
   const [cartOpen, setCartOpen] = useState(false);   // phones: the order is a full-screen sheet
+  // widening the window past the phone layout closes the sheet, so it cannot come back over the menu when the window is narrowed again
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const on = () => { if (mq.matches) setCartOpen(false); };
+    mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
+  }, []);
   const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, subtotal, tableLabel, setTable } = usePosStore();
   const employee = useAuthStore((s) => s.employee);
   const [params, setParams] = useSearchParams();

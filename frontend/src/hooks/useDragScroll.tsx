@@ -37,6 +37,7 @@ export function useDragScroll<T extends HTMLElement>() {
 
     const onMove = (e: PointerEvent) => {
       if (!down) return;
+      if (e.buttons === 0) { onUp(); return; }      // the button was released outside the window (e.g. while resizing it): the drag is over
       const dx = e.clientX - sx, dy = e.clientY - sy;
       if (!moved) {
         if (Math.hypot(dx, dy) < 6) return;     // small jitter is still a click
@@ -50,8 +51,8 @@ export function useDragScroll<T extends HTMLElement>() {
     const onUp = () => {
       if (!down) return;
       down = false;
+      el.classList.remove('dragging');
       if (moved) {
-        el.classList.remove('dragging');
         el.addEventListener('click', swallowClick, { capture: true, once: true });
         setTimeout(() => el.removeEventListener('click', swallowClick, { capture: true }), 50);
       }
@@ -63,7 +64,11 @@ export function useDragScroll<T extends HTMLElement>() {
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onUp);
+    window.addEventListener('resize', onUp);
     return () => {
+      window.removeEventListener('blur', onUp);
+      window.removeEventListener('resize', onUp);
       el.removeEventListener('dragstart', noDrag);
       el.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
