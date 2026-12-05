@@ -544,6 +544,10 @@
     "defaults": "Defaults (terminals not set up)",
     "defaultsHelp": "Terminals that have no settings of their own use these. A terminal that is set up uses only its own settings.",
     "copyDefaults": "Fill from the defaults",
-    "thisDeviceBadge": "this device"
+    "thisDeviceBadge": "this device",
+    "thisDeviceIs": "This device is",
+    "thisDeviceNone": "not chosen",
+    "thisDeviceClear": "None",
+    "thisDeviceNoneHelp": "Tap the terminal this device is (e.g. your Mac). Orders sent from here then print on that terminal's printers; until then the defaults are used."
   }
 }

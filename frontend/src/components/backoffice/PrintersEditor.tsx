@@ -71,6 +71,14 @@ function TerminalsSection() {
         <button onClick={() => setEdit({ id: null, name: '', ip: '', isActive: true, map: { ...(setup?.defaults || {}) }, thisDevice: false })} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-semibold flex items-center gap-2"><Plus className="w-5 h-5" strokeWidth={2} /> {t('printers.addTerminal')}</button>
       </div>
       <p className="text-sm text-gray-500 dark:text-gray-400">{t('printers.terminalsHelp')}</p>
+      <div className={`rounded-2xl border p-3 space-y-2 ${device ? 'border-brand-300 dark:border-brand-700 bg-brand-50 dark:bg-brand-900/20' : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20'}`}>
+        <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t('printers.thisDeviceIs')}: {device ? ((setup?.terminals || []).find((x) => x.id === device)?.name || '#' + device) : <span className="text-amber-700 dark:text-amber-300">{t('printers.thisDeviceNone')}</span>}</div>
+        <div className="flex flex-wrap gap-2">
+          {(setup?.terminals || []).filter((x) => x.isActive).map((x) => <button key={x.id} type="button" aria-pressed={device === x.id} className={chip(device === x.id)} onClick={() => { deviceTerminal.set(x.id); setDevice(x.id); }}>{x.name}</button>)}
+          {device && <button type="button" className={chip(false)} onClick={() => { deviceTerminal.set(null); setDevice(null); }}>{t('printers.thisDeviceClear')}</button>}
+        </div>
+        {!device && <p className="text-xs text-gray-500 dark:text-gray-400">{t('printers.thisDeviceNoneHelp')}</p>}
+      </div>
       {(setup?.terminals || []).map((x) => card(x.id, x.name, x.ip, x.map, x.configured, x.isActive))}
       {card(0, t('printers.defaults'), null, setup?.defaults || {}, true)}
       <p className="text-xs text-gray-400">{t('printers.defaultsHelp')}</p>
