@@ -265,6 +265,9 @@ export interface EodDeclarationRow {
   declared: number | null;     // null = nobody declared this method
   difference: number | null;   // declared - expected
 }
+export interface TipSettings { serverPercent: number; poolRoles: UserRole[]; poolMethod: 'hours' | 'equal'; }
+export interface TipSplitRow { employeeId: number; name: string; role: UserRole; hours: number; serverTips: number; poolTips: number; total: number; }
+export interface TipSplit { settings: TipSettings; totalTips: number; poolTotal: number; rows: TipSplitRow[]; }
 export interface EodReport {
   kind: 'X' | 'Z';
   reportNumber: number | null; // only Z reports are numbered
@@ -282,6 +285,7 @@ export interface EodReport {
   voids: EodVoidRow[];
   declarations: EodDeclarationRow[];
   declarationsEntered: boolean;
+  tipSplit?: TipSplit;         // who gets which part of the tips (older Z reports do not have it)
   autoClockedOut: string[];    // Z only: employees clocked out by the Z
   autoCancelledOrders: number; // Z only: empty open orders cancelled by the Z
 }

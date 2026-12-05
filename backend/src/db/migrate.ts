@@ -441,6 +441,14 @@ const DEMO_GROUPS: Record<string, [string, string]> = {   // English name -> [Ar
 };
 
 async function upgrades(conn: any) {
+  // How tips are shared: the waiter of the order keeps server_percent; the rest is a pool shared by the pool roles that worked in the period
+  await conn.execute(`CREATE TABLE IF NOT EXISTS tip_settings (
+    branch_id       INT PRIMARY KEY,
+    server_percent  DECIMAL(5,2) NOT NULL DEFAULT 100,
+    pool_roles      VARCHAR(100) NOT NULL DEFAULT '',
+    pool_method     ENUM('hours','equal') NOT NULL DEFAULT 'hours',
+    FOREIGN KEY (branch_id) REFERENCES branches(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   // Discount on a single dish: type/value chosen by the staff, amount recomputed on every recalculation
   for (const [col, def] of [['discount_type', "ENUM('percent','fixed') NULL"], ['discount_value', 'DECIMAL(8,2) NULL'], ['discount_amount', 'DECIMAL(10,2) NOT NULL DEFAULT 0'], ['discount_label', 'VARCHAR(100) NULL']]) {
     if (!(await columnExists(conn, 'order_items', col))) { await conn.execute(`ALTER TABLE order_items ADD COLUMN ${col} ${def}`); console.log(`  ↑ order_items.${col} added`); }

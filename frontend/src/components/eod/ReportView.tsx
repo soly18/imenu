@@ -231,6 +231,32 @@ export default function ReportView({ report }: { report: EodReport }) {
         </Section>
       )}
 
+      {/* Tips split between the staff */}
+      {report.tipSplit && report.tipSplit.totalTips > 0 && (
+        <Section title={t('tipSplit.report')}>
+          <table className="w-full text-sm">
+            <thead><tr><th className={TH}>{t('eod.cols.employee')}</th><th className={`${TH} text-end`}>{t('tipSplit.hoursCol')}</th><th className={`${TH} text-end`}>{t('tipSplit.own')}</th><th className={`${TH} text-end`}>{t('tipSplit.pool')}</th><th className={`${TH} text-end`}>{t('eod.cols.total')}</th></tr></thead>
+            <tbody>
+              {report.tipSplit.rows.map((r) => (
+                <tr key={r.employeeId} className={ROW}>
+                  <td className={TXT}>{r.name} <span className="text-xs text-gray-400">{t(`roles.${r.role}`)}</span></td>
+                  <td className={NUM}>{r.hours ? r.hours.toFixed(1) : '–'}</td>
+                  <td className={NUM}><Money value={r.serverTips} /></td>
+                  <td className={NUM}><Money value={r.poolTips} /></td>
+                  <td className={NUM}><Money value={r.total} /></td>
+                </tr>
+              ))}
+              <tr className={TOTAL}>
+                <td className={TXT}>{t('eod.cols.total')}</td><td className={NUM} />
+                <td className={NUM}><Money value={sum(report.tipSplit.rows.map((r) => r.serverTips))} /></td>
+                <td className={NUM}><Money value={sum(report.tipSplit.rows.map((r) => r.poolTips))} /></td>
+                <td className={NUM}><Money value={report.tipSplit.totalTips} /></td>
+              </tr>
+            </tbody>
+          </table>
+        </Section>
+      )}
+
       {/* Declarations vs expected */}
       <Section title={t('eod.sections.declarations')}>
         {!report.declarationsEntered && (

@@ -1,7 +1,7 @@
 import api, { platform } from './client';
 import type {
   LoginRequest, LoginResponse, DashboardKPIs, MenuGroup, MenuItem, Order,
-  PaymentMethod, OrderBoardItem, FloorPlanWithOrders, EodReport, EodStatus, ZReportListItem,
+  PaymentMethod, OrderBoardItem, FloorPlanWithOrders, EodReport, EodStatus, ZReportListItem, TipSettings,
 } from '@imenu25/shared';
 
 // ── Auth ──────────────────────────────────────────────────────
@@ -68,6 +68,12 @@ export const ordersApi = {
   removeDiscount: (orderId: number) => api.delete(`/orders/${orderId}/discount`).then(r => r.data),
   pay: (orderId: number, payments: { method: string; amount: number; tip?: number; reference?: string }[]) =>
     api.post(`/orders/${orderId}/pay`, { payments }).then(r => r.data),
+};
+
+// ── Settings ──────────────────────────────────────────────────
+export const settingsApi = {
+  tips: () => api.get<TipSettings>('/settings/tips').then(r => r.data),
+  saveTips: (d: TipSettings) => api.put('/settings/tips', d).then(r => r.data),
 };
 
 // ── Ready-made discounts ──────────────────────────────────────

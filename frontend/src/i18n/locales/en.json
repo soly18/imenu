@@ -477,5 +477,20 @@
     "presetHelp": "Waiters choose these on the order screen. Managers can also type any percentage or amount.",
     "itemTitle": "Discount on this dish",
     "itemDiscounts": "Dish discounts"
+  },
+  "tipSplit": {
+    "title": "Tip sharing",
+    "help": "The waiter of the order keeps part of each tip; the rest goes into a pool shared by the roles you choose, among those who clocked in during the period. The split appears in the X and Z reports.",
+    "serverPercent": "The order's waiter keeps",
+    "poolShare": "pool",
+    "poolRoles": "Pool shared between",
+    "method": "Pool is shared",
+    "hours": "By hours worked",
+    "equal": "Equally",
+    "noRoles": "Choose at least one role for the pool, otherwise the waiter keeps everything.",
+    "report": "Tips split between the staff",
+    "own": "Own tables",
+    "pool": "From pool",
+    "hoursCol": "Hours"
   }
 }

@@ -1,3 +1,4 @@
+import { computeTipSplit } from './tipSplit';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import type {
   EodReport, EodDeclarationRow, EodPaymentRow, PaymentMethod,
@@ -195,6 +196,7 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
     voids,
     declarations,
     declarationsEntered: declRows.length > 0,
+    tipSplit: await computeTipSplit(db, o.branchId, o.from, o.to),
     autoClockedOut: o.autoClockedOut ?? [],
     autoCancelledOrders: o.autoCancelledOrders ?? 0,
   };
