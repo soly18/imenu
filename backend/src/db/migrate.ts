@@ -441,6 +441,11 @@ const DEMO_GROUPS: Record<string, [string, string]> = {   // English name -> [Ar
 };
 
 async function upgrades(conn: any) {
+  // Discount on a single dish: type/value chosen by the staff, amount recomputed on every recalculation
+  for (const [col, def] of [['discount_type', "ENUM('percent','fixed') NULL"], ['discount_value', 'DECIMAL(8,2) NULL'], ['discount_amount', 'DECIMAL(10,2) NOT NULL DEFAULT 0'], ['discount_label', 'VARCHAR(100) NULL']]) {
+    if (!(await columnExists(conn, 'order_items', col))) { await conn.execute(`ALTER TABLE order_items ADD COLUMN ${col} ${def}`); console.log(`  ↑ order_items.${col} added`); }
+  }
+  if (!(await columnExists(conn, 'orders', 'line_discount_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN line_discount_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.line_discount_total added'); }
   // Tips: the tip is not part of the sales total; it is stored per payment (so cash tips and card tips can be told apart) and summed on the order
   if (!(await columnExists(conn, 'payments', 'tip'))) { await conn.execute('ALTER TABLE payments ADD COLUMN tip DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ payments.tip added'); }
   if (!(await columnExists(conn, 'orders', 'tip_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN tip_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.tip_total added'); }

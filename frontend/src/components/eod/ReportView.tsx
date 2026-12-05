@@ -167,7 +167,7 @@ export default function ReportView({ report }: { report: EodReport }) {
             <tbody>
               {report.discounts.map((d, i) => (
                 <tr key={i} className={ROW}>
-                  <td className={TXT}>{d.label}</td>
+                  <td className={TXT}>{d.type === 'item' ? `${t('eod.itemDiscount')}: ${d.label}` : d.label}</td>
                   <td className={NUM}>{d.count}</td>
                   <td className={NUM}><Money value={d.amount} /></td>
                 </tr>

@@ -16,9 +16,10 @@ import ChoicePicker from '@/components/common/ChoicePicker';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
 
 // ── Order Item Row ────────────────────────────────────────────
-function OrderItemRow({ item, onVoid, onQty, onEdit }: {
+function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
   item: any;
   onEdit: () => void;
+  onDiscount: () => void;
   onVoid: () => void;
   onQty: (qty: number) => void;
 }) {
@@ -31,6 +32,7 @@ function OrderItemRow({ item, onVoid, onQty, onEdit }: {
           {!!item.hasChoices && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} />}
         </p>
         {item.kitchenDirty && <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{t('choices.changedResend')}</p>}
+        {item.discountAmount > 0 && <p className="text-xs font-semibold text-green-700 dark:text-green-400">{item.discountLabel || t('pos.discount')} · −₪{item.discountAmount.toFixed(2)}</p>}
         {item.choices?.length > 0 && (
           <p className="text-xs text-gray-400">{item.choices.map((c: any) => localName(c, i18n.language)).join(', ')}</p>
         )}
@@ -40,7 +42,11 @@ function OrderItemRow({ item, onVoid, onQty, onEdit }: {
         <span className="w-6 text-center text-sm font-semibold">{item.quantity}</span>
         <button onClick={() => onQty(item.quantity + 1)} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">+</button>
       </div>
-      <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 w-16 text-end">₪{item.totalPrice.toFixed(0)}</span>
+      <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 w-16 text-end">
+        {item.discountAmount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">₪{item.totalPrice.toFixed(0)}</span>}
+        ₪{(item.totalPrice - (item.discountAmount || 0)).toFixed(0)}
+      </span>
+      <button onClick={onDiscount} aria-label={t('pos.discount')} className={`text-xs px-1 ${item.discountAmount > 0 ? 'text-green-600' : 'text-gray-400 hover:text-gray-600'}`}>🏷️</button>
       <button onClick={onVoid} className="text-red-400 hover:text-red-600 text-xs px-1">✕</button>
     </div>
   );
@@ -113,8 +119,9 @@ export default function PosPage() {
   const [activeGroup, setActiveGroup] = useState<number | null>(null);
   const [showPay, setShowPay] = useState(false);
   const [showDiscount, setShowDiscount] = useState(false);
+  const [discountLine, setDiscountLine] = useState<any | null>(null);
   const [cartOpen, setCartOpen] = useState(false);   // phones: the order is a full-screen sheet
-  const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, subtotal, tableLabel, setTable } = usePosStore();
+  const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, subtotal, tableLabel, setTable } = usePosStore();
   const employee = useAuthStore((s) => s.employee);
   const [params, setParams] = useSearchParams();
 
@@ -126,7 +133,7 @@ export default function PosPage() {
       try {
         const o: any = await ordersApi.get(id);
         if (['open', 'sent'].includes(o.status)) {
-          setOrderId(id); setItems(o.items); setDiscounts(o.discounts || [], Number(o.discountTotal) || 0);
+          setOrderId(id); setItems(o.items); setDiscounts(o.discounts || [], Number(o.discountTotal) || 0, Number(o.lineDiscountTotal) || 0);
           if (o.tableId) setTable(o.tableId, o.tableLabel ?? ''); else setTable(null as any, null as any);
         }
         else toast.error(t('pos.orderClosed'));
@@ -169,7 +176,7 @@ export default function PosPage() {
   const refresh = async (id: number) => {
     const order: any = await ordersApi.get(id);
     setItems(order.items);
-    setDiscounts(order.discounts || [], Number(order.discountTotal) || 0);
+    setDiscounts(order.discounts || [], Number(order.discountTotal) || 0, Number(order.lineDiscountTotal) || 0);
   };
 
   const [editing, setEditing] = useState<{ line: any; groups: any[] } | null>(null);
@@ -218,6 +225,7 @@ export default function PosPage() {
   };
 
   const sub = subtotal();
+  const orderDiscount = Math.max(0, discountTotal - lineDiscountTotal);
   const total = Math.max(0, Math.round((sub - discountTotal) * 100) / 100);
 
   return (
@@ -321,6 +329,7 @@ export default function PosPage() {
                 onVoid={() => handleVoid(item.id)}
                 onQty={(q) => handleQty(item.id, q)}
                 onEdit={() => editLine(item)}
+                onDiscount={() => setDiscountLine(item)}
               />
             ))
           )}
@@ -332,10 +341,16 @@ export default function PosPage() {
             <span>{t('pos.subtotal')}</span>
             <span>₪{sub.toFixed(2)}</span>
           </div>
-          {discountTotal > 0 && (
+          {lineDiscountTotal > 0 && (
+            <div className="flex justify-between text-sm text-green-700 dark:text-green-400">
+              <span className="truncate">{t('discount.itemDiscounts')}</span>
+              <span>−₪{lineDiscountTotal.toFixed(2)}</span>
+            </div>
+          )}
+          {orderDiscount > 0 && (
             <div className="flex justify-between text-sm text-green-700 dark:text-green-400">
               <span className="truncate">{t('pos.discount')}{discounts[0]?.label ? ` · ${discounts[0].label}` : ''}</span>
-              <span>−₪{discountTotal.toFixed(2)}</span>
+              <span>−₪{orderDiscount.toFixed(2)}</span>
             </div>
           )}
           <button onClick={() => setShowDiscount(true)} disabled={!orderId || items.length === 0}
@@ -365,6 +380,11 @@ export default function PosPage() {
 
       {showDiscount && orderId && (
         <DiscountModal orderId={orderId} hasDiscount={discounts.length > 0} onClose={() => setShowDiscount(false)} onDone={() => refresh(orderId)} />
+      )}
+
+      {discountLine && orderId && (
+        <DiscountModal orderId={orderId} itemId={discountLine.id} itemName={localName(discountLine, i18n.language)} hasDiscount={discountLine.discountAmount > 0}
+          onClose={() => setDiscountLine(null)} onDone={() => refresh(orderId)} />
       )}
 
       {/* Pay modal */}

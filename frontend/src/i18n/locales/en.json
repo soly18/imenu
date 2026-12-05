@@ -208,7 +208,8 @@
     "autoCancelled": "Empty orders cancelled by Z",
     "noData": "No data in this period",
     "table": "Table",
-    "order": "Order"
+    "order": "Order",
+    "itemDiscount": "Dish discount"
   },
   "orders": {
     "title": "Orders",
@@ -473,6 +474,8 @@
     "nameSecondary": "Name (other language)",
     "managerOnlyTag": "Manager only",
     "noPresets": "No ready-made discounts yet.",
-    "presetHelp": "Waiters choose these on the order screen. Managers can also type any percentage or amount."
+    "presetHelp": "Waiters choose these on the order screen. Managers can also type any percentage or amount.",
+    "itemTitle": "Discount on this dish",
+    "itemDiscounts": "Dish discounts"
   }
 }

@@ -62,6 +62,9 @@ export const ordersApi = {
   sendToKitchen: (orderId: number) => api.post(`/orders/${orderId}/send`).then(r => r.data),
   setDiscount: (orderId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>
     api.post(`/orders/${orderId}/discount`, body).then(r => r.data),
+  setItemDiscount: (orderId: number, itemId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>
+    api.post(`/orders/${orderId}/items/${itemId}/discount`, body).then(r => r.data),
+  removeItemDiscount: (orderId: number, itemId: number) => api.delete(`/orders/${orderId}/items/${itemId}/discount`).then(r => r.data),
   removeDiscount: (orderId: number) => api.delete(`/orders/${orderId}/discount`).then(r => r.data),
   pay: (orderId: number, payments: { method: string; amount: number; tip?: number; reference?: string }[]) =>
     api.post(`/orders/${orderId}/pay`, { payments }).then(r => r.data),

@@ -91,15 +91,24 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
 
   const [discs]: any = await db.execute(
     `SELECT COALESCE(od.label, od.type) AS label, od.type AS type, COUNT(*) AS count,
-            SUM(CASE WHEN od.type = 'percent' THEN od.value / 100 * o.subtotal ELSE od.value END) AS amount
+            SUM(CASE WHEN od.type = 'percent' THEN od.value / 100 * (o.subtotal - o.line_discount_total) ELSE od.value END) AS amount
      FROM order_discounts od JOIN orders o ON o.id = od.order_id
      WHERE ${PAID} GROUP BY COALESCE(od.label, od.type), od.type ORDER BY amount DESC`, p
   );
 
+  // discounts given on single dishes
+  const [lineDiscs]: any = await db.execute(
+    `SELECT COALESCE(oi.discount_label, oi.discount_type) AS label, 'item' AS type, COUNT(*) AS count, SUM(oi.discount_amount) AS amount
+     FROM order_items oi JOIN orders o ON o.id = oi.order_id
+     WHERE ${PAID} AND oi.is_voided = 0 AND oi.discount_amount > 0 GROUP BY COALESCE(oi.discount_label, oi.discount_type)`, p
+  );
+  discs.push(...lineDiscs);
+  discs.sort((a: any, b: any) => Number(b.amount) - Number(a.amount));
+
   // VAT per rate: gross by rate (scaled by any order discount), then VAT is the part of it
   const [vatRows]: any = await db.execute(
     `SELECT mi.vat_rate AS rate,
-            SUM(${ITEM_GROSS} * (o.total / NULLIF(o.subtotal, 0))) AS gross
+            SUM((${ITEM_GROSS} - oi.discount_amount) * (o.total / NULLIF(o.subtotal - o.line_discount_total, 0))) AS gross
      FROM order_items oi
      JOIN orders o ON o.id = oi.order_id
      JOIN menu_items mi ON mi.id = oi.menu_item_id

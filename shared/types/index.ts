@@ -143,6 +143,8 @@ export interface OrderItem {
   voidReason?: string;
   isVoided: boolean;
   sentToKitchen: boolean;
+  discountAmount?: number;   // discount on this dish (whole line)
+  discountLabel?: string | null;
 }
 
 export interface OrderItemChoice {

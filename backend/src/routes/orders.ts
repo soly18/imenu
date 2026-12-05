@@ -82,6 +82,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
     `SELECT oi.id, oi.order_id AS orderId, oi.menu_item_id AS menuItemId,
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu,
             oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice,
+            oi.discount_type AS discountType, oi.discount_value AS discountValue, oi.discount_amount AS discountAmount, oi.discount_label AS discountLabel,
             oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty,
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = oi.menu_item_id AND cg.is_active = 1) AS hasChoices
      FROM order_items oi LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
@@ -97,7 +98,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
     [req.params.id]
   );
   for (const it of items) it.choices = choiceRows.filter((c: any) => c.orderItemId === it.id);
-  for (const it of items) { it.hasChoices = !!it.hasChoices; it.sentToKitchen = !!it.sentToKitchen; it.kitchenDirty = !!it.kitchenDirty; }
+  for (const it of items) { it.discountAmount = Number(it.discountAmount || 0); it.discountValue = it.discountValue == null ? null : Number(it.discountValue); it.hasChoices = !!it.hasChoices; it.sentToKitchen = !!it.sentToKitchen; it.kitchenDirty = !!it.kitchenDirty; }
   // the line price shown includes its paid options (stored total_price stays the base price × quantity; recalcOrder adds the options)
   for (const it of items) it.totalPrice = round2(Number(it.totalPrice) + it.choices.reduce((n: number, c: any) => n + Number(c.extraPrice || 0), 0) * Number(it.quantity));
 
@@ -107,7 +108,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   );
 
   const o = orders[0];
-  return res.json({ ...o, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
+  return res.json({ ...o, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), lineDiscountTotal: Number(o.line_discount_total || 0), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
 });
 
 // POST /api/orders  (open new order)
@@ -273,30 +274,57 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
   return res.json({ success: true, tickets });
 });
 
+/** Works out { type, value, label } of a discount request: a ready-made preset, or (managers only) a typed one. */
+async function resolveDiscount(req: AuthRequest): Promise<{ type: string; value: number; label: string } | { status: number; code: string }> {
+  const isManager = ['admin', 'manager'].includes(req.user!.role);
+  let type: string, value: number, label: string | null = null;
+  if (req.body?.presetId) {
+    const [pr]: any = await pool.execute('SELECT * FROM discount_presets WHERE id = ? AND branch_id = ? AND is_active = 1', [req.body.presetId, req.user!.branchId]);
+    if (!pr.length) return { status: 404, code: 'NO_PRESET' };
+    if (pr[0].requires_manager && !isManager) return { status: 403, code: 'MANAGER_REQUIRED' };
+    type = pr[0].type; value = Number(pr[0].value); label = pr[0].name_primary;
+  } else {
+    if (!isManager) return { status: 403, code: 'MANAGER_REQUIRED' };
+    type = req.body?.type; value = Number(req.body?.value);
+    label = req.body?.label ? String(req.body.label).slice(0, 100) : null;
+  }
+  if (!['percent', 'fixed'].includes(type) || !(value > 0) || (type === 'percent' && value > 100)) return { status: 400, code: 'BAD_DISCOUNT' };
+  return { type, value: round2(value), label: label ?? (type === 'percent' ? `${round2(value)}%` : `₪${round2(value)}`) };
+}
+
+// POST /api/orders/:id/items/:itemId/discount { presetId } | { type, value } — discount on one dish (the whole line); same rules as the order discount
+router.post('/:id/items/:itemId/discount', authenticate, async (req: AuthRequest, res: Response) => {
+  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  const d = await resolveDiscount(req);
+  if ('code' in d) return res.status(d.status).json({ code: d.code });
+  const [r]: any = await pool.execute('UPDATE order_items SET discount_type = ?, discount_value = ?, discount_label = ? WHERE id = ? AND order_id = ? AND is_voided = 0', [d.type, d.value, d.label, req.params.itemId, req.params.id]);
+  if (!r.affectedRows) return res.status(404).json({ error: 'Item not found' });
+  await recalcOrder(req.params.id);
+  return res.json({ success: true });
+});
+
+// DELETE /api/orders/:id/items/:itemId/discount
+router.delete('/:id/items/:itemId/discount', authenticate, async (req: AuthRequest, res: Response) => {
+  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  await pool.execute('UPDATE order_items SET discount_type = NULL, discount_value = NULL, discount_label = NULL, discount_amount = 0 WHERE id = ? AND order_id = ?', [req.params.itemId, req.params.id]);
+  await recalcOrder(req.params.id);
+  return res.json({ success: true });
+});
+
 // POST /api/orders/:id/discount { presetId } | { type: 'percent'|'fixed', value, label? } — one discount on the whole order (replaces the previous one).
 // Managers/admins may type any discount; other staff may only use a preset that does not require a manager.
 router.post('/:id/discount', authenticate, async (req: AuthRequest, res: Response) => {
   const branchId = req.user!.branchId;
   if (!(await isOpenOrder(req.params.id, branchId))) return res.status(409).json(CLOSED);
-  const isManager = ['admin', 'manager'].includes(req.user!.role);
-  let type: string, value: number, label: string | null = null;
-  if (req.body?.presetId) {
-    const [pr]: any = await pool.execute('SELECT * FROM discount_presets WHERE id = ? AND branch_id = ? AND is_active = 1', [req.body.presetId, branchId]);
-    if (!pr.length) return res.status(404).json({ code: 'NO_PRESET' });
-    if (pr[0].requires_manager && !isManager) return res.status(403).json({ code: 'MANAGER_REQUIRED' });
-    type = pr[0].type; value = Number(pr[0].value); label = pr[0].name_primary;
-  } else {
-    if (!isManager) return res.status(403).json({ code: 'MANAGER_REQUIRED' });
-    type = req.body?.type; value = Number(req.body?.value);
-    label = req.body?.label ? String(req.body.label).slice(0, 100) : null;
-  }
-  if (!['percent', 'fixed'].includes(type) || !(value > 0) || (type === 'percent' && value > 100)) return res.status(400).json({ code: 'BAD_DISCOUNT' });
+  const d = await resolveDiscount(req);
+  if ('code' in d) return res.status(d.status).json({ code: d.code });
+  const { type, value, label } = d;
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
     await conn.execute('DELETE FROM order_discounts WHERE order_id = ?', [req.params.id]);
     await conn.execute('INSERT INTO order_discounts (order_id, type, value, label, applied_by) VALUES (?, ?, ?, ?, ?)',
-      [req.params.id, type, round2(value), label ?? (type === 'percent' ? `${round2(value)}%` : String(round2(value))), req.user!.employeeId]);
+      [req.params.id, type, value, label, req.user!.employeeId]);
     await conn.commit();
   } catch (e) { await conn.rollback(); console.error('Discount failed:', e); return res.status(500).json({ error: 'Discount failed' }); }
   finally { conn.release(); }
@@ -423,10 +451,8 @@ async function pickOptions(menuItemId: number, picked: number[]): Promise<{ opti
 }
 
 async function recalcOrder(orderId: string | number) {
-  const [[sums]]: any = await pool.execute(
-    `SELECT COALESCE(SUM(oi.total_price + COALESCE(ex.extras, 0) * oi.quantity), 0) AS subtotal,
-            COALESCE(SUM((oi.total_price + COALESCE(ex.extras, 0) * oi.quantity)
-                         * mi.vat_rate / (100 + mi.vat_rate)), 0) AS vatIncluded
+  const [lines]: any = await pool.execute(
+    `SELECT oi.id, oi.total_price + COALESCE(ex.extras, 0) * oi.quantity AS gross, mi.vat_rate AS rate, oi.discount_type AS dtype, oi.discount_value AS dvalue
      FROM order_items oi
      JOIN menu_items mi ON mi.id = oi.menu_item_id
      LEFT JOIN (SELECT order_item_id, SUM(extra_price) AS extras
@@ -434,24 +460,37 @@ async function recalcOrder(orderId: string | number) {
      WHERE oi.order_id = ? AND oi.is_voided = 0`,
     [orderId]
   );
-  const subtotal = round2(Number(sums.subtotal));
+  // 1) discount on single dishes (percent of the line, or an amount off the whole line)
+  let subtotal = 0, lineDisc = 0, vatIncluded = 0;
+  for (const l of lines) {
+    const gross = round2(Number(l.gross));
+    let d = l.dtype === 'percent' ? gross * Number(l.dvalue) / 100 : l.dtype === 'fixed' ? Number(l.dvalue) : 0;
+    d = round2(Math.min(Math.max(d, 0), gross));
+    await pool.execute('UPDATE order_items SET discount_amount = ? WHERE id = ? AND discount_amount <> ?', [d, l.id, d]);
+    subtotal += gross; lineDisc += d;
+    vatIncluded += (gross - d) * Number(l.rate) / (100 + Number(l.rate));
+  }
+  subtotal = round2(subtotal); lineDisc = round2(lineDisc);
+  const base = round2(subtotal - lineDisc);
 
+  // 2) discount on the whole order, taken from what is left after the dish discounts
   const [discs]: any = await pool.execute(
     'SELECT type, value FROM order_discounts WHERE order_id = ?', [orderId]
   );
-  let discount = 0;
+  let orderDisc = 0;
   for (const d of discs) {
-    // 'percent' is a percentage of the subtotal; 'fixed' and 'preset' are amounts
-    discount += d.type === 'percent' ? subtotal * Number(d.value) / 100 : Number(d.value);
+    // 'percent' is a percentage of the amount after dish discounts; 'fixed' and 'preset' are amounts
+    orderDisc += d.type === 'percent' ? base * Number(d.value) / 100 : Number(d.value);
   }
-  discount = round2(Math.min(discount, subtotal));
+  orderDisc = round2(Math.min(orderDisc, base));
 
+  const discount = round2(lineDisc + orderDisc);
   const total = round2(subtotal - discount);
-  const vat = subtotal > 0 ? round2(Number(sums.vatIncluded) * (total / subtotal)) : 0;
+  const vat = base > 0 ? round2(vatIncluded * (total / base)) : 0;
 
   await pool.execute(
-    `UPDATE orders SET subtotal = ?, discount_total = ?, vat_total = ?, total = ? WHERE id = ?`,
-    [subtotal, discount, vat, total, orderId]
+    `UPDATE orders SET subtotal = ?, line_discount_total = ?, discount_total = ?, vat_total = ?, total = ? WHERE id = ?`,
+    [subtotal, lineDisc, discount, vat, total, orderId]
   );
 }
 
