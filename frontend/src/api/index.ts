@@ -60,7 +60,7 @@ export const ordersApi = {
   voidItem: (orderId: number, itemId: number, reason?: string) =>
     api.delete(`/orders/${orderId}/items/${itemId}`, { data: { reason } }).then(r => r.data),
   cancel: (orderId: number) => api.post(`/orders/${orderId}/cancel`).then(r => r.data),
-  sendToKitchen: (orderId: number) => api.post(`/orders/${orderId}/send`).then(r => r.data),
+  sendToKitchen: (orderId: number, terminalId?: number | null) => api.post(`/orders/${orderId}/send`, terminalId ? { terminalId } : {}).then(r => r.data),
   setDiscount: (orderId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>
     api.post(`/orders/${orderId}/discount`, body).then(r => r.data),
   setItemDiscount: (orderId: number, itemId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>
@@ -81,7 +81,18 @@ export const settingsApi = {
 
 // ── Printers / KDS stations ───────────────────────────────────
 export type Printer = { id: number; name: string; kind: 'kds' | 'network'; address: string | null; isDefault: boolean; isActive: boolean; sortOrder: number };
+export type PrintFunction = { id: number; name: string; nameSecondary: string | null; isDefault: boolean; isActive: boolean; sortOrder: number; mappings: { terminalId: number | null; printerIds: number[] }[] };
+export type Terminal = { id: number; name: string; ip: string | null };
+/** Which till this device is: its orders print on that terminal's printers. Kept on the device. */
+export const deviceTerminal = {
+  get: (): number | null => { try { const v = Number(localStorage.getItem('imenu.terminal')); return v > 0 ? v : null; } catch { return null; } },
+  set: (id: number | null) => { try { id ? localStorage.setItem('imenu.terminal', String(id)) : localStorage.removeItem('imenu.terminal'); } catch { /* private mode */ } },
+};
 export const printersApi = {
+  functions: (all = false) => api.get<PrintFunction[]>('/printers/functions', { params: all ? { all: 1 } : {} }).then(r => r.data),
+  saveFunction: (id: number | null, d: Partial<PrintFunction>) => (id ? api.put(`/printers/functions/${id}`, d) : api.post('/printers/functions', d)).then(r => r.data),
+  removeFunction: (id: number) => api.delete(`/printers/functions/${id}`).then(r => r.data),
+  terminals: () => api.get<Terminal[]>('/printers/terminals').then(r => r.data),
   list: (all = false) => api.get<Printer[]>('/printers', { params: all ? { all: 1 } : {} }).then(r => r.data),
   create: (d: Partial<Printer>) => api.post('/printers', d).then(r => r.data),
   update: (id: number, d: Partial<Printer>) => api.put(`/printers/${id}`, d).then(r => r.data),

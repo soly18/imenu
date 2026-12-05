@@ -90,7 +90,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
   const [webOpen, setWebOpen] = useState(false);
   const { data: optionGroups = [] } = useQuery({ queryKey: ['choice-groups'], queryFn: () => menuApi.choiceGroups(), enabled: mode === 'items' });
   const [optIds, setOptIds] = useState<number[]>(() => String(row.choiceGroupIds || '').split(',').filter(Boolean).map(Number));
-  const [printerIds, setPrinterIds] = useState<number[]>(() => parseIds(row.printerIds));
+  const [functionIds, setFunctionIds] = useState<number[]>(() => parseIds(row.functionIds));
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const kind = mode;
@@ -119,7 +119,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
 
   const save = useMutation({
     mutationFn: async () => {
-      const body: any = { ...f, color: f.color || null, icon: f.icon || null, printerIds };
+      const body: any = { ...f, color: f.color || null, icon: f.icon || null, functionIds };
       let id = row.id as number;
       if (mode === 'groups') { if (isNew) id = (await menuApi.createGroup(body)).id; else await menuApi.updateGroup(id, body); }
       else { if (isNew) id = (await menuApi.createItem(body)).id; else await menuApi.updateItem(id, body); }
@@ -221,11 +221,11 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
             </div></div>
         )}
 
-        <PrinterPicker value={printerIds} onChange={setPrinterIds} followLabel={mode === 'groups' ? t('printers.groupHint') : undefined} />
+        <PrinterPicker value={functionIds} onChange={setFunctionIds} followLabel={mode === 'groups' ? t('printers.groupHint') : undefined} />
         {mode === 'groups' && !isNew && (
           <button type="button" disabled={busy} onClick={async () => {
             if (!window.confirm(t('printers.applyConfirm'))) return;
-            try { await menuApi.updateGroup(row.id, { ...f, color: f.color || null, icon: f.icon || null, printerIds }); const r = await menuApi.applyGroupPrinters(row.id); toast.success(t('printers.applied', { n: r.items })); }
+            try { await menuApi.updateGroup(row.id, { ...f, color: f.color || null, icon: f.icon || null, functionIds }); const r = await menuApi.applyGroupPrinters(row.id); toast.success(t('printers.applied', { n: r.items })); }
             catch { toast.error(t('menuEditor.err.generic')); }
           }} className="min-h-[44px] px-4 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 font-semibold disabled:opacity-50">{t('printers.applyToItems')}</button>
         )}

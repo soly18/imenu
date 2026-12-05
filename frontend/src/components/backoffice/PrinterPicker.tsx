@@ -2,10 +2,10 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { printersApi } from '@/api';
 
-/** Chips: which bon printers / KDS tabs something is sent to. Nothing chosen = the default station. */
+/** Chips: which print functions (Kitchen, Bar…) something belongs to. Which printers a function prints on is set per terminal in Printers. */
 export default function PrinterPicker({ value, onChange, followLabel }: { value: number[]; onChange: (v: number[]) => void; followLabel?: string }) {
   const { t } = useTranslation();
-  const { data: printers = [] } = useQuery({ queryKey: ['printers'], queryFn: () => printersApi.list() });
+  const { data: printers = [] } = useQuery({ queryKey: ['print-functions'], queryFn: () => printersApi.functions() });
   if (printers.length < 2) return null;     // only one station: nothing to choose
   return (
     <div>

@@ -27,7 +27,9 @@ export async function resetImported(branchId: number, keepUserId: number) {
   };
 
   // children before parents
+  await run('printfunction', 'print_functions', 'is_active');
   await run('printer', 'printers', 'is_active');
+  await run('terminal', 'terminals', 'is_active');
   await run('tipvalue', 'tip_values', 'is_active');
   await run('choiceoption', 'choice_options', 'is_active');
   await run('choicegroup', 'choice_groups', 'is_active');

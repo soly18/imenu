@@ -498,18 +498,18 @@
     "addButton": "Add button"
   },
   "printers": {
-    "printOn": "Print on",
-    "defaultHint": "Nothing chosen: goes to the default station",
+    "printOn": "Print function",
+    "defaultHint": "Nothing chosen: goes to the default function",
     "followItem": "Nothing chosen: follows the dish",
-    "add": "New station",
-    "edit": "Edit station",
+    "add": "New printer",
+    "edit": "Edit printer",
     "name": "Name",
     "namePlaceholder": "e.g. Kitchen, Bar, Grill",
     "address": "Printer address",
     "addressHelp": "IP:port of the bon printer. The KDS tab works now; printing on paper is switched on in a later step.",
     "default": "Default",
     "defaultHelp": "gets dishes that have no station chosen",
-    "help": "Each station is a tab on the KDS screen. In Items and Options choose which stations receive the bon; the same dish can go to several.",
+    "help": "Each printer is a tab on the KDS screen. A function can print on several printers, and a terminal can have its own printers for the same function.",
     "kind": {
       "kds": "KDS screen",
       "network": "Network printer"
@@ -517,6 +517,20 @@
     "groupHint": "Applies to the dishes of this group when you press the button below, and to new dishes added to it.",
     "applyToItems": "Apply to all dishes of this group",
     "applyConfirm": "Every dish in this group will be sent to the stations chosen above (what each dish had is replaced). Continue?",
-    "applied": "{{n}} dishes updated"
+    "applied": "{{n}} dishes updated",
+    "functions": "Print functions",
+    "addFunction": "New function",
+    "editFunction": "Edit function",
+    "functionPlaceholder": "e.g. Kitchen, Bar, Grill",
+    "nameSecondary": "Second-language name",
+    "functionsHelp": "A function is a kind of bon (Kitchen, Bar…). Dishes and add-ons choose a function; here you choose which printers each function prints on, per terminal. Every printer is a tab on the KDS screen.",
+    "printsOn": "Prints on",
+    "printsOnHelp": "Tap printers in the order they should print; a dish can print on several. A terminal with nothing chosen uses the “All terminals” setting.",
+    "allTerminals": "All terminals",
+    "sameAsAll": "same as all terminals",
+    "noMapping": "No printer chosen yet – goes only to the “All” tab",
+    "printers": "Printers (KDS tabs)",
+    "thisDevice": "This device is terminal",
+    "thisDeviceHelp": "Orders sent from this device print on that terminal's printers. Saved on this device only."
   }
 }

@@ -453,22 +453,57 @@ async function upgrades(conn: any) {
     sort_order  INT NOT NULL DEFAULT 0,
     FOREIGN KEY (branch_id) REFERENCES branches(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
-  await conn.execute(`CREATE TABLE IF NOT EXISTS menu_item_printers (
-    item_id INT NOT NULL, printer_id INT NOT NULL, PRIMARY KEY (item_id, printer_id),
-    FOREIGN KEY (item_id) REFERENCES menu_items(id) ON DELETE CASCADE, FOREIGN KEY (printer_id) REFERENCES printers(id) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
-  await conn.execute(`CREATE TABLE IF NOT EXISTS choice_option_printers (
-    option_id INT NOT NULL, printer_id INT NOT NULL, PRIMARY KEY (option_id, printer_id),
-    FOREIGN KEY (option_id) REFERENCES choice_options(id) ON DELETE CASCADE, FOREIGN KEY (printer_id) REFERENCES printers(id) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
-  await conn.execute(`CREATE TABLE IF NOT EXISTS menu_group_printers (
-    group_id INT NOT NULL, printer_id INT NOT NULL, PRIMARY KEY (group_id, printer_id),
-    FOREIGN KEY (group_id) REFERENCES menu_groups(id) ON DELETE CASCADE, FOREIGN KEY (printer_id) REFERENCES printers(id) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'kitchen_tickets', 'printer_id'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN printer_id INT NULL AFTER branch_id'); console.log('  ↑ kitchen_tickets.printer_id added'); }
   // every branch gets one default station, so a new item always has somewhere to go
   const [brs]: any = await conn.execute('SELECT b.id FROM branches b WHERE NOT EXISTS (SELECT 1 FROM printers p WHERE p.branch_id = b.id)');
   for (const b of brs) { await conn.execute("INSERT INTO printers (branch_id, name, kind, is_default) VALUES (?, 'Kitchen', 'kds', 1)", [b.id]); console.log('  ↑ default printer "Kitchen" created'); }
+  // Print functions (Kitchen, Bar…): what an item / add-on / group points to. A function prints on one or more printers (= KDS tabs),
+  // possibly different ones for each terminal (function_printers.terminal_id NULL = every terminal).
+  await conn.execute(`CREATE TABLE IF NOT EXISTS print_functions (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id      INT NOT NULL,
+    name           VARCHAR(100) NOT NULL,
+    name_secondary VARCHAR(100) NULL,
+    is_default     BOOLEAN NOT NULL DEFAULT 0,
+    is_active      BOOLEAN NOT NULL DEFAULT 1,
+    sort_order     INT NOT NULL DEFAULT 0,
+    FOREIGN KEY (branch_id) REFERENCES branches(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS function_printers (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    function_id  INT NOT NULL,
+    terminal_id  INT NULL,
+    printer_id   INT NOT NULL,
+    sort_order   INT NOT NULL DEFAULT 0,
+    FOREIGN KEY (function_id) REFERENCES print_functions(id) ON DELETE CASCADE,
+    FOREIGN KEY (printer_id)  REFERENCES printers(id) ON DELETE CASCADE,
+    FOREIGN KEY (terminal_id) REFERENCES terminals(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS item_print_functions (
+    item_id INT NOT NULL, function_id INT NOT NULL, PRIMARY KEY (item_id, function_id),
+    FOREIGN KEY (item_id) REFERENCES menu_items(id) ON DELETE CASCADE, FOREIGN KEY (function_id) REFERENCES print_functions(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS option_print_functions (
+    option_id INT NOT NULL, function_id INT NOT NULL, PRIMARY KEY (option_id, function_id),
+    FOREIGN KEY (option_id) REFERENCES choice_options(id) ON DELETE CASCADE, FOREIGN KEY (function_id) REFERENCES print_functions(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS group_print_functions (
+    group_id INT NOT NULL, function_id INT NOT NULL, PRIMARY KEY (group_id, function_id),
+    FOREIGN KEY (group_id) REFERENCES menu_groups(id) ON DELETE CASCADE, FOREIGN KEY (function_id) REFERENCES print_functions(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  if (!(await columnExists(conn, 'orders', 'terminal_id'))) { await conn.execute('ALTER TABLE orders ADD COLUMN terminal_id INT NULL'); console.log('  ↑ orders.terminal_id added'); }
+  // first version of this feature routed items straight to printers: turn each of those printers into a function + keep the routing
+  const tableExists = async (t: string) => (await conn.execute('SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [t]))[0].length > 0;
+  const [[fnCount]]: any = await conn.execute('SELECT COUNT(*) AS n FROM print_functions');
+  if (Number(fnCount.n) === 0) {
+    await conn.execute('INSERT INTO print_functions (id, branch_id, name, is_default, is_active, sort_order) SELECT id, branch_id, name, is_default, is_active, sort_order FROM printers');
+    await conn.execute('INSERT INTO function_printers (function_id, terminal_id, printer_id) SELECT id, NULL, id FROM printers');
+    for (const [old, nw, col, oc] of [['menu_item_printers', 'item_print_functions', 'item_id', 'item_id'], ['choice_option_printers', 'option_print_functions', 'option_id', 'option_id'], ['menu_group_printers', 'group_print_functions', 'group_id', 'group_id']]) {
+      if (await tableExists(old)) await conn.execute(`INSERT IGNORE INTO ${nw} (${col}, function_id) SELECT ${oc}, printer_id FROM ${old}`);
+    }
+    console.log('  ↑ print functions created from the stations');
+  }
+  for (const old of ['menu_item_printers', 'choice_option_printers', 'menu_group_printers']) if (await tableExists(old)) await conn.execute(`DROP TABLE ${old}`);
   // Tip buttons shown in the Pay window (the legacy tips_values table is imported here)
   await conn.execute(`CREATE TABLE IF NOT EXISTS tip_values (
     id          INT AUTO_INCREMENT PRIMARY KEY,

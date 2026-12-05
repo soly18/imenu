@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { SlidersHorizontal } from 'lucide-react';
-import { menuApi, ordersApi, settingsApi } from '@/api';
+import { menuApi, ordersApi, settingsApi, deviceTerminal } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
 import { useAuthStore } from '@/store/authStore';
@@ -167,7 +167,7 @@ export default function PosPage() {
   });
 
   const sendToKitchen = useMutation({
-    mutationFn: () => ordersApi.sendToKitchen(orderId!),
+    mutationFn: () => ordersApi.sendToKitchen(orderId!, deviceTerminal.get()),
     onSuccess: () => toast.success(t('pos.sendToKitchen')),
   });
 

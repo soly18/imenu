@@ -451,92 +451,162 @@ export async function importMasters(opts: {
     r.notes.push('Group = a choice used in choice_details / as parentChoice. Check mandatory + max-allowed on the Back Office → Options screen. Translations (Arabic/Russian) are added there.');
   }
 
-  // ── Print functions / bon printers ──────────────────────────────────────────────
-  // printfunctions = the places a bon can be printed (kitchen, bar, grill…)  → "stations" (one KDS tab each)
-  // items_printfunctions = which items go to which function                   → items ↔ stations (add-ons made from items inherit it)
-  // terminals / terminalsprinters / printterminals = which terminal prints on which printer → listed in the preview (columns + first rows) for checking
+  // ── Print functions, printers and terminals ──────────────────────────────────────
+  // printfunctions        document types: billType 1 = order bons (Kitchen, Bar…) → print functions; the others (bills, reports, labels…) are not bons
+  // items_printfunctions  item / group → function (add-ons made from items copy their item's functions)
+  // printterminals        the physical printers → printers (= KDS tabs); only the ones that order bons are mapped to
+  // terminals             the tills (name + IP only: licences, passwords and payment settings are NOT copied)
+  // terminalsprinters     (terminal, function) → printers in order (tpOrder)
   {
-    const lower = (n: string) => n.toLowerCase();
-    const tbl = (...names: string[]) => profile.tables.find((x) => names.includes(lower(x.name)));
-    const colOf = (t: { columns: { name: string; key?: string }[] }, ...res: RegExp[]) => { for (const re of res) { const c = t.columns.find((x) => re.test(x.name)); if (c) return c.name; } return undefined; };
+    const tbl = (...names: string[]) => profile.tables.find((x) => names.includes(x.name.toLowerCase()));
+    const col = (t: { columns: { name: string }[] }, ...names: string[]) => { for (const n of names) { const c = t.columns.find((x) => x.name.toLowerCase() === n.toLowerCase()); if (c) return c.name; } return undefined; };
+    const fnT = tbl('printfunctions'), ipT = tbl('items_printfunctions'), ptT = tbl('printterminals'), teT = tbl('terminals'), tpT = tbl('terminalsprinters');
+    const rF = blank('printfunctions'), rP = blank('printterminals'), rT = blank('terminals'), rM = blank('terminalsprinters'), rI = blank('items_printfunctions');
+    report.entities.push(rF, rP, rT, rM, rI);
+    const missing = (r: EntityReport, t: any, name: string) => { if (!t) { r.notes.push(`No legacy table found (${name})`); return true; } r.source = t.name; return false; };
 
-    const fn = tbl('printfunctions', 'print_functions', 'printfunction');
-    const rf = blank('printfunctions'); report.entities.push(rf);
-    const stationNew = new Map<string, number>();         // legacy function id -> new printer id
-    if (!fn) rf.notes.push('No legacy table found (printfunctions)');
-    else {
-      rf.source = fn.name;
-      const idc = colOf(fn, /^(print)?function_?id$/i, /^pfid$/i, /^id$/i) ?? fn.columns.find((c) => c.key === 'PRI')?.name;
-      const namec = colOf(fn, /(function|print).*(name|prime|desc)/i, /^(name|primelang|description|desc|title|functionname)$/i, /(name|prime|desc)/i);
-      const actc = colOf(fn, /^(active|isactive|enabled)$/i, /active$/i);
-      rf.columns = { ...(idc ? { id: idc } : {}), ...(namec ? { name: namec } : {}), ...(actc ? { active: actc } : {}) };
-      if (!idc) rf.notes.push(`Skipped: no id column found. Columns present: ${fn.columns.map((c) => c.name).join(', ')}`);
+    // 1) print functions (order bons only)
+    const fnNew = new Map<string, number>();       // legacy pfID -> new function id
+    const orderFn = new Set<string>();             // legacy pfID of the order bons (billType 1)
+    if (!missing(rF, fnT, 'printfunctions')) {
+      const idc = col(fnT!, 'pfID', 'printFunctionID', 'id'), bt = col(fnT!, 'billType'), nc = col(fnT!, 'primelang', 'name'), n2 = col(fnT!, 'seclang'), ac = col(fnT!, 'pfActive', 'active');
+      rF.columns = Object.fromEntries(Object.entries({ id: idc, billType: bt, name: nc, name2: n2, active: ac }).filter(([, v]) => v) as [string, string][]);
+      if (!idc) rF.notes.push(`Skipped: no id column. Columns present: ${fnT!.columns.map((c) => c.name).join(', ')}`);
       else {
-        const rows = await q(`SELECT * FROM \`${fn.name}\``); rf.found = rows.length;
-        const seen = new Set<string>(); let order = 1;
+        const rows = await q(`SELECT * FROM \`${fnT!.name}\``); rF.found = rows.length;
+        const seen = new Set<string>(); const other: string[] = []; let order = 1;
         for (const x of rows) {
-          const lid = str(x[idc]); if (!lid) { rf.skipped++; continue; }
-          seen.add(lid);
-          const name = (namec && str(x[namec], 100)) || `Station ${lid}`, act = actc ? truthy(x[actc]) : true;
-          let nid = await map.get('printer', lid);
-          if (nid) { if (!dryRun) await db.execute('UPDATE printers SET name=?, is_active=?, sort_order=? WHERE id=?', [name, act ? 1 : 0, order, nid]); rf.updated++; }
-          else { if (!dryRun) { const [ins]: any = await db.execute("INSERT INTO printers (branch_id, name, kind, is_active, sort_order) VALUES (?,?,'kds',?,?)", [branchId, name, act ? 1 : 0, order]); nid = ins.insertId; } rf.created++; }
-          order++;
-          if (nid) { stationNew.set(lid, nid); await map.set('printer', lid, nid); }
-          sample(rf, { station: name });
+          const lid = str(x[idc]);
+          if (bt && Number(x[bt]) !== 1) { rF.skipped++; other.push(str(nc ? x[nc] : lid, 30)); continue; }   // not an order bon
+          seen.add(lid); orderFn.add(lid);
+          const name = (nc && str(x[nc], 100)) || `Function ${lid}`, name2 = n2 ? str(x[n2], 100) || null : null, act = ac ? truthy(x[ac]) : true;
+          let nid = await map.get('printfunction', lid);
+          if (nid) { if (!dryRun) await db.execute('UPDATE print_functions SET name=?, name_secondary=?, is_active=?, sort_order=? WHERE id=?', [name, name2, act ? 1 : 0, order, nid]); rF.updated++; }
+          else { if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO print_functions (branch_id, name, name_secondary, is_active, sort_order) VALUES (?,?,?,?,?)', [branchId, name, name2, act ? 1 : 0, order]); nid = ins.insertId; } rF.created++; }
+          order++; if (nid) { fnNew.set(lid, nid); await map.set('printfunction', lid, nid); }
+          sample(rF, { function: name });
         }
-        await deactivateMissing(rf, 'printer', seen, 'printers');
-        rf.notes.push('Each print function becomes a station = a tab on the KDS screen (Back Office → Printers). Set the one that should receive dishes with no function as "Default".');
+        await deactivateMissing(rF, 'printfunction', seen, 'print_functions');
+        if (other.length) rF.notes.push(`Not order bons, not imported: ${other.join(', ')}.`);
+        rF.notes.push('Mark the function that should get dishes with no function as "Default" (Back Office → Printers).');
       }
     }
 
-    const ip = tbl('items_printfunctions', 'itemsprintfunctions', 'item_printfunctions');
-    const ri = blank('items_printfunctions'); report.entities.push(ri);
-    if (!ip) ri.notes.push('No legacy table found (items_printfunctions)');
-    else {
-      ri.source = ip.name;
-      const itc = colOf(ip, /^item_?id$/i, /item/i), fnc = colOf(ip, /^(print)?function_?id$/i, /function|func|pf/i);
-      ri.columns = { ...(itc ? { item: itc } : {}), ...(fnc ? { function: fnc } : {}) };
-      if (!itc || !fnc) ri.notes.push(`Skipped: could not find the item / function columns. Columns present: ${ip.columns.map((c) => c.name).join(', ')}`);
+    // 2) terminals
+    const termNew = new Map<string, number>();
+    if (!missing(rT, teT, 'terminals')) {
+      const idc = col(teT!, 'terminalID', 'id'), nc = col(teT!, 'termPrimeLang', 'ComputerName', 'name'), ipc = col(teT!, 'IP'), ac = col(teT!, 'isActive');
+      rT.columns = Object.fromEntries(Object.entries({ id: idc, name: nc, ip: ipc, active: ac }).filter(([, v]) => v) as [string, string][]);
+      if (!idc) rT.notes.push('Skipped: no id column');
       else {
-        const rows = await q(`SELECT * FROM \`${ip.name}\``); ri.found = rows.length;
-        const items = new Map<string, number>(); for (const m of await map.allMapped('item')) items.set(m.legacy_id, m.new_id);
-        const want = new Map<number, Set<number>>(); let unknown = 0;
+        const rows = await q(`SELECT * FROM \`${teT!.name}\``); rT.found = rows.length; const seen = new Set<string>();
         for (const x of rows) {
-          const inew = items.get(str(x[itc])), pnew = stationNew.get(str(x[fnc]));
-          if (!inew || !pnew) { unknown++; continue; }
-          (want.get(inew) || want.set(inew, new Set()).get(inew)!).add(pnew); ri.created++;
+          const lid = str(x[idc]); if (ac && !truthy(x[ac])) { rT.skipped++; continue; } seen.add(lid);
+          const name = (nc && str(x[nc], 100)) || `Terminal ${lid}`, ip = ipc ? str(x[ipc], 45) || null : null;
+          let nid = await map.get('terminal', lid);
+          if (nid) { if (!dryRun) await db.execute('UPDATE terminals SET name=?, ip_address=?, is_active=1 WHERE id=?', [name, ip, nid]); rT.updated++; }
+          else { if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO terminals (branch_id, name, ip_address) VALUES (?,?,?)', [branchId, name, ip]); nid = ins.insertId; } rT.created++; }
+          if (nid) { termNew.set(lid, nid); await map.set('terminal', lid, nid); }
+          sample(rT, { terminal: name, ip });
+        }
+        await deactivateMissing(rT, 'terminal', seen, 'terminals');
+        rT.notes.push('Only the name and IP are copied. Licences, passwords and card-terminal settings stay in the old system.');
+      }
+    }
+
+    // 3) printers: only those that an order function prints on
+    const prNew = new Map<string, number>();
+    const mapRows: any[] = []; let usedPrinters = new Set<string>();
+    if (!missing(rM, tpT, 'terminalsprinters')) {
+      const tc = col(tpT!, 'tpTerminalID', 'terminalID'), fc = col(tpT!, 'pfID'), oc = col(tpT!, 'tpOrder'), pc = col(tpT!, 'ptID'), ac = col(tpT!, 'tpActive');
+      rM.columns = Object.fromEntries(Object.entries({ terminal: tc, function: fc, order: oc, printer: pc, active: ac }).filter(([, v]) => v) as [string, string][]);
+      if (!tc || !fc || !pc) rM.notes.push(`Skipped: could not find the terminal / function / printer columns. Columns present: ${tpT!.columns.map((c) => c.name).join(', ')}`);
+      else {
+        const rows = await q(`SELECT * FROM \`${tpT!.name}\``); rM.found = rows.length;
+        for (const x of rows) {
+          if (ac && !truthy(x[ac])) { rM.skipped++; continue; }
+          if (!orderFn.has(str(x[fc]))) { rM.skipped++; continue; }      // a bill / report function: not an order bon
+          mapRows.push({ t: str(x[tc]), f: str(x[fc]), o: oc ? Number(x[oc]) || 0 : 0, p: str(x[pc]) }); usedPrinters.add(str(x[pc]));
+        }
+      }
+    }
+    if (!missing(rP, ptT, 'printterminals')) {
+      const idc = col(ptT!, 'ptID', 'id'), nc = col(ptT!, 'ptPrinterPath', 'name'), ac = col(ptT!, 'ptActive');
+      rP.columns = Object.fromEntries(Object.entries({ id: idc, name: nc, active: ac }).filter(([, v]) => v) as [string, string][]);
+      if (!idc) rP.notes.push('Skipped: no id column');
+      else {
+        const rows = await q(`SELECT * FROM \`${ptT!.name}\``); rP.found = rows.length; const seen = new Set<string>(); const unused: string[] = []; let order = 1;
+        for (const x of rows) {
+          const lid = str(x[idc]);
+          if (!usedPrinters.has(lid) || (ac && !truthy(x[ac]))) { rP.skipped++; unused.push(str(nc ? x[nc] : lid, 30) || lid); continue; }
+          seen.add(lid);
+          const name = (nc && str(x[nc], 100)) || `Printer ${lid}`;
+          let nid = await map.get('printer', lid);
+          if (nid) { if (!dryRun) await db.execute('UPDATE printers SET name=?, is_active=1, sort_order=? WHERE id=?', [name, order, nid]); rP.updated++; }
+          else { if (!dryRun) { const [ins]: any = await db.execute("INSERT INTO printers (branch_id, name, kind, sort_order) VALUES (?,?,'kds',?)", [branchId, name, order]); nid = ins.insertId; } rP.created++; }
+          order++; if (nid) { prNew.set(lid, nid); await map.set('printer', lid, nid); }
+          sample(rP, { printer: name });
+        }
+        await deactivateMissing(rP, 'printer', seen, 'printers');
+        if (unused.length) rP.notes.push(`Not used by any order bon, not imported (receipt / report printers): ${unused.join(', ')}.`);
+        rP.notes.push('Each imported printer is a tab on the KDS screen. Paper printing is not switched on yet.');
+      }
+    }
+    if (mapRows.length) {
+      if (!dryRun) {
+        // replace the settings of the imported functions only
+        for (const fid of new Set(fnNew.values())) await db.execute('DELETE FROM function_printers WHERE function_id = ?', [fid]);
+        let n = 0;
+        for (const m of mapRows) {
+          const fid = fnNew.get(m.f), pid = prNew.get(m.p), tid = termNew.get(m.t);
+          if (!fid || !pid || !tid) continue;
+          await db.execute('INSERT INTO function_printers (function_id, terminal_id, printer_id, sort_order) VALUES (?,?,?,?)', [fid, tid, pid, m.o]); n++;
+        }
+        rM.created = n;
+      } else rM.created = mapRows.length;
+      rM.notes.push('(terminal, function) → printers in the old order. A terminal with no setting for a function uses the setting for "all terminals" (Back Office → Printers).');
+      sample(rM, { settings: mapRows.length });
+    }
+
+    // 4) which items / groups print on which function
+    if (!missing(rI, ipT, 'items_printfunctions')) {
+      const ic = col(ipT!, 'itemID'), fc = col(ipT!, 'pfID'), gc = col(ipT!, 'GroupID');
+      rI.columns = Object.fromEntries(Object.entries({ item: ic, function: fc, group: gc }).filter(([, v]) => v) as [string, string][]);
+      if (!ic || !fc) rI.notes.push(`Skipped: could not find the item / function columns. Columns present: ${ipT!.columns.map((c) => c.name).join(', ')}`);
+      else {
+        const rows = await q(`SELECT * FROM \`${ipT!.name}\``); rI.found = rows.length;
+        const items = new Map<string, number>(); for (const m of await map.allMapped('item')) items.set(m.legacy_id, m.new_id);
+        const groups = new Map<string, number>(); for (const m of await map.allMapped('group')) groups.set(m.legacy_id, m.new_id);
+        const wantI = new Map<number, Set<number>>(), wantG = new Map<number, Set<number>>(); let skipped = 0;
+        for (const x of rows) {
+          const fid = fnNew.get(str(x[fc])); if (!fid) { skipped++; continue; }
+          const iid = x[ic] != null && x[ic] !== '' ? items.get(str(x[ic])) : undefined, gid = gc && x[gc] != null && x[gc] !== '' ? groups.get(str(x[gc])) : undefined;
+          if (iid) { (wantI.get(iid) || wantI.set(iid, new Set()).get(iid)!).add(fid); rI.created++; }
+          else if (gid && (x[ic] == null || x[ic] === '' || Number(x[ic]) === 0)) { (wantG.get(gid) || wantG.set(gid, new Set()).get(gid)!).add(fid); rI.created++; }
+          else skipped++;
         }
         if (!dryRun) {
-          for (const [inew, ps] of want) {
-            await db.execute('DELETE FROM menu_item_printers WHERE item_id = ?', [inew]);
-            for (const pid of ps) await db.execute('INSERT INTO menu_item_printers (item_id, printer_id) VALUES (?,?)', [inew, pid]);
+          for (const [gid, fs] of wantG) {
+            await db.execute('DELETE FROM group_print_functions WHERE group_id = ?', [gid]);
+            for (const f of fs) await db.execute('INSERT INTO group_print_functions (group_id, function_id) VALUES (?,?)', [gid, f]);
+            const [its]: any = await db.execute('SELECT id FROM menu_items WHERE group_id = ?', [gid]);       // dishes without a setting of their own follow their group
+            for (const it of its) if (!wantI.has(it.id)) for (const f of fs) await db.execute('INSERT IGNORE INTO item_print_functions (item_id, function_id) VALUES (?,?)', [it.id, f]);
           }
-          // add-ons that stand for a menu item (subitems) are printed where that item is printed
-          let opts = 0;
+          for (const [iid, fs] of wantI) { await db.execute('DELETE FROM item_print_functions WHERE item_id = ?', [iid]); for (const f of fs) await db.execute('INSERT INTO item_print_functions (item_id, function_id) VALUES (?,?)', [iid, f]); }
+          let opts = 0;       // add-ons that stand for a menu item (subitems) print where that item prints
           for (const m of await map.allMapped('choiceoption')) {
             const mm = /^s\d+_(.+)$/.exec(m.legacy_id); if (!mm) continue;
-            const inew = items.get(mm[1]); const ps = inew ? want.get(inew) : undefined; if (!ps) continue;
-            await db.execute('DELETE FROM choice_option_printers WHERE option_id = ?', [m.new_id]);
-            for (const pid of ps) await db.execute('INSERT INTO choice_option_printers (option_id, printer_id) VALUES (?,?)', [m.new_id, pid]);
+            const inew = items.get(mm[1]); if (!inew) continue;
+            const [fs]: any = await db.execute('SELECT function_id FROM item_print_functions WHERE item_id = ?', [inew]); if (!fs.length) continue;
+            await db.execute('DELETE FROM option_print_functions WHERE option_id = ?', [m.new_id]);
+            for (const f of fs) await db.execute('INSERT INTO option_print_functions (option_id, function_id) VALUES (?,?)', [m.new_id, f.function_id]);
             opts++;
           }
-          ri.notes.push(`${opts} add-ons copied the stations of the menu item they stand for.`);
+          rI.notes.push(`${opts} add-ons copied the functions of the menu item they stand for.`);
         }
-        ri.notes.push(`${want.size || (dryRun ? 'some' : 0)} items get their stations${unknown ? `; ${unknown} links skipped (item or function not imported yet — run the import again after the menu is imported)` : ''}.`);
-        sample(ri, { links: rows.length });
+        rI.notes.push(`${wantI.size} items and ${wantG.size} groups get their functions${skipped ? `; ${skipped} rows skipped (not an order bon, or item / group not imported yet — run the import again once the menu is imported)` : ''}.`);
+        sample(rI, { rows: rows.length });
       }
-    }
-
-    // not imported yet: shown so the mapping can be checked (and built once the physical printers are configured)
-    for (const [label, names] of [['terminals', ['terminals']], ['terminalsprinters', ['terminalsprinters', 'terminals_printers']], ['printterminals', ['printterminals', 'print_terminals']]] as const) {
-      const r = blank(label); report.entities.push(r);
-      const t = tbl(...names);
-      if (!t) { r.notes.push(`No legacy table found (${names.join(', ')})`); continue; }
-      r.source = t.name; r.columns = Object.fromEntries(t.columns.map((c) => [c.name, c.type]));
-      const rows = await q(`SELECT * FROM \`${t.name}\` LIMIT 50`); r.found = rows.length;
-      for (const x of rows.slice(0, 5)) sample(r, x);
-      r.notes.push('Not imported yet: the terminal ↔ printer mapping is only needed for printing on paper. Columns and the first rows are shown here so it can be mapped.');
     }
   }
 

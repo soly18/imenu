@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { getPeriodStart } from '../services/eodReport';
-import { itemPrinters, optionPrinters, splitByPrinter, optionIdsOf } from '../services/printRouting';
+import { itemFunctions, optionFunctions, splitByFunction, toPrinters, optionIdsOf } from '../services/printRouting';
 
 const router = Router();
 
@@ -238,7 +238,7 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
   if (was.length && was[0].sent) {
     // the cancel goes to every station that got the dish (or one of its add-ons)
     const snap: Snap = was[0].kc ? JSON.parse(was[0].kc) : await currentChoices(was[0].id);
-    const split = splitByPrinter(await itemPrinters(req.user!.branchId, was[0].itemId), snap, await optionPrinters(optionIdsOf(snap)));
+    const split = await toPrinters(splitByFunction(await itemFunctions(req.user!.branchId, was[0].itemId), snap, await optionFunctions(optionIdsOf(snap))), await orderTerminal(req.params.id, req.user!.branchId, null));
     for (const [p, part] of split) {
       await pool.execute(`INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_choices, created_by) VALUES (?, ?, ?, ?, 'cancel', ?, ?, ?)`,
         [req.user!.branchId, p, req.params.id, was[0].id, was[0].quantity, JSON.stringify(part.choices), req.user!.employeeId]);
@@ -253,10 +253,23 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
   return res.json({ success: true });
 });
 
+/** The terminal an order prints from: fixed by the first send (or the one the device says it is), so changes and cancels go to the same printers. */
+async function orderTerminal(orderId: string | number, branchId: number, wanted: any): Promise<number | null> {
+  const [[o]]: any = await pool.execute('SELECT terminal_id AS t FROM orders WHERE id = ? AND branch_id = ?', [orderId, branchId]);
+  if (o?.t) return o.t;
+  const id = Number(wanted);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const [ok]: any = await pool.execute('SELECT id FROM terminals WHERE id = ? AND branch_id = ?', [id, branchId]);
+  if (!ok.length) return null;
+  await pool.execute('UPDATE orders SET terminal_id = ? WHERE id = ?', [id, orderId]);
+  return id;
+}
+
 // POST /api/orders/:id/send  (send to kitchen)
 router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const branchId = req.user!.branchId;
+  const terminalId = await orderTerminal(req.params.id, branchId, req.body?.terminalId);
   const [lines]: any = await pool.execute(
     `SELECT id, menu_item_id AS itemId, quantity, sent_to_kitchen AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items
       WHERE order_id = ? AND is_voided = 0 AND (sent_to_kitchen = 0 OR kitchen_dirty = 1)`, [req.params.id]);
@@ -265,9 +278,9 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
     const now = await currentChoices(l.id);
     const oldC: Snap = l.sent ? JSON.parse(l.kc || '[]') : [];
     // each station (printer / KDS tab) gets its own ticket: the dish and add-ons routed to it
-    const itemP = await itemPrinters(branchId, l.itemId);
-    const opt = await optionPrinters(optionIdsOf(now, oldC));
-    const newSplit = splitByPrinter(itemP, now, opt), oldSplit = splitByPrinter(itemP, oldC, opt);
+    const itemF = await itemFunctions(branchId, l.itemId);
+    const opt = await optionFunctions(optionIdsOf(now, oldC));
+    const newSplit = await toPrinters(splitByFunction(itemF, now, opt), terminalId), oldSplit = await toPrinters(splitByFunction(itemF, oldC, opt), terminalId);
     const ins = async (printer: number | null, kind: string, oldCh: Snap | null, newCh: Snap, oldQty: number | null) => {
       tickets++;
       await pool.execute(
