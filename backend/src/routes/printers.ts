@@ -20,10 +20,44 @@ router.get('/functions', authenticate, async (req: AuthRequest, res: Response) =
   }));
 });
 
-// GET /api/printers/terminals — the tills (for the per-terminal printer settings)
+// GET /api/printers/terminals — every terminal (till, tablet, payment terminal) with the printer it sends each function's bon to.
+// map: { [functionId]: printerIds[] }.  `defaults` is what terminals without settings of their own use.
 router.get('/terminals', authenticate, async (req: AuthRequest, res: Response) => {
-  const [rows]: any = await pool.execute('SELECT id, name, ip_address AS ip, is_active AS isActive FROM terminals WHERE branch_id = ? AND is_active = 1 ORDER BY id', [req.user!.branchId]);
-  return res.json(rows);
+  const all = req.query.all === '1' && ['admin', 'manager'].includes(req.user!.role);
+  const [terms]: any = await pool.execute(`SELECT id, name, ip_address AS ip, is_active AS isActive FROM terminals WHERE branch_id = ? ${all ? '' : 'AND is_active = 1'} ORDER BY id`, [req.user!.branchId]);
+  const [rows]: any = await pool.execute(`SELECT fp.terminal_id AS t, fp.function_id AS f, fp.printer_id AS p FROM function_printers fp JOIN print_functions pf ON pf.id = fp.function_id WHERE pf.branch_id = ? ORDER BY fp.sort_order, fp.id`, [req.user!.branchId]);
+  const mapOf = (t: number | null) => { const m: Record<number, number[]> = {}; for (const r of rows) if ((r.t ?? null) === t) (m[r.f] || (m[r.f] = [])).push(r.p); return m; };
+  return res.json({ defaults: mapOf(null), terminals: terms.map((x: any) => { const map = mapOf(x.id); return { ...x, isActive: !!x.isActive, configured: Object.keys(map).length > 0, map }; }) });
+});
+
+const termBody = (b: any) => ({ name: String(b?.name ?? '').trim().slice(0, 100), ip: b?.ip ? String(b.ip).trim().slice(0, 45) : null });
+router.post('/terminals', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const { name, ip } = termBody(req.body); if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
+  const [r]: any = await pool.execute('INSERT INTO terminals (branch_id, name, ip_address) VALUES (?,?,?)', [req.user!.branchId, name, ip]);
+  return res.json({ id: r.insertId });
+});
+router.put('/terminals/:id', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const { name, ip } = termBody(req.body); if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
+  await pool.execute('UPDATE terminals SET name = ?, ip_address = ?, is_active = ? WHERE id = ? AND branch_id = ?', [name, ip, req.body?.isActive === false ? 0 : 1, req.params.id, req.user!.branchId]);
+  return res.json({ success: true });
+});
+// PUT /api/printers/terminals/:id/map { map: { [functionId]: printerIds[] } } — id 0 = the defaults. Replaces the terminal's settings.
+router.put('/terminals/:id/map', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const tid = Number(req.params.id) || null; const branchId = req.user!.branchId;
+  if (tid) { const [ok]: any = await pool.execute('SELECT id FROM terminals WHERE id = ? AND branch_id = ?', [tid, branchId]); if (!ok.length) return res.status(404).json({ code: 'NOT_FOUND' }); }
+  const [fns]: any = await pool.execute('SELECT id FROM print_functions WHERE branch_id = ?', [branchId]); const okF = new Set(fns.map((x: any) => x.id));
+  const [prs]: any = await pool.execute('SELECT id FROM printers WHERE branch_id = ?', [branchId]); const okP = new Set(prs.map((x: any) => x.id));
+  const map = req.body?.map && typeof req.body.map === 'object' ? req.body.map : {};
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    if (okF.size) await conn.query(`DELETE FROM function_printers WHERE function_id IN (?) AND ${tid ? 'terminal_id = ?' : 'terminal_id IS NULL'}`, tid ? [[...okF], tid] : [[...okF]]);
+    for (const [fk, list] of Object.entries(map)) {
+      const fid = Number(fk); if (!okF.has(fid) || !Array.isArray(list)) continue;
+      let o = 0; for (const pid of (list as any[]).map(Number)) if (okP.has(pid)) await conn.execute('INSERT INTO function_printers (function_id, terminal_id, printer_id, sort_order) VALUES (?,?,?,?)', [fid, tid, pid, o++]);
+    }
+    await conn.commit(); return res.json({ success: true });
+  } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
 });
 
 async function saveFunction(req: AuthRequest, res: Response, id: number | null) {

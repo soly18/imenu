@@ -39,7 +39,7 @@ export function splitByFunction<T extends RSnap>(itemF: (number | null)[], snap:
   return out;
 }
 
-/** The printers (= KDS tabs) a function prints on for this terminal: the terminal's own setting, otherwise the setting for every terminal. */
+/** The printers (= KDS tabs) a function prints on for this terminal: its own settings, or the defaults when the terminal has none. */
 async function printersOf(functionId: number, terminalId: number | null): Promise<number[]> {
   const q = async (term: number | null) => {
     const [r]: any = await pool.execute(
@@ -47,7 +47,12 @@ async function printersOf(functionId: number, terminalId: number | null): Promis
         WHERE fp.function_id = ? AND ${term === null ? 'fp.terminal_id IS NULL' : 'fp.terminal_id = ?'} ORDER BY fp.sort_order, fp.id`, term === null ? [functionId] : [functionId, term]);
     return r.map((x: any) => x.id as number);
   };
-  if (terminalId) { const own = await q(terminalId); if (own.length) return own; }
+  // A terminal that has any printer settings is fully set up: a function without printers there prints nowhere (only in the "All" KDS tab).
+  // A terminal with no settings at all uses the default settings.
+  if (terminalId) {
+    const [any]: any = await pool.execute('SELECT 1 FROM function_printers WHERE terminal_id = ? LIMIT 1', [terminalId]);
+    if (any.length) return q(terminalId);
+  }
   return q(null);
 }
 

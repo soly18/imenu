@@ -82,7 +82,8 @@ export const settingsApi = {
 // ── Printers / KDS stations ───────────────────────────────────
 export type Printer = { id: number; name: string; kind: 'kds' | 'network'; address: string | null; isDefault: boolean; isActive: boolean; sortOrder: number };
 export type PrintFunction = { id: number; name: string; nameSecondary: string | null; isDefault: boolean; isActive: boolean; sortOrder: number; mappings: { terminalId: number | null; printerIds: number[] }[] };
-export type Terminal = { id: number; name: string; ip: string | null };
+export type Terminal = { id: number; name: string; ip: string | null; isActive: boolean; configured: boolean; map: Record<number, number[]> };
+export type TerminalSetup = { defaults: Record<number, number[]>; terminals: Terminal[] };
 /** Which till this device is: its orders print on that terminal's printers. Kept on the device. */
 export const deviceTerminal = {
   get: (): number | null => { try { const v = Number(localStorage.getItem('imenu.terminal')); return v > 0 ? v : null; } catch { return null; } },
@@ -92,7 +93,9 @@ export const printersApi = {
   functions: (all = false) => api.get<PrintFunction[]>('/printers/functions', { params: all ? { all: 1 } : {} }).then(r => r.data),
   saveFunction: (id: number | null, d: Partial<PrintFunction>) => (id ? api.put(`/printers/functions/${id}`, d) : api.post('/printers/functions', d)).then(r => r.data),
   removeFunction: (id: number) => api.delete(`/printers/functions/${id}`).then(r => r.data),
-  terminals: () => api.get<Terminal[]>('/printers/terminals').then(r => r.data),
+  terminals: (all = false) => api.get<TerminalSetup>('/printers/terminals', { params: all ? { all: 1 } : {} }).then(r => r.data),
+  saveTerminal: (id: number | null, d: { name: string; ip?: string | null; isActive?: boolean }) => (id ? api.put(`/printers/terminals/${id}`, d) : api.post('/printers/terminals', d)).then(r => r.data),
+  saveTerminalMap: (id: number, map: Record<number, number[]>) => api.put(`/printers/terminals/${id}/map`, { map }).then(r => r.data),
   list: (all = false) => api.get<Printer[]>('/printers', { params: all ? { all: 1 } : {} }).then(r => r.data),
   create: (d: Partial<Printer>) => api.post('/printers', d).then(r => r.data),
   update: (id: number, d: Partial<Printer>) => api.put(`/printers/${id}`, d).then(r => r.data),
