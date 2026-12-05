@@ -14,7 +14,8 @@ const isEditor = (req: AuthRequest) => ['admin', 'manager'].includes(req.user!.r
 router.get('/groups', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows] = await pool.execute(
     `SELECT id, name_primary AS namePrimary, name_secondary AS nameSecondary, name_ar AS nameAr, name_ru AS nameRu,
-            sort_order AS sortOrder, color, image_url AS imageUrl, icon, is_active AS isActive
+            sort_order AS sortOrder, color, image_url AS imageUrl, icon, is_active AS isActive,
+            (SELECT GROUP_CONCAT(gp.printer_id) FROM menu_group_printers gp WHERE gp.group_id = menu_groups.id) AS printerIds
      FROM menu_groups WHERE branch_id = ? ${isEditor(req) && req.query.all ? '' : 'AND is_active = 1'} ORDER BY sort_order, id`,
     [req.user!.branchId]
   );
@@ -163,7 +164,7 @@ router.put('/items/:id/choice-groups', authenticate, requireRole('admin', 'manag
 });
 
 /** Replaces which printers an item / add-on is sent to (only printers of this branch count). */
-async function setRouting(db: any, table: 'menu_item_printers' | 'choice_option_printers', col: 'item_id' | 'option_id', id: number, printerIds: any, branchId: number) {
+async function setRouting(db: any, table: 'menu_item_printers' | 'choice_option_printers' | 'menu_group_printers', col: 'item_id' | 'option_id' | 'group_id', id: number, printerIds: any, branchId: number) {
   if (!Array.isArray(printerIds)) return;
   const want = printerIds.map(Number).filter(Number.isInteger);
   let ok: number[] = [];
@@ -184,6 +185,7 @@ router.post('/groups', authenticate, requireRole('admin', 'manager'), async (req
   const [r]: any = await pool.execute(
     `INSERT INTO menu_groups (branch_id, name_primary, name_secondary, name_ar, name_ru, color, icon, sort_order) VALUES (?,?,?,?,?,?,?,?)`,
     [req.user!.branchId, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0]);
+  await setRouting(pool, 'menu_group_printers', 'group_id', r.insertId, b.printerIds, req.user!.branchId);
   return res.status(201).json({ id: r.insertId });
 });
 
@@ -195,7 +197,22 @@ router.put('/groups/:id', authenticate, requireRole('admin', 'manager'), async (
     `UPDATE menu_groups SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, color=?, icon=?, sort_order=?, is_active=? WHERE id=? AND branch_id=?`,
     [name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0,
      b.isActive === false ? 0 : 1, req.params.id, req.user!.branchId]);
+  const [ownG]: any = await pool.execute('SELECT 1 FROM menu_groups WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (ownG.length) await setRouting(pool, 'menu_group_printers', 'group_id', Number(req.params.id), b.printerIds, req.user!.branchId);
   return res.json({ success: true });
+});
+
+// POST /api/menu/groups/:id/apply-printers — every dish of the group is sent to the group's stations (replaces what each dish had)
+router.post('/groups/:id/apply-printers', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const [g]: any = await pool.execute('SELECT id FROM menu_groups WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!g.length) return res.status(404).json({ code: 'NOT_FOUND' });
+  const [items]: any = await pool.execute('SELECT id FROM menu_items WHERE group_id = ?', [req.params.id]);
+  const [ps]: any = await pool.execute('SELECT gp.printer_id AS id FROM menu_group_printers gp JOIN printers p ON p.id = gp.printer_id WHERE gp.group_id = ? AND p.is_active = 1', [req.params.id]);
+  for (const it of items) {
+    await pool.execute('DELETE FROM menu_item_printers WHERE item_id = ?', [it.id]);
+    for (const p of ps) await pool.execute('INSERT INTO menu_item_printers (item_id, printer_id) VALUES (?, ?)', [it.id, p.id]);
+  }
+  return res.json({ success: true, items: items.length, printers: ps.length });
 });
 
 // POST /api/menu/items  (back office)
@@ -211,7 +228,8 @@ router.post('/items', authenticate, requireRole('admin', 'manager'), async (req:
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
     [b.groupId, code, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
      b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), Number(b.vatRate) || 17, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0]);
-  await setRouting(pool, 'menu_item_printers', 'item_id', r.insertId, b.printerIds, req.user!.branchId);
+  if (Array.isArray(b.printerIds)) await setRouting(pool, 'menu_item_printers', 'item_id', r.insertId, b.printerIds, req.user!.branchId);
+  else await pool.execute('INSERT INTO menu_item_printers (item_id, printer_id) SELECT ?, gp.printer_id FROM menu_group_printers gp JOIN printers p ON p.id = gp.printer_id WHERE gp.group_id = ? AND p.is_active = 1', [r.insertId, b.groupId]);   // a new dish starts with its group's stations
   return res.status(201).json({ id: r.insertId });
 });
 

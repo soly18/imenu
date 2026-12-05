@@ -32,6 +32,7 @@ export const menuApi = {
   createItem: (data: any) => api.post<{ id: number }>('/menu/items', data).then(r => r.data),
   updateItem: (id: number, data: any) => api.put(`/menu/items/${id}`, data).then(r => r.data),
   createGroup: (data: any) => api.post<{ id: number }>('/menu/groups', data).then(r => r.data),
+  applyGroupPrinters: (id: number) => api.post<{ items: number; printers: number }>(`/menu/groups/${id}/apply-printers`).then(r => r.data),
   updateGroup: (id: number, data: any) => api.put(`/menu/groups/${id}`, data).then(r => r.data),
   uploadImage: (kind: 'groups' | 'items', id: number, dataUrl: string, pop = false) => api.post<{ imageUrl: string }>(`/menu/${kind}/${id}/image`, { dataUrl, pop }).then(r => r.data),
   webSources: () => api.get<any[]>('/menu/web-sources').then(r => r.data),

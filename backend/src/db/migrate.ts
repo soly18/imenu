@@ -461,6 +461,10 @@ async function upgrades(conn: any) {
     option_id INT NOT NULL, printer_id INT NOT NULL, PRIMARY KEY (option_id, printer_id),
     FOREIGN KEY (option_id) REFERENCES choice_options(id) ON DELETE CASCADE, FOREIGN KEY (printer_id) REFERENCES printers(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS menu_group_printers (
+    group_id INT NOT NULL, printer_id INT NOT NULL, PRIMARY KEY (group_id, printer_id),
+    FOREIGN KEY (group_id) REFERENCES menu_groups(id) ON DELETE CASCADE, FOREIGN KEY (printer_id) REFERENCES printers(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'kitchen_tickets', 'printer_id'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN printer_id INT NULL AFTER branch_id'); console.log('  ↑ kitchen_tickets.printer_id added'); }
   // every branch gets one default station, so a new item always has somewhere to go
   const [brs]: any = await conn.execute('SELECT b.id FROM branches b WHERE NOT EXISTS (SELECT 1 FROM printers p WHERE p.branch_id = b.id)');

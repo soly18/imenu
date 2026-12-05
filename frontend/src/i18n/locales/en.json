@@ -513,6 +513,10 @@
     "kind": {
       "kds": "KDS screen",
       "network": "Network printer"
-    }
+    },
+    "groupHint": "Applies to the dishes of this group when you press the button below, and to new dishes added to it.",
+    "applyToItems": "Apply to all dishes of this group",
+    "applyConfirm": "Every dish in this group will be sent to the stations chosen above (what each dish had is replaced). Continue?",
+    "applied": "{{n}} dishes updated"
   }
 }
