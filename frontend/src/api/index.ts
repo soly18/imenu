@@ -74,6 +74,17 @@ export const ordersApi = {
 export const settingsApi = {
   tips: () => api.get<TipSettings>('/settings/tips').then(r => r.data),
   saveTips: (d: TipSettings) => api.put('/settings/tips', d).then(r => r.data),
+  tipValues: () => api.get<{ id: number; type: 'percent' | 'fixed'; value: number }[]>('/settings/tip-values').then(r => r.data),
+  saveTipValues: (values: { type: 'percent' | 'fixed'; value: number }[]) => api.put('/settings/tip-values', { values }).then(r => r.data),
+};
+
+// ── Printers / KDS stations ───────────────────────────────────
+export type Printer = { id: number; name: string; kind: 'kds' | 'network'; address: string | null; isDefault: boolean; isActive: boolean; sortOrder: number };
+export const printersApi = {
+  list: (all = false) => api.get<Printer[]>('/printers', { params: all ? { all: 1 } : {} }).then(r => r.data),
+  create: (d: Partial<Printer>) => api.post('/printers', d).then(r => r.data),
+  update: (id: number, d: Partial<Printer>) => api.put(`/printers/${id}`, d).then(r => r.data),
+  remove: (id: number) => api.delete(`/printers/${id}`).then(r => r.data),
 };
 
 // ── Ready-made discounts ──────────────────────────────────────
@@ -137,6 +148,7 @@ export const adminApi = {
 };
 
 export const kitchenApi = {
+  printers: () => api.get<any[]>('/kitchen/printers').then(r => r.data),
   tickets: () => api.get<any[]>('/kitchen/tickets').then(r => r.data),
   done: (id: number) => api.post(`/kitchen/tickets/${id}/done`).then(r => r.data),
   undo: (id: number) => api.post(`/kitchen/tickets/${id}/undo`).then(r => r.data),

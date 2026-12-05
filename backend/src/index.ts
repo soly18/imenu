@@ -15,6 +15,7 @@ import dashboardRoutes from './routes/dashboard';
 import employeeRoutes  from './routes/employees';
 import tablesRoutes from './routes/tables';
 import adminRoutes from './routes/admin';
+import printerRoutes from './routes/printers';
 import settingsRoutes from './routes/settings';
 import discountRoutes from './routes/discounts';
 import kitchenRoutes from './routes/kitchen';
@@ -63,6 +64,7 @@ app.use('/api/admin',     adminRoutes);
 app.use('/api/kitchen',   kitchenRoutes);
 app.use('/api/discounts', discountRoutes);
 app.use('/api/settings',  settingsRoutes);
+app.use('/api/printers',  printerRoutes);
 
 // Health check
 app.get('/api/ping', (_, res) => res.json({ ok: true, app: 'iMenu25' }));   // used by the app's "Server" setting

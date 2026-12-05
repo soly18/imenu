@@ -6,6 +6,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { menuApi } from '@/api';
 import { localName } from '@/utils/localName';
 import OptionPicture from './OptionPicture';
+import PrinterPicker, { parseIds } from './PrinterPicker';
 
 const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
 const label = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
@@ -100,6 +101,7 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
               <input className={field} dir="ltr" placeholder={t('menuEditor.nameRu')} value={o.nameRu || ''} onChange={(e) => setOpt(i, 'nameRu', e.target.value)} />
               <input className={field} dir="ltr" inputMode="decimal" aria-label={t('choices.extraPrice')} placeholder="+₪" value={o.extraPrice} onChange={(e) => setOpt(i, 'extraPrice', e.target.value)} />
               <button type="button" aria-label={t('common.delete')} onClick={() => setOpts((p) => p.filter((_, j) => j !== i))} className="w-11 h-11 flex items-center justify-center text-red-600"><Trash2 className="w-5 h-5" strokeWidth={1.75} /></button>
+              <div className="col-span-full"><PrinterPicker value={parseIds(o.printerIds)} onChange={(v) => setOpt(i, 'printerIds', v)} followLabel={t('printers.followItem')} /></div>
               </div>
             </div>
           ))}

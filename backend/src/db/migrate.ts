@@ -441,6 +441,40 @@ const DEMO_GROUPS: Record<string, [string, string]> = {   // English name -> [Ar
 };
 
 async function upgrades(conn: any) {
+  // Bon printers / KDS stations. An item (or add-on) can be sent to one or more of them; each one is a tab on the KDS screen.
+  await conn.execute(`CREATE TABLE IF NOT EXISTS printers (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id   INT NOT NULL,
+    name        VARCHAR(100) NOT NULL,
+    kind        ENUM('kds','network') NOT NULL DEFAULT 'kds',
+    address     VARCHAR(100) NULL,
+    is_default  BOOLEAN NOT NULL DEFAULT 0,
+    is_active   BOOLEAN NOT NULL DEFAULT 1,
+    sort_order  INT NOT NULL DEFAULT 0,
+    FOREIGN KEY (branch_id) REFERENCES branches(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS menu_item_printers (
+    item_id INT NOT NULL, printer_id INT NOT NULL, PRIMARY KEY (item_id, printer_id),
+    FOREIGN KEY (item_id) REFERENCES menu_items(id) ON DELETE CASCADE, FOREIGN KEY (printer_id) REFERENCES printers(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS choice_option_printers (
+    option_id INT NOT NULL, printer_id INT NOT NULL, PRIMARY KEY (option_id, printer_id),
+    FOREIGN KEY (option_id) REFERENCES choice_options(id) ON DELETE CASCADE, FOREIGN KEY (printer_id) REFERENCES printers(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  if (!(await columnExists(conn, 'kitchen_tickets', 'printer_id'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN printer_id INT NULL AFTER branch_id'); console.log('  ↑ kitchen_tickets.printer_id added'); }
+  // every branch gets one default station, so a new item always has somewhere to go
+  const [brs]: any = await conn.execute('SELECT b.id FROM branches b WHERE NOT EXISTS (SELECT 1 FROM printers p WHERE p.branch_id = b.id)');
+  for (const b of brs) { await conn.execute("INSERT INTO printers (branch_id, name, kind, is_default) VALUES (?, 'Kitchen', 'kds', 1)", [b.id]); console.log('  ↑ default printer "Kitchen" created'); }
+  // Tip buttons shown in the Pay window (the legacy tips_values table is imported here)
+  await conn.execute(`CREATE TABLE IF NOT EXISTS tip_values (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id   INT NOT NULL,
+    type        ENUM('percent','fixed') NOT NULL DEFAULT 'percent',
+    value       DECIMAL(8,2) NOT NULL,
+    sort_order  INT NOT NULL DEFAULT 0,
+    is_active   BOOLEAN NOT NULL DEFAULT 1,
+    FOREIGN KEY (branch_id) REFERENCES branches(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   // How tips are shared: the waiter of the order keeps server_percent; the rest is a pool shared by the pool roles that worked in the period
   await conn.execute(`CREATE TABLE IF NOT EXISTS tip_settings (
     branch_id       INT PRIMARY KEY,

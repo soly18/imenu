@@ -8,6 +8,7 @@ import { mediaUrl } from '@/api/client';
 import { localName } from '@/utils/localName';
 import { resizeImage, resizeDataUrl } from '@/utils/resizeImage';
 import WebImagePicker from './WebImagePicker';
+import PrinterPicker, { parseIds } from './PrinterPicker';
 import { cutOutBackground } from '@/utils/cutout';
 import MenuThumb, { MENU_ICONS } from '@/components/common/MenuThumb';
 
@@ -89,6 +90,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
   const [webOpen, setWebOpen] = useState(false);
   const { data: optionGroups = [] } = useQuery({ queryKey: ['choice-groups'], queryFn: () => menuApi.choiceGroups(), enabled: mode === 'items' });
   const [optIds, setOptIds] = useState<number[]>(() => String(row.choiceGroupIds || '').split(',').filter(Boolean).map(Number));
+  const [printerIds, setPrinterIds] = useState<number[]>(() => parseIds(row.printerIds));
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const kind = mode;
@@ -117,7 +119,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
 
   const save = useMutation({
     mutationFn: async () => {
-      const body: any = { ...f, color: f.color || null, icon: f.icon || null };
+      const body: any = { ...f, color: f.color || null, icon: f.icon || null, ...(mode === 'items' ? { printerIds } : {}) };
       let id = row.id as number;
       if (mode === 'groups') { if (isNew) id = (await menuApi.createGroup(body)).id; else await menuApi.updateGroup(id, body); }
       else { if (isNew) id = (await menuApi.createItem(body)).id; else await menuApi.updateItem(id, body); }
@@ -218,6 +220,8 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
               {f.color && <button type="button" onClick={() => set('color', '')} className="text-sm text-gray-500 underline">{t('menuEditor.noIcon')}</button>}
             </div></div>
         )}
+
+        {mode === 'items' && <PrinterPicker value={printerIds} onChange={setPrinterIds} />}
 
         {mode === 'items' && optionGroups.length > 0 && (
           <div>

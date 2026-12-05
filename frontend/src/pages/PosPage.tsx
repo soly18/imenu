@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { SlidersHorizontal } from 'lucide-react';
-import { menuApi, ordersApi } from '@/api';
+import { menuApi, ordersApi, settingsApi } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
 import { useAuthStore } from '@/store/authStore';
@@ -53,13 +53,14 @@ function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
 }
 
 // ── Payment Modal ──────────────────────────────────────────────
-const TIP_PERCENTS = [0, 10, 12, 15];
 function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: any[]) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const [cash, setCash] = useState('');
-  const [tipPct, setTipPct] = useState<number | null>(0);     // null = custom amount
+  const { data: tipValues = [{ id: 0, type: 'percent' as const, value: 10 }, { id: 0, type: 'percent' as const, value: 12 }, { id: 0, type: 'percent' as const, value: 15 }] } = useQuery({ queryKey: ['tip-values'], queryFn: settingsApi.tipValues });
+  const [tipSel, setTipSel] = useState<string | null>('none');   // 'none' | 'percent:10' | 'fixed:5' | null = custom amount
+  const sel = tipSel && tipSel !== 'none' ? tipSel.split(':') : null;
   const [tipCustom, setTipCustom] = useState('');
-  const tip = tipPct === null ? Math.max(0, parseFloat(tipCustom) || 0) : Math.round(total * tipPct) / 100;
+  const tip = tipSel === null ? Math.max(0, parseFloat(tipCustom) || 0) : sel ? (sel[0] === 'percent' ? Math.round(total * Number(sel[1])) / 100 : Number(sel[1])) : 0;
   const due = Math.round((total + tip) * 100) / 100;
   const change = cash ? Math.max(0, parseFloat(cash) - due) : 0;
   const pay = (method: string) => onPay([{ method, amount: total, tip }]);
@@ -72,15 +73,15 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
         <div className="mb-4">
           <div className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('pos.tip')}</div>
           <div className="flex flex-wrap gap-2">
-            {TIP_PERCENTS.map((p) => (
-              <button key={p} type="button" aria-pressed={tipPct === p} onClick={() => setTipPct(p)}
-                className={`min-h-[44px] px-3 rounded-xl border font-semibold ${tipPct === p ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
-                {p === 0 ? t('pos.noTip') : `${p}%`}
+            {[{ key: 'none', label: t('pos.noTip') }, ...tipValues.map((v) => ({ key: `${v.type}:${v.value}`, label: v.type === 'percent' ? `${v.value}%` : `₪${v.value}` }))].map((c) => (
+              <button key={c.key} type="button" aria-pressed={tipSel === c.key} onClick={() => setTipSel(c.key)}
+                className={`min-h-[44px] px-3 rounded-xl border font-semibold ${tipSel === c.key ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
+                {c.label}
               </button>
             ))}
             <input type="number" inputMode="decimal" min="0" placeholder={t('pos.tipAmount')} value={tipCustom}
-              onFocus={() => setTipPct(null)} onChange={(e) => { setTipPct(null); setTipCustom(e.target.value); }}
-              className={`w-28 min-h-[44px] rounded-xl border px-3 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${tipPct === null ? 'border-brand-500' : 'border-gray-300 dark:border-gray-600'}`} />
+              onFocus={() => setTipSel(null)} onChange={(e) => { setTipSel(null); setTipCustom(e.target.value); }}
+              className={`w-28 min-h-[44px] rounded-xl border px-3 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${tipSel === null ? 'border-brand-500' : 'border-gray-300 dark:border-gray-600'}`} />
           </div>
           {tip > 0 && <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">{t('pos.tip')}: ₪{tip.toFixed(2)} · {t('pos.total')}: ₪{total.toFixed(2)}</div>}
         </div>

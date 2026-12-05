@@ -7,10 +7,18 @@ router.use(authenticate, requireRole('admin', 'manager', 'kitchen'));
 
 const parse = (v: any) => { try { return v ? JSON.parse(v) : null; } catch { return null; } };
 
+// GET /api/kitchen/printers — the stations (one tab each) with how many open tickets they have
+router.get('/printers', async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute(
+    `SELECT p.id, p.name, p.kind, (SELECT COUNT(*) FROM kitchen_tickets kt WHERE kt.printer_id = p.id AND kt.done_at IS NULL) AS open
+       FROM printers p WHERE p.branch_id = ? AND p.is_active = 1 ORDER BY p.sort_order, p.id`, [req.user!.branchId]);
+  return res.json(rows.map((r: any) => ({ ...r, open: Number(r.open) })));
+});
+
 // GET /api/kitchen/tickets — open tickets (oldest first) + the ones finished in the last 30 minutes
 router.get('/tickets', async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute(
-    `SELECT kt.id, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices,
+    `SELECT kt.id, kt.printer_id AS printerId, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices,
             kt.created_at AS createdAt, kt.done_at AS doneAt,
             o.order_number AS orderNumber, t.label AS tableLabel, o.order_type AS orderType,
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu, oi.notes

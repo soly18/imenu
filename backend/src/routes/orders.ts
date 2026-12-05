@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { getPeriodStart } from '../services/eodReport';
+import { itemPrinters, optionPrinters, splitByPrinter, optionIdsOf } from '../services/printRouting';
 
 const router = Router();
 
@@ -233,10 +234,15 @@ router.put('/:id/items/:itemId/choices', authenticate, async (req: AuthRequest, 
 router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const { reason } = req.body || {};
-  const [was]: any = await pool.execute('SELECT id, COALESCE(kitchen_qty, quantity) AS quantity, sent_to_kitchen AS sent, kitchen_choices AS kc FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0', [req.params.itemId, req.params.id]);
+  const [was]: any = await pool.execute('SELECT id, menu_item_id AS itemId, COALESCE(kitchen_qty, quantity) AS quantity, sent_to_kitchen AS sent, kitchen_choices AS kc FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0', [req.params.itemId, req.params.id]);
   if (was.length && was[0].sent) {
-    await pool.execute(`INSERT INTO kitchen_tickets (branch_id, order_id, order_item_id, kind, quantity, old_choices, created_by) VALUES (?, ?, ?, 'cancel', ?, ?, ?)`,
-      [req.user!.branchId, req.params.id, was[0].id, was[0].quantity, was[0].kc ?? JSON.stringify(await currentChoices(was[0].id)), req.user!.employeeId]);
+    // the cancel goes to every station that got the dish (or one of its add-ons)
+    const snap: Snap = was[0].kc ? JSON.parse(was[0].kc) : await currentChoices(was[0].id);
+    const split = splitByPrinter(await itemPrinters(req.user!.branchId, was[0].itemId), snap, await optionPrinters(optionIdsOf(snap)));
+    for (const [p, part] of split) {
+      await pool.execute(`INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_choices, created_by) VALUES (?, ?, ?, ?, 'cancel', ?, ?, ?)`,
+        [req.user!.branchId, p, req.params.id, was[0].id, was[0].quantity, JSON.stringify(part.choices), req.user!.employeeId]);
+    }
   }
   await pool.execute(
     `UPDATE order_items SET is_voided = 1, void_reason = ?, void_by = ?, voided_at = NOW()
@@ -250,23 +256,32 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
 // POST /api/orders/:id/send  (send to kitchen)
 router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  const branchId = req.user!.branchId;
   const [lines]: any = await pool.execute(
-    `SELECT id, quantity, sent_to_kitchen AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items
+    `SELECT id, menu_item_id AS itemId, quantity, sent_to_kitchen AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items
       WHERE order_id = ? AND is_voided = 0 AND (sent_to_kitchen = 0 OR kitchen_dirty = 1)`, [req.params.id]);
   let tickets = 0;
   for (const l of lines) {
     const now = await currentChoices(l.id);
-    const ins = async (kind: string, oldC: Snap | null, oldQty: number | null) => {
+    const oldC: Snap = l.sent ? JSON.parse(l.kc || '[]') : [];
+    // each station (printer / KDS tab) gets its own ticket: the dish and add-ons routed to it
+    const itemP = await itemPrinters(branchId, l.itemId);
+    const opt = await optionPrinters(optionIdsOf(now, oldC));
+    const newSplit = splitByPrinter(itemP, now, opt), oldSplit = splitByPrinter(itemP, oldC, opt);
+    const ins = async (printer: number | null, kind: string, oldCh: Snap | null, newCh: Snap, oldQty: number | null) => {
       tickets++;
       await pool.execute(
-        `INSERT INTO kitchen_tickets (branch_id, order_id, order_item_id, kind, quantity, old_quantity, old_choices, new_choices, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [req.user!.branchId, req.params.id, l.id, kind, l.quantity, oldQty, oldC ? JSON.stringify(oldC) : null, JSON.stringify(now), req.user!.employeeId]);
+        `INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_quantity, old_choices, new_choices, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [branchId, printer, req.params.id, l.id, kind, l.quantity, oldQty, oldCh ? JSON.stringify(oldCh) : null, JSON.stringify(newCh), req.user!.employeeId]);
     };
-    if (!l.sent) await ins('new', null, null);
+    if (!l.sent) { for (const [p, part] of newSplit) await ins(p, 'new', null, part.choices, null); }
     else {
-      const oldC: Snap = JSON.parse(l.kc || '[]');
       const qtyChanged = l.kq != null && Number(l.kq) !== Number(l.quantity);
-      if (qtyChanged || !sameSnap(oldC, now)) await ins('change', oldC, qtyChanged ? Number(l.kq) : null);
+      for (const p of new Set([...newSplit.keys(), ...oldSplit.keys()])) {
+        const n = newSplit.get(p), o = oldSplit.get(p);
+        const qtyHere = qtyChanged && !!n?.item;
+        if (qtyHere || !sameSnap(o?.choices || [], n?.choices || [])) await ins(p, 'change', o?.choices || [], n?.choices || [], qtyHere ? Number(l.kq) : null);
+      }
     }
     await pool.execute('UPDATE order_items SET sent_to_kitchen = 1, sent_at = COALESCE(sent_at, NOW()), kitchen_choices = ?, kitchen_qty = quantity, kitchen_dirty = 0 WHERE id = ?', [JSON.stringify(now), l.id]);
   }
@@ -411,11 +426,11 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
  * Recalculate order totals. Prices include VAT: VAT is extracted per item using that
  * item's own rate, then scaled down by any order-level discount.
  */
-type Snap = { namePrimary: string; nameSecondary: string | null; nameAr: string | null; nameRu: string | null; extraPrice: number }[];
+type Snap = { optionId?: number | null; namePrimary: string; nameSecondary: string | null; nameAr: string | null; nameRu: string | null; extraPrice: number }[];
 /** Current add-ons of an order line as a small JSON-able list (what the kitchen compares against). */
 async function currentChoices(orderItemId: number): Promise<Snap> {
   const [rows]: any = await pool.execute(
-    `SELECT oic.name_primary AS namePrimary, co.name_secondary AS nameSecondary, co.name_ar AS nameAr, co.name_ru AS nameRu, oic.extra_price AS extraPrice
+    `SELECT oic.choice_id AS optionId, oic.name_primary AS namePrimary, co.name_secondary AS nameSecondary, co.name_ar AS nameAr, co.name_ru AS nameRu, oic.extra_price AS extraPrice
        FROM order_item_choices oic LEFT JOIN choice_options co ON co.id = oic.choice_id WHERE oic.order_item_id = ? ORDER BY oic.id`, [orderItemId]);
   return rows.map((r: any) => ({ ...r, extraPrice: Number(r.extraPrice) }));
 }

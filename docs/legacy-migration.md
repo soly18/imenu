@@ -168,3 +168,10 @@ In the item / group editor and in the add-on picture dialog there is a **From th
 - Needs `npm run migrate` (adds `payments.tip`, `orders.tip_total`).
 - **Discount on one dish**: on the POS press 🏷️ next to the dish (percentage off the line, or an amount off the line; same rules as the order discount). The order discount is then taken from what is left after the dish discounts. Reports show "Dish discount" rows separately. Needs `npm run db:migrate`.
 - **Tip sharing**: Back Office → Settings. Choose how much of each tip the order's waiter keeps, which roles share the rest (kitchen, cashier…) and whether the pool is split by hours clocked in or equally. Only staff who clocked in during the period get a pool share. The split is shown in the X report and frozen in each Z report. Needs `npm run db:migrate` (table `tip_settings`).
+
+## Bon stations (printers) and the KDS
+
+- **Back Office → Printers**: each station (Kitchen, Bar, Grill…) is one tab on the **KDS** screen (the old "Kitchen" screen). One station is the *default*: it receives dishes that have no station chosen.
+- **Items / Options**: in an item (and in each add-on of an option group) choose "Print on" — one or more stations. An add-on with nothing chosen follows its dish. A station that receives only an add-on gets the dish name with just that add-on. Change tickets and cancellations go to every station that had the dish or add-on.
+- **Import**: `printfunctions` → stations, `items_printfunctions` → items ↔ stations (add-ons made from menu items copy their item's stations), `tips_values` → the tip buttons of the Pay window (Back Office → Settings). `terminals`, `terminalsprinters`, `printterminals` are listed in the migration preview (columns and first rows) but not imported yet: the terminal ↔ physical printer mapping is only needed for printing on paper.
+- Printing on paper (network printers, ESC/POS) is not switched on yet; a station of type "Network printer" already stores its address.

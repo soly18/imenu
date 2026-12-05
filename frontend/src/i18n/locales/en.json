@@ -12,7 +12,7 @@
     "tables": "Tables",
     "migration": "Migration",
     "admin": "Admin",
-    "kitchen": "Kitchen"
+    "kitchen": "KDS"
   },
   "auth": {
     "enterPin": "Enter PIN",
@@ -438,7 +438,8 @@
     "empty": "Nothing to prepare",
     "recent": "Finished in the last 30 minutes",
     "noDiff": "Add-ons unchanged",
-    "quantity": "Quantity"
+    "quantity": "Quantity",
+    "all": "All"
   },
   "webImages": {
     "button": "From the web",
@@ -491,6 +492,27 @@
     "report": "Tips split between the staff",
     "own": "Own tables",
     "pool": "From pool",
-    "hoursCol": "Hours"
+    "hoursCol": "Hours",
+    "buttons": "Tip buttons",
+    "buttonsHelp": "The quick buttons in the Pay window. A customer can always type another amount.",
+    "addButton": "Add button"
+  },
+  "printers": {
+    "printOn": "Print on",
+    "defaultHint": "Nothing chosen: goes to the default station",
+    "followItem": "Nothing chosen: follows the dish",
+    "add": "New station",
+    "edit": "Edit station",
+    "name": "Name",
+    "namePlaceholder": "e.g. Kitchen, Bar, Grill",
+    "address": "Printer address",
+    "addressHelp": "IP:port of the bon printer. The KDS tab works now; printing on paper is switched on in a later step.",
+    "default": "Default",
+    "defaultHelp": "gets dishes that have no station chosen",
+    "help": "Each station is a tab on the KDS screen. In Items and Options choose which stations receive the bon; the same dish can go to several.",
+    "kind": {
+      "kds": "KDS screen",
+      "network": "Network printer"
+    }
   }
 }

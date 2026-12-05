@@ -22,4 +22,25 @@ router.put('/tips', authenticate, requireRole('admin', 'manager'), async (req: A
   return res.json({ success: true });
 });
 
+// GET /api/settings/tip-values — the tip buttons of the Pay window (any signed-in user)
+router.get('/tip-values', authenticate, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute('SELECT id, type, value FROM tip_values WHERE branch_id = ? AND is_active = 1 ORDER BY sort_order, value', [req.user!.branchId]);
+  return res.json(rows.length ? rows.map((r: any) => ({ id: r.id, type: r.type, value: Number(r.value) })) : [10, 12, 15].map((v) => ({ id: 0, type: 'percent', value: v })));
+});
+
+// PUT /api/settings/tip-values { values: [{ type, value }] } — replaces the list
+router.put('/tip-values', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const list = (Array.isArray(req.body?.values) ? req.body.values : [])
+    .map((v: any) => ({ type: v?.type === 'fixed' ? 'fixed' : 'percent', value: Math.round(Number(v?.value) * 100) / 100 }))
+    .filter((v: any) => v.value > 0 && (v.type === 'fixed' || v.value <= 100)).slice(0, 8);
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.execute('DELETE FROM tip_values WHERE branch_id = ?', [req.user!.branchId]);
+    let i = 0; for (const v of list) await conn.execute('INSERT INTO tip_values (branch_id, type, value, sort_order) VALUES (?,?,?,?)', [req.user!.branchId, v.type, v.value, i++]);
+    await conn.commit();
+  } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+  return res.json({ success: true });
+});
+
 export default router;

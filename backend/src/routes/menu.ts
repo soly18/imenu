@@ -34,6 +34,7 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
             mi.vat_rate AS vatRate,
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = mi.id AND cg.is_active = 1) AS hasChoices,
             (SELECT GROUP_CONCAT(ig.group_id) FROM item_choice_groups ig WHERE ig.item_id = mi.id) AS choiceGroupIds,
+            (SELECT GROUP_CONCAT(ip.printer_id) FROM menu_item_printers ip WHERE ip.item_id = mi.id) AS printerIds,
             mi.is_combo AS isCombo, mi.is_pizza AS isPizza,
             mi.weight_item AS weightItem, mi.barcode, mi.image_url AS imageUrl, mi.image_pop AS imagePop, mi.icon, mi.is_active AS isActive, mi.sort_order AS sortOrder
      FROM menu_items mi
@@ -60,7 +61,8 @@ async function withOptions(groups: any[], includeInactive: boolean) {
   if (!groups.length) return groups;
   const [opts]: any = await pool.query(
     `SELECT id, group_id AS groupId, name_primary AS namePrimary, name_secondary AS nameSecondary, name_ar AS nameAr, name_ru AS nameRu,
-            extra_price AS extraPrice, image_url AS imageUrl, icon, is_active AS isActive
+            extra_price AS extraPrice, image_url AS imageUrl, icon, is_active AS isActive,
+            (SELECT GROUP_CONCAT(cp.printer_id) FROM choice_option_printers cp WHERE cp.option_id = choice_options.id) AS printerIds
        FROM choice_options WHERE group_id IN (?) ${includeInactive ? '' : 'AND is_active = 1'} ORDER BY sort_order, id`, [groups.map((g) => g.id)]);
   for (const g of groups) { g.isMandatory = !!g.isMandatory; g.options = opts.filter((o: any) => o.groupId === g.id).map((o: any) => ({ ...o, extraPrice: Number(o.extraPrice), isActive: !!o.isActive })); }
   return groups;
@@ -116,6 +118,7 @@ async function saveChoiceGroup(req: AuthRequest, res: Response, id: number | nul
         oid = r.insertId;
       }
       keep.push(oid);
+      await setRouting(conn, 'choice_option_printers', 'option_id', oid, o.printerIds, req.user!.branchId);
       // picture: a new one (data URL), removal (removeImage), or unchanged
       const m = IMG_RE.exec(String(o.imageData || ''));
       if (m || o.removeImage) {
@@ -159,6 +162,15 @@ router.put('/items/:id/choice-groups', authenticate, requireRole('admin', 'manag
   return res.json({ success: true });
 });
 
+/** Replaces which printers an item / add-on is sent to (only printers of this branch count). */
+async function setRouting(db: any, table: 'menu_item_printers' | 'choice_option_printers', col: 'item_id' | 'option_id', id: number, printerIds: any, branchId: number) {
+  if (!Array.isArray(printerIds)) return;
+  const want = printerIds.map(Number).filter(Number.isInteger);
+  let ok: number[] = [];
+  if (want.length) { const [r]: any = await db.query('SELECT id FROM printers WHERE id IN (?) AND branch_id = ?', [want, branchId]); ok = r.map((x: any) => x.id); }
+  await db.execute(`DELETE FROM ${table} WHERE ${col} = ?`, [id]);
+  for (const pid of ok) await db.execute(`INSERT INTO ${table} (${col}, printer_id) VALUES (?, ?)`, [id, pid]);
+}
 const clip = (v: any, n: number) => { const t = String(v ?? '').trim().slice(0, n); return t || null; };
 const ICONS = new Set(['utensils', 'pizza', 'salad', 'soup', 'sandwich', 'fish', 'beef', 'drumstick', 'egg', 'cake', 'ice-cream', 'cookie',
   'coffee', 'cup-soda', 'wine', 'beer', 'glass-water', 'martini', 'baby', 'leaf', 'flame', 'star', 'gift', 'package']);
@@ -199,6 +211,7 @@ router.post('/items', authenticate, requireRole('admin', 'manager'), async (req:
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
     [b.groupId, code, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
      b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), Number(b.vatRate) || 17, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0]);
+  await setRouting(pool, 'menu_item_printers', 'item_id', r.insertId, b.printerIds, req.user!.branchId);
   return res.status(201).json({ id: r.insertId });
 });
 
@@ -215,6 +228,8 @@ router.put('/items/:id', authenticate, requireRole('admin', 'manager'), async (r
     [req.user!.branchId, b.groupId || null, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
      b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), b.vatRate ? Number(b.vatRate) : null,
      clip(b.barcode, 100), iconOf(b.icon), b.isActive === false ? 0 : 1, Number(b.sortOrder) || 0, req.params.id]);
+  const [own]: any = await pool.execute('SELECT 1 FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mi.id = ? AND mg.branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (own.length) await setRouting(pool, 'menu_item_printers', 'item_id', Number(req.params.id), b.printerIds, req.user!.branchId);
   return res.json({ success: true });
 });
 

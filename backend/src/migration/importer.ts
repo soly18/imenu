@@ -451,6 +451,138 @@ export async function importMasters(opts: {
     r.notes.push('Group = a choice used in choice_details / as parentChoice. Check mandatory + max-allowed on the Back Office → Options screen. Translations (Arabic/Russian) are added there.');
   }
 
+  // ── Print functions / bon printers ──────────────────────────────────────────────
+  // printfunctions = the places a bon can be printed (kitchen, bar, grill…)  → "stations" (one KDS tab each)
+  // items_printfunctions = which items go to which function                   → items ↔ stations (add-ons made from items inherit it)
+  // terminals / terminalsprinters / printterminals = which terminal prints on which printer → listed in the preview (columns + first rows) for checking
+  {
+    const lower = (n: string) => n.toLowerCase();
+    const tbl = (...names: string[]) => profile.tables.find((x) => names.includes(lower(x.name)));
+    const colOf = (t: { columns: { name: string; key?: string }[] }, ...res: RegExp[]) => { for (const re of res) { const c = t.columns.find((x) => re.test(x.name)); if (c) return c.name; } return undefined; };
+
+    const fn = tbl('printfunctions', 'print_functions', 'printfunction');
+    const rf = blank('printfunctions'); report.entities.push(rf);
+    const stationNew = new Map<string, number>();         // legacy function id -> new printer id
+    if (!fn) rf.notes.push('No legacy table found (printfunctions)');
+    else {
+      rf.source = fn.name;
+      const idc = colOf(fn, /^(print)?function_?id$/i, /^pfid$/i, /^id$/i) ?? fn.columns.find((c) => c.key === 'PRI')?.name;
+      const namec = colOf(fn, /(function|print).*(name|prime|desc)/i, /^(name|primelang|description|desc|title|functionname)$/i, /(name|prime|desc)/i);
+      const actc = colOf(fn, /^(active|isactive|enabled)$/i, /active$/i);
+      rf.columns = { ...(idc ? { id: idc } : {}), ...(namec ? { name: namec } : {}), ...(actc ? { active: actc } : {}) };
+      if (!idc) rf.notes.push(`Skipped: no id column found. Columns present: ${fn.columns.map((c) => c.name).join(', ')}`);
+      else {
+        const rows = await q(`SELECT * FROM \`${fn.name}\``); rf.found = rows.length;
+        const seen = new Set<string>(); let order = 1;
+        for (const x of rows) {
+          const lid = str(x[idc]); if (!lid) { rf.skipped++; continue; }
+          seen.add(lid);
+          const name = (namec && str(x[namec], 100)) || `Station ${lid}`, act = actc ? truthy(x[actc]) : true;
+          let nid = await map.get('printer', lid);
+          if (nid) { if (!dryRun) await db.execute('UPDATE printers SET name=?, is_active=?, sort_order=? WHERE id=?', [name, act ? 1 : 0, order, nid]); rf.updated++; }
+          else { if (!dryRun) { const [ins]: any = await db.execute("INSERT INTO printers (branch_id, name, kind, is_active, sort_order) VALUES (?,?,'kds',?,?)", [branchId, name, act ? 1 : 0, order]); nid = ins.insertId; } rf.created++; }
+          order++;
+          if (nid) { stationNew.set(lid, nid); await map.set('printer', lid, nid); }
+          sample(rf, { station: name });
+        }
+        await deactivateMissing(rf, 'printer', seen, 'printers');
+        rf.notes.push('Each print function becomes a station = a tab on the KDS screen (Back Office → Printers). Set the one that should receive dishes with no function as "Default".');
+      }
+    }
+
+    const ip = tbl('items_printfunctions', 'itemsprintfunctions', 'item_printfunctions');
+    const ri = blank('items_printfunctions'); report.entities.push(ri);
+    if (!ip) ri.notes.push('No legacy table found (items_printfunctions)');
+    else {
+      ri.source = ip.name;
+      const itc = colOf(ip, /^item_?id$/i, /item/i), fnc = colOf(ip, /^(print)?function_?id$/i, /function|func|pf/i);
+      ri.columns = { ...(itc ? { item: itc } : {}), ...(fnc ? { function: fnc } : {}) };
+      if (!itc || !fnc) ri.notes.push(`Skipped: could not find the item / function columns. Columns present: ${ip.columns.map((c) => c.name).join(', ')}`);
+      else {
+        const rows = await q(`SELECT * FROM \`${ip.name}\``); ri.found = rows.length;
+        const items = new Map<string, number>(); for (const m of await map.allMapped('item')) items.set(m.legacy_id, m.new_id);
+        const want = new Map<number, Set<number>>(); let unknown = 0;
+        for (const x of rows) {
+          const inew = items.get(str(x[itc])), pnew = stationNew.get(str(x[fnc]));
+          if (!inew || !pnew) { unknown++; continue; }
+          (want.get(inew) || want.set(inew, new Set()).get(inew)!).add(pnew); ri.created++;
+        }
+        if (!dryRun) {
+          for (const [inew, ps] of want) {
+            await db.execute('DELETE FROM menu_item_printers WHERE item_id = ?', [inew]);
+            for (const pid of ps) await db.execute('INSERT INTO menu_item_printers (item_id, printer_id) VALUES (?,?)', [inew, pid]);
+          }
+          // add-ons that stand for a menu item (subitems) are printed where that item is printed
+          let opts = 0;
+          for (const m of await map.allMapped('choiceoption')) {
+            const mm = /^s\d+_(.+)$/.exec(m.legacy_id); if (!mm) continue;
+            const inew = items.get(mm[1]); const ps = inew ? want.get(inew) : undefined; if (!ps) continue;
+            await db.execute('DELETE FROM choice_option_printers WHERE option_id = ?', [m.new_id]);
+            for (const pid of ps) await db.execute('INSERT INTO choice_option_printers (option_id, printer_id) VALUES (?,?)', [m.new_id, pid]);
+            opts++;
+          }
+          ri.notes.push(`${opts} add-ons copied the stations of the menu item they stand for.`);
+        }
+        ri.notes.push(`${want.size || (dryRun ? 'some' : 0)} items get their stations${unknown ? `; ${unknown} links skipped (item or function not imported yet — run the import again after the menu is imported)` : ''}.`);
+        sample(ri, { links: rows.length });
+      }
+    }
+
+    // not imported yet: shown so the mapping can be checked (and built once the physical printers are configured)
+    for (const [label, names] of [['terminals', ['terminals']], ['terminalsprinters', ['terminalsprinters', 'terminals_printers']], ['printterminals', ['printterminals', 'print_terminals']]] as const) {
+      const r = blank(label); report.entities.push(r);
+      const t = tbl(...names);
+      if (!t) { r.notes.push(`No legacy table found (${names.join(', ')})`); continue; }
+      r.source = t.name; r.columns = Object.fromEntries(t.columns.map((c) => [c.name, c.type]));
+      const rows = await q(`SELECT * FROM \`${t.name}\` LIMIT 50`); r.found = rows.length;
+      for (const x of rows.slice(0, 5)) sample(r, x);
+      r.notes.push('Not imported yet: the terminal ↔ printer mapping is only needed for printing on paper. Columns and the first rows are shown here so it can be mapped.');
+    }
+  }
+
+  // ── Tip values (legacy table tips_values) → the tip buttons of the Pay window ──
+  {
+    const r = blank('tipvalues'); report.entities.push(r);
+    const t = findTable(profile, ['tips_values', 'tipsvalues', 'tip_values', 'tipvalues', 'tipsvalue', 'tipvalue']);
+    if (!t) r.notes.push('No legacy table found (looked for: tips_values, tipsvalues, tip_values, tipvalues)');
+    else {
+      r.source = t.name;
+      const colNames = t.columns.map((c) => c.name);
+      const find = (cands: RegExp[]) => { for (const re of cands) { const c = colNames.find((x) => re.test(x)); if (c) return c; } return undefined; };
+      const isNumType = (ty: string) => /int|decimal|numeric|float|double/i.test(ty);
+      const valueCol = find([/^tip.*(value|percent|prc|amount)$/i, /(value|percent|prc|amount)/i, /^tip/i])
+        ?? t.columns.find((c) => isNumType(c.type) && c.key !== 'PRI' && !/id$/i.test(c.name))?.name;
+      const typeCol = find([/(type|kind|ispercent|percent_?flag|isamount)/i]);
+      const activeCol = find([/^(active|isactive|enabled)$/i, /active$/i]);
+      r.columns = { ...(valueCol ? { value: valueCol } : {}), ...(typeCol ? { type: typeCol } : {}), ...(activeCol ? { active: activeCol } : {}) };
+      if (!valueCol) r.notes.push(`Skipped: no value column found. Columns present: ${colNames.join(', ')}`);
+      else {
+        const rows = await q(`SELECT * FROM \`${t.name}\``); r.found = rows.length;
+        const seen = new Set<string>(); let order = 0, assumed = false;
+        for (const x of rows) {
+          const v = num(x[valueCol]); if (!(v > 0)) { r.skipped++; continue; }
+          if (activeCol && !truthy(x[activeCol])) { r.skipped++; continue; }
+          // percent unless the column / type says it is an amount
+          let type: 'percent' | 'fixed' = 'percent';
+          if (/amount|sum|shekel|nis/i.test(valueCol)) type = 'fixed';
+          else if (typeCol) { const tv = String(x[typeCol] ?? '').toLowerCase(); if (/fix|amount|sum|nis|₪/.test(tv)) type = 'fixed'; else if (/^(0|false)$/.test(tv) && /ispercent|percent/i.test(typeCol)) type = 'fixed'; }
+          else assumed = true;
+          if (type === 'percent' && v > 100) type = 'fixed';
+          const key = `${type}:${v}`; if (seen.has(key)) { r.skipped++; continue; } seen.add(key);
+          let nid = await map.get('tipvalue', key);
+          if (nid) { if (!dryRun) await db.execute('UPDATE tip_values SET type=?, value=?, sort_order=?, is_active=1 WHERE id=?', [type, v, order, nid]); r.updated++; }
+          else { if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO tip_values (branch_id, type, value, sort_order) VALUES (?,?,?,?)', [branchId, type, v, order]); nid = ins.insertId; } r.created++; }
+          order++;
+          if (nid) await map.set('tipvalue', key, nid);
+          sample(r, { type, value: v });
+        }
+        await deactivateMissing(r, 'tipvalue', seen, 'tip_values');
+        if (assumed) r.notes.push('The table has no percent/amount column, so every value is taken as a percentage of the bill (values above 100 as an amount in ₪). Change it in Back Office → Settings if needed.');
+        r.notes.push('These become the tip buttons of the Pay window (Back Office → Settings → Tip buttons).');
+      }
+    }
+  }
+
   report.ok = report.entities.some((e) => e.found > 0);
   return report;
 }

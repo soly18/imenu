@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Check, Undo2 } from 'lucide-react';
@@ -22,7 +23,13 @@ export default function KitchenPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['kitchen'] });
   const done = useMutation({ mutationFn: (id: number) => kitchenApi.done(id), onSuccess: refresh });
   const undo = useMutation({ mutationFn: (id: number) => kitchenApi.undo(id), onSuccess: refresh });
-  const open = tickets.filter((x) => !x.doneAt), finished = tickets.filter((x) => x.doneAt);
+  const { data: printers = [] } = useQuery<any[]>({ queryKey: ['kitchen-printers'], queryFn: kitchenApi.printers, refetchInterval: 8000 });
+  const [tab, setTab] = useState<string>(() => { try { return localStorage.getItem('kdsTab') || 'all'; } catch { return 'all'; } });
+  const pick = (v: string) => { setTab(v); try { localStorage.setItem('kdsTab', v); } catch { /* ignore */ } };
+  const shown = tab === 'all' ? tickets : tickets.filter((x) => String(x.printerId) === tab);
+  const open = shown.filter((x) => !x.doneAt), finished = shown.filter((x) => x.doneAt);
+  const stationName = (id: number | null) => printers.find((p) => p.id === id)?.name;
+  const openCount = (id: number | null) => tickets.filter((x) => !x.doneAt && x.printerId === id).length;
 
   const names = (list: Opt[] | null) => (list || []).map((o) => localName(o, lng));
 
@@ -35,6 +42,7 @@ export default function KitchenPage() {
         <div className="flex items-center gap-2 flex-wrap">
           <span className={`px-2.5 py-1 rounded-lg text-xs font-bold uppercase ${KIND[k.kind]}`}>{t(`kitchen.${k.kind}`)}</span>
           <span className="font-bold text-gray-900 dark:text-gray-100">{k.tableLabel ? `${t('kitchen.table')} ${k.tableLabel}` : `#${k.orderNumber}`}</span>
+          {tab === 'all' && stationName(k.printerId) && <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200">{stationName(k.printerId)}</span>}
           <span className="text-xs text-gray-500 dark:text-gray-400 ms-auto">{minutesAgo(k.createdAt)} {t('kitchen.min')}</span>
         </div>
         <div className="text-lg font-semibold text-gray-900 dark:text-gray-100">
@@ -73,6 +81,16 @@ export default function KitchenPage() {
   return (
     <main className="p-4 space-y-6">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('nav.kitchen')} <span className="text-base font-normal text-gray-400">({open.length})</span></h1>
+      {printers.length > 1 && (
+        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist">
+          {[{ id: 'all', name: t('kitchen.all'), n: tickets.filter((x) => !x.doneAt).length }, ...printers.map((p) => ({ id: String(p.id), name: p.name, n: openCount(p.id) }))].map((x) => (
+            <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => pick(x.id)}
+              className={`min-h-[48px] px-5 rounded-xl font-bold whitespace-nowrap border-2 ${tab === x.id ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
+              {x.name}{x.n > 0 && <span className={`ms-2 text-sm px-2 py-0.5 rounded-full ${tab === x.id ? 'bg-white/25' : 'bg-red-500 text-white'}`}>{x.n}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       {!open.length && <p className="text-center text-gray-400 py-16 text-lg">{t('kitchen.empty')}</p>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{open.map((k) => <Card key={k.id} k={k} />)}</div>
       {finished.length > 0 && (

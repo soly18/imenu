@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import MenuEditor from '@/components/backoffice/MenuEditor';
 import TipSettingsEditor from '@/components/backoffice/TipSettingsEditor';
+import PrintersEditor from '@/components/backoffice/PrintersEditor';
 import DiscountsEditor from '@/components/backoffice/DiscountsEditor';
 import ChoiceGroupsEditor from '@/components/backoffice/ChoiceGroupsEditor';
 import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, Settings, type LucideIcon } from 'lucide-react';
@@ -51,6 +52,7 @@ export default function BackOfficePage() {
         {(active === 'items' || active === 'groups') ? <MenuEditor key={active} mode={active} /> :
         active === 'options' ? <ChoiceGroupsEditor /> :
         active === 'discounts' ? <DiscountsEditor /> :
+        active === 'printers' ? <PrintersEditor /> :
         active === 'settings' ? <TipSettingsEditor /> :
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-8 text-center text-gray-400">
           <div className="mb-4 flex justify-center">
