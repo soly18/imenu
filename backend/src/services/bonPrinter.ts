@@ -1,0 +1,172 @@
+import net from 'net';
+import path from 'path';
+import { Resvg } from '@resvg/resvg-js';
+import { pool } from '../db/connection';
+
+/**
+ * Bons for network printers (Epson ESC/POS). The bon is drawn as a picture and sent as a raster image, so Hebrew, Arabic and Russian
+ * come out right on any printer, whatever its code pages. Default paper: 80 mm = 576 dots (58 mm = 384, 72 mm = 512).
+ */
+const FONT_DIR = path.join(__dirname, '..', '..', 'assets', 'fonts');
+const FONT_FILES = ['NotoSansHebrew_400Regular', 'NotoSansHebrew_700Bold', 'NotoSansArabic_400Regular', 'NotoSansArabic_700Bold', 'NotoSans_400Regular', 'NotoSans_700Bold'].map((f) => path.join(FONT_DIR, f + '.ttf'));
+const HE = /[\u0590-\u05FF\uFB1D-\uFB4F]/, AR = /[\u0600-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const familyOf = (t: string) => (HE.test(t) ? "'Noto Sans Hebrew','Noto Sans'" : AR.test(t) ? "'Noto Sans Arabic','Noto Sans'" : "'Noto Sans','Noto Sans Hebrew','Noto Sans Arabic'");
+
+const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]!));
+
+export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; align?: 'start' | 'center' | 'end' };
+
+/** Greedy word wrap with an estimated glyph width (good enough for a bon). */
+function wrap(text: string, size: number, maxPx: number): string[] {
+  const per = size * 0.6, max = Math.max(4, Math.floor(maxPx / per));
+  const out: string[] = []; let cur = '';
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    if (!cur) cur = w; else if ((cur + ' ' + w).length <= max) cur += ' ' + w; else { out.push(cur); cur = w; }
+    while (cur.length > max) { out.push(cur.slice(0, max)); cur = cur.slice(max); }
+  }
+  if (cur) out.push(cur);
+  return out.length ? out : [''];
+}
+
+/** Draws the lines (top to bottom) and returns 1-bit raster rows. */
+export function renderBon(lines: BonLine[], widthDots = 576): { width: number; height: number; bits: Buffer } {
+  const W = Math.max(256, Math.min(832, Math.round(widthDots / 8) * 8)), M = 12;
+  let y = 8; const parts: string[] = [];
+  for (const l of lines) {
+    const size = l.size || 26, bold = l.bold ? 700 : 400, indent = l.indent || 0, pad = l.box ? 12 : 0;
+    const lw = l.lead ? Math.round(size * 0.62 * l.lead.length + 12) : 0, avail = W - 2 * M - indent - lw - 2 * pad;
+    y += l.gapBefore ?? 6;
+    const rows = wrap(l.text, size, avail), lh = Math.round(size * 1.3);
+    const top = y, h = rows.length * lh + (l.box || l.invert ? 12 : 0);
+    if (l.invert) parts.push(`<rect x="0" y="${top}" width="${W}" height="${h}" fill="#000"/>`);
+    if (l.box) parts.push(`<rect x="${M + 2}" y="${top + 2}" width="${W - 2 * M - 4}" height="${h - 4}" fill="none" stroke="#000" stroke-width="3"/>`);
+    const rtl = RTL.test(l.text), align = l.align || (rtl ? 'end' : 'start'), col = l.invert ? '#fff' : '#000';
+    const deco = l.strike ? ' text-decoration="line-through"' : '';
+    const el = (x: number, ty: number, anchor: string, txt: string, isRtl: boolean) => `<text x="${x}" y="${ty}" font-family="${familyOf(txt)}" font-size="${size}" font-weight="${bold}" fill="${col}" text-anchor="${anchor}"${isRtl ? ' direction="rtl" unicode-bidi="embed"' : ''}${deco}>${esc(txt)}</text>`;
+    rows.forEach((r, i) => {
+      const ty = top + (l.box || l.invert ? 6 : 0) + (i + 1) * lh - Math.round(size * 0.28);
+      if (align === 'center') { parts.push(el(W / 2, ty, 'middle', r, rtl)); return; }
+      const edge = align === 'end' ? W - M - indent - pad : M + indent + pad, dir = align === 'end' ? -1 : 1;
+      if (l.lead && i === 0) parts.push(el(edge, ty, align === 'end' ? 'end' : 'start', l.lead, false));
+      parts.push(el(edge + dir * lw, ty, align === 'end' ? 'end' : 'start', r, rtl));
+    });
+    y = top + h;
+  }
+  const H = y + 16;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>${parts.join('')}</svg>`;
+  const img = new Resvg(svg, { font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: 'Noto Sans' }, fitTo: { mode: 'original' } }).render();
+  const px = img.pixels, bytesPerRow = W / 8, bits = Buffer.alloc(bytesPerRow * H);
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    const i = (r * W + c) * 4;
+    const a = px[i + 3] / 255, lum = (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) * a + 255 * (1 - a);
+    if (lum < 150) bits[r * bytesPerRow + (c >> 3)] |= 0x80 >> (c & 7);
+  }
+  return { width: W, height: H, bits };
+}
+
+/** ESC/POS: init, raster image in strips (GS v 0), feed and partial cut. */
+export function escposRaster(img: { width: number; height: number; bits: Buffer }): Buffer {
+  const bpr = img.width / 8, out: Buffer[] = [Buffer.from([0x1b, 0x40])];
+  for (let r = 0; r < img.height; r += 128) {
+    const rows = Math.min(128, img.height - r);
+    out.push(Buffer.from([0x1d, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, rows & 255, rows >> 8]), img.bits.subarray(r * bpr, (r + rows) * bpr));
+  }
+  out.push(Buffer.from([0x1b, 0x64, 0x04, 0x1d, 0x56, 0x42, 0x03]));
+  return Buffer.concat(out);
+}
+
+export function sendToPrinter(address: string, data: Buffer, timeoutMs = 5000): Promise<void> {
+  const m = /^\[?([A-Za-z0-9._-]+)\]?(?::(\d{2,5}))?$/.exec(address.trim());
+  if (!m) return Promise.reject(new Error('Bad printer address (use IP:port, e.g. 192.168.1.50:9100)'));
+  const host = m[1], port = Number(m[2] || 9100);
+  return new Promise((resolve, reject) => {
+    const s = new net.Socket(); let done = false;
+    const end = (e?: Error) => { if (done) return; done = true; s.destroy(); e ? reject(e) : resolve(); };
+    s.setTimeout(timeoutMs, () => end(new Error('Printer did not answer (timeout)')));
+    s.on('error', (e) => end(e));
+    s.connect(port, host, () => s.write(data, (err) => { if (err) return end(err); s.end(); }));
+    s.on('close', () => end());
+  });
+}
+
+const KIND: Record<string, string> = { new: 'חדש  NEW', change: 'שינוי  CHANGE', cancel: 'ביטול  CANCEL' };
+const TYPE: Record<string, string> = { dine_in: 'Dine in', takeaway: 'Takeaway', delivery: 'Delivery' };
+const parse = (v: any) => { try { return v ? JSON.parse(v) : []; } catch { return []; } };
+const names = (c: any[]) => (c || []).map((x) => x.namePrimary).filter(Boolean);
+
+type Row = any;
+const shortNo = (n: any) => { const t = String(n); return t.length > 6 ? t.slice(-4) : t; };
+export function bonLines(printerName: string, rows: Row[]): BonLine[] {
+  const first = rows[0], kinds = new Set(rows.map((r) => r.kind)), kind = kinds.size === 1 ? first.kind : 'change';
+  const when = new Date(first.createdAt);
+  const hh = String(when.getHours()).padStart(2, '0') + ':' + String(when.getMinutes()).padStart(2, '0');
+  const L: BonLine[] = [
+    { text: printerName, size: 34, bold: true, align: 'center', invert: true, gapBefore: 0 },
+    { text: KIND[kind] || kind, size: 30, bold: true, align: 'center', box: kind !== 'new', gapBefore: 8 },
+    { text: `#${shortNo(first.orderNumber ?? first.orderId)}   ${first.tableLabel ? first.tableLabel : TYPE[first.orderType] || first.orderType || ''}`, size: 36, bold: true, align: 'center', gapBefore: 8 },
+    { text: `${hh}   ${when.toLocaleDateString('en-GB')}`, size: 22, align: 'center', gapBefore: 2 },
+  ];
+  for (const r of rows) {
+    const cancel = r.kind === 'cancel', ch = names(parse(cancel ? r.oldChoices : r.newChoices)), oldCh = names(parse(r.oldChoices));
+    L.push({ lead: `${r.quantity}×`, text: r.namePrimary, size: 34, bold: true, strike: cancel, gapBefore: 14 });
+    const al = RTL.test(r.namePrimary) ? 'end' : 'start';
+    if (r.nameSecondary) L.push({ text: r.nameSecondary, size: 22, gapBefore: 0, strike: cancel, align: al });
+    for (const c of ch) L.push({ lead: '+', text: c, size: 26, indent: 22, gapBefore: 2, strike: cancel });
+    if (r.kind === 'change') {
+      if (r.oldQuantity && r.oldQuantity !== r.quantity) L.push({ text: `was ${r.oldQuantity}, now ${r.quantity}`, size: 24, bold: true, indent: 22, gapBefore: 4, align: al });
+      const gone = oldCh.filter((n) => !ch.includes(n));
+      for (const c of gone) L.push({ lead: '-', text: c, size: 24, indent: 22, strike: true, gapBefore: 2 });
+    }
+    if (r.notes) L.push({ lead: '!', text: r.notes, size: 26, bold: true, box: true, gapBefore: 6 });
+  }
+  L.push({ text: ' ', size: 10, gapBefore: 4 });
+  return L;
+}
+
+async function setStatus(ids: number[], status: 'printed' | 'failed', error: string | null) {
+  if (!ids.length) return;
+  await pool.query('UPDATE kitchen_tickets SET print_status = ?, print_error = ? WHERE id IN (?)', [status, error ? error.slice(0, 250) : null, ids]);
+}
+
+/** Prints the given tickets: one paper bon per printer (network printers only; KDS tabs have nothing to print). Never throws. */
+export async function printTickets(ticketIds: number[]): Promise<void> {
+  try {
+    if (!ticketIds.length) return;
+    const [rows]: any = await pool.query(
+      `SELECT kt.id, kt.printer_id AS printerId, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices, kt.created_at AS createdAt,
+              o.order_number AS orderNumber, t.label AS tableLabel, o.order_type AS orderType, oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, oi.notes,
+              p.name AS printerName, p.address, p.kind AS printerKind, p.paper_dots AS paperDots
+         FROM kitchen_tickets kt
+         JOIN printers p ON p.id = kt.printer_id AND p.kind = 'network' AND p.is_active = 1
+         JOIN orders o ON o.id = kt.order_id LEFT JOIN tables t ON t.id = o.table_id
+         JOIN order_items oi ON oi.id = kt.order_item_id
+        WHERE kt.id IN (?) ORDER BY kt.id`, [ticketIds]);
+    const byPrinter = new Map<number, Row[]>();
+    for (const r of rows) (byPrinter.get(r.printerId) || byPrinter.set(r.printerId, []).get(r.printerId)!).push(r);
+    await Promise.all([...byPrinter.values()].map(async (rs) => {
+      const ids = rs.map((r: Row) => r.id);
+      try {
+        const data = escposRaster(renderBon(bonLines(rs[0].printerName, rs), rs[0].paperDots || 576));
+        try { await sendToPrinter(rs[0].address || '', data); } catch { await new Promise((r) => setTimeout(r, 1500)); await sendToPrinter(rs[0].address || '', data); }
+        await setStatus(ids, 'printed', null);
+      } catch (e: any) { console.warn(`Bon print failed (${rs[0].printerName} ${rs[0].address}): ${e.message}`); await setStatus(ids, 'failed', e.message || String(e)); }
+    }));
+  } catch (e: any) { console.error('printTickets: ' + e.message); }
+}
+
+/** A test bon with every script, to check width, cutter and Hebrew / Arabic / Russian. */
+export async function printTest(name: string, address: string, paperDots = 576): Promise<void> {
+  const L: BonLine[] = [
+    { text: name, size: 34, bold: true, align: 'center', invert: true, gapBefore: 0 },
+    { text: 'בדיקת הדפסה  TEST', size: 30, bold: true, align: 'center', gapBefore: 10 },
+    { lead: '2×', text: 'פיצה מרגריטה', size: 34, bold: true, gapBefore: 14 },
+    { lead: '+', text: 'בלי בצל, תוספת גבינה', size: 26, indent: 22 },
+    { lead: '٢×', text: 'قهوة مع حليب', size: 30, gapBefore: 10 },
+    { lead: '1×', text: 'Борщ со сметаной', size: 30, gapBefore: 10 },
+    { lead: '3×', text: 'Espresso + extra shot', size: 30, gapBefore: 10 },
+    { text: `${paperDots} dots`, size: 22, align: 'center', gapBefore: 10 },
+    { text: ' ', size: 10 },
+  ];
+  await sendToPrinter(address, escposRaster(renderBon(L, paperDots)));
+}

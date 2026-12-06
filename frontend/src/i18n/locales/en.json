@@ -439,7 +439,10 @@
     "recent": "Finished in the last 30 minutes",
     "noDiff": "Add-ons unchanged",
     "quantity": "Quantity",
-    "all": "All"
+    "all": "All",
+    "printFailed": "The bon was not printed",
+    "reprint": "Print again",
+    "reprinted": "Printed"
   },
   "webImages": {
     "button": "From the web",
@@ -506,7 +509,7 @@
     "name": "Name",
     "namePlaceholder": "e.g. Kitchen, Bar, Grill",
     "address": "Printer address",
-    "addressHelp": "IP:port of the bon printer. The KDS tab works now; printing on paper is switched on in a later step.",
+    "addressHelp": "IP:port of the network printer (Epson ESC/POS, usually port 9100). Bons are printed as pictures, so Hebrew, Arabic and Russian come out right. The server must be on the same network as the printer.",
     "default": "Default",
     "defaultHelp": "gets dishes that have no station chosen",
     "help": "Each printer is a tab on the KDS screen. A function can print on several printers, and a terminal can have its own printers for the same function.",
@@ -548,6 +551,11 @@
     "thisDeviceIs": "This device is",
     "thisDeviceNone": "not chosen",
     "thisDeviceClear": "None",
-    "thisDeviceNoneHelp": "Tap the terminal this device is (e.g. your Mac). Orders sent from here then print on that terminal's printers; until then the defaults are used."
+    "thisDeviceNoneHelp": "Tap the terminal this device is (e.g. your Mac). Orders sent from here then print on that terminal's printers; until then the defaults are used.",
+    "paper": "Paper width",
+    "testPrint": "Print a test bon",
+    "testSent": "Test bon sent",
+    "testFailed": "The printer did not answer",
+    "testAfterSave": "Save first, then you can print a test bon."
   }
 }

@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
+import { printTest } from '../services/bonPrinter';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 
 const router = Router();
@@ -105,19 +106,28 @@ function parse(b: any) {
   const kind = b?.kind === 'network' ? 'network' : 'kds';
   const address = kind === 'network' ? String(b?.address ?? '').trim().slice(0, 100) || null : null;
   if (!name) return null;
-  return { name, kind, address, def: b?.isDefault ? 1 : 0, active: b?.isActive === false ? 0 : 1, sort: Number(b?.sortOrder) || 0 };
+  const dots = [384, 512, 576, 640].includes(Number(b?.paperDots)) ? Number(b.paperDots) : 576;
+  return { name, kind, address, dots, def: b?.isDefault ? 1 : 0, active: b?.isActive === false ? 0 : 1, sort: Number(b?.sortOrder) || 0 };
 }
 
 router.post('/', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const d = parse(req.body); if (!d) return res.status(400).json({ code: 'NAME_REQUIRED' });
-  const [r]: any = await pool.execute('INSERT INTO printers (branch_id, name, kind, address, is_default, is_active, sort_order) VALUES (?,?,?,?,?,?,?)', [req.user!.branchId, d.name, d.kind, d.address, d.def, d.active, d.sort]);
+  const [r]: any = await pool.execute('INSERT INTO printers (branch_id, name, kind, address, paper_dots, is_default, is_active, sort_order) VALUES (?,?,?,?,?,?,?,?)', [req.user!.branchId, d.name, d.kind, d.address, d.dots, d.def, d.active, d.sort]);
   return res.status(201).json({ id: r.insertId });
 });
 
 router.put('/:id', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const d = parse(req.body); if (!d) return res.status(400).json({ code: 'NAME_REQUIRED' });
-  await pool.execute('UPDATE printers SET name=?, kind=?, address=?, is_default=?, is_active=?, sort_order=? WHERE id=? AND branch_id=?', [d.name, d.kind, d.address, d.def, d.active, d.sort, req.params.id, req.user!.branchId]);
+  await pool.execute('UPDATE printers SET name=?, kind=?, address=?, paper_dots=?, is_default=?, is_active=?, sort_order=? WHERE id=? AND branch_id=?', [d.name, d.kind, d.address, d.dots, d.def, d.active, d.sort, req.params.id, req.user!.branchId]);
   return res.json({ success: true });
+});
+
+// POST /api/printers/:id/test — print a test bon (Hebrew / Arabic / Russian / English) on a network printer
+router.post('/:id/test', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const [r]: any = await pool.execute("SELECT name, address, paper_dots FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network'", [req.params.id, req.user!.branchId]);
+  if (!r.length || !r[0].address) return res.status(400).json({ code: 'NOT_A_NETWORK_PRINTER' });
+  try { await printTest(r[0].name, r[0].address, r[0].paper_dots || 576); return res.json({ success: true }); }
+  catch (e: any) { return res.status(502).json({ code: 'PRINT_FAILED', error: e.message }); }
 });
 
 // a station is only switched off: its old tickets stay readable

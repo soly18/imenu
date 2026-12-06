@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { getPeriodStart } from '../services/eodReport';
+import { printTickets } from '../services/bonPrinter';
 import { itemFunctions, optionFunctions, splitByFunction, toPrinters, optionIdsOf } from '../services/printRouting';
 
 const router = Router();
@@ -239,10 +240,13 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
     // the cancel goes to every station that got the dish (or one of its add-ons)
     const snap: Snap = was[0].kc ? JSON.parse(was[0].kc) : await currentChoices(was[0].id);
     const split = await toPrinters(splitByFunction(await itemFunctions(req.user!.branchId, was[0].itemId), snap, await optionFunctions(optionIdsOf(snap))), await orderTerminal(req.params.id, req.user!.branchId, null));
+    const made: number[] = [];
     for (const [p, part] of split) {
-      await pool.execute(`INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_choices, created_by) VALUES (?, ?, ?, ?, 'cancel', ?, ?, ?)`,
+      const [r]: any = await pool.execute(`INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_choices, created_by) VALUES (?, ?, ?, ?, 'cancel', ?, ?, ?)`,
         [req.user!.branchId, p, req.params.id, was[0].id, was[0].quantity, JSON.stringify(part.choices), req.user!.employeeId]);
+      made.push(r.insertId);
     }
+    void printTickets(made);
   }
   await pool.execute(
     `UPDATE order_items SET is_voided = 1, void_reason = ?, void_by = ?, voided_at = NOW()
@@ -273,7 +277,7 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
   const [lines]: any = await pool.execute(
     `SELECT id, menu_item_id AS itemId, quantity, sent_to_kitchen AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items
       WHERE order_id = ? AND is_voided = 0 AND (sent_to_kitchen = 0 OR kitchen_dirty = 1)`, [req.params.id]);
-  let tickets = 0;
+  let tickets = 0; const madeIds: number[] = [];
   for (const l of lines) {
     const now = await currentChoices(l.id);
     const oldC: Snap = l.sent ? JSON.parse(l.kc || '[]') : [];
@@ -283,9 +287,10 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
     const newSplit = await toPrinters(splitByFunction(itemF, now, opt), terminalId), oldSplit = await toPrinters(splitByFunction(itemF, oldC, opt), terminalId);
     const ins = async (printer: number | null, kind: string, oldCh: Snap | null, newCh: Snap, oldQty: number | null) => {
       tickets++;
-      await pool.execute(
+      const [r]: any = await pool.execute(
         `INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_quantity, old_choices, new_choices, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [branchId, printer, req.params.id, l.id, kind, l.quantity, oldQty, oldCh ? JSON.stringify(oldCh) : null, JSON.stringify(newCh), req.user!.employeeId]);
+      madeIds.push(r.insertId);
     };
     if (!l.sent) { for (const [p, part] of newSplit) await ins(p, 'new', null, part.choices, null); }
     else {
@@ -299,6 +304,7 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
     await pool.execute('UPDATE order_items SET sent_to_kitchen = 1, sent_at = COALESCE(sent_at, NOW()), kitchen_choices = ?, kitchen_qty = quantity, kitchen_dirty = 0 WHERE id = ?', [JSON.stringify(now), l.id]);
   }
   await pool.execute(`UPDATE orders SET status = 'sent', sent_at = NOW() WHERE id = ?`, [req.params.id]);
+  void printTickets(madeIds);      // paper bons for network printers (KDS tabs need nothing); never blocks or fails the send
   return res.json({ success: true, tickets });
 });
 

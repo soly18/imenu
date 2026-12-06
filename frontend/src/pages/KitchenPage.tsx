@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import toast from 'react-hot-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Check, Undo2 } from 'lucide-react';
@@ -23,6 +24,7 @@ export default function KitchenPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['kitchen'] });
   const done = useMutation({ mutationFn: (id: number) => kitchenApi.done(id), onSuccess: refresh });
   const undo = useMutation({ mutationFn: (id: number) => kitchenApi.undo(id), onSuccess: refresh });
+  const reprint = useMutation({ mutationFn: (id: number) => kitchenApi.reprint(id), onSuccess: (r) => { refresh(); if (r.status === 'printed') toast.success(t('kitchen.reprinted')); else toast.error(r.error || t('common.error')); }, onError: () => toast.error(t('common.error')) });
   const { data: printers = [] } = useQuery<any[]>({ queryKey: ['kitchen-printers'], queryFn: kitchenApi.printers, refetchInterval: 8000 });
   const [tab, setTab] = useState<string>(() => { try { return localStorage.getItem('kdsTab') || 'all'; } catch { return 'all'; } });
   const pick = (v: string) => { setTab(v); try { localStorage.setItem('kdsTab', v); } catch { /* ignore */ } };
@@ -69,6 +71,12 @@ export default function KitchenPage() {
         )}
         {k.notes && <div className="text-sm italic text-gray-600 dark:text-gray-300">“{k.notes}”</div>}
 
+        {k.printStatus === 'failed' && (
+          <div className="rounded-xl bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-200 px-3 py-2 text-sm flex items-center gap-2">
+            <span className="flex-1">{t('kitchen.printFailed')}{k.printError ? <span className="block text-xs opacity-70" dir="ltr">{k.printError}</span> : null}</span>
+            <button onClick={() => reprint.mutate(k.id)} className="min-h-[40px] px-3 rounded-lg bg-red-600 text-white font-semibold">{t('kitchen.reprint')}</button>
+          </div>
+        )}
         {k.doneAt ? (
           <button onClick={() => undo.mutate(k.id)} className="min-h-[44px] w-full rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 flex items-center justify-center gap-2"><Undo2 className="w-4 h-4" /> {t('kitchen.undo')}</button>
         ) : (

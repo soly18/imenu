@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
+import { printTickets } from '../services/bonPrinter';
 
 const router = Router();
 router.use(authenticate, requireRole('admin', 'manager', 'kitchen'));
@@ -19,7 +20,7 @@ router.get('/printers', async (req: AuthRequest, res: Response) => {
 router.get('/tickets', async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute(
     `SELECT kt.id, kt.printer_id AS printerId, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices,
-            kt.created_at AS createdAt, kt.done_at AS doneAt,
+            kt.created_at AS createdAt, kt.done_at AS doneAt, kt.print_status AS printStatus, kt.print_error AS printError,
             o.order_number AS orderNumber, t.label AS tableLabel, o.order_type AS orderType,
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu, oi.notes
        FROM kitchen_tickets kt
@@ -37,6 +38,15 @@ router.get('/tickets', async (req: AuthRequest, res: Response) => {
 router.post('/tickets/:id/done', async (req: AuthRequest, res: Response) => {
   await pool.execute('UPDATE kitchen_tickets SET done_at = NOW(), done_by = ? WHERE id = ? AND branch_id = ? AND done_at IS NULL', [req.user!.employeeId, req.params.id, req.user!.branchId]);
   return res.json({ success: true });
+});
+
+// POST /api/kitchen/tickets/:id/reprint — print the bon again (network printers)
+router.post('/tickets/:id/reprint', async (req: AuthRequest, res: Response) => {
+  const [r]: any = await pool.execute('SELECT id FROM kitchen_tickets WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!r.length) return res.status(404).json({ code: 'NOT_FOUND' });
+  await printTickets([r[0].id]);
+  const [[t]]: any = await pool.execute('SELECT print_status AS s, print_error AS e FROM kitchen_tickets WHERE id = ?', [r[0].id]);
+  return res.json({ status: t?.s ?? null, error: t?.e ?? null });
 });
 
 // POST /api/kitchen/tickets/:id/undo — put a finished ticket back

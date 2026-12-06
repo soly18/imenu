@@ -167,13 +167,14 @@ function FunctionsSection() {
 
 function PrintersSection() {
   const { t } = useTranslation();
+  const [testing, setTesting] = useState(false);
   const qc = useQueryClient();
   const [edit, setEdit] = useState<any | null>(null);
   const { data: list = [] } = useQuery({ queryKey: ['printers', 'all'], queryFn: () => printersApi.list(true) });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['printers'] }); qc.invalidateQueries({ queryKey: ['print-functions'] }); qc.invalidateQueries({ queryKey: ['printers', 'all'] }); qc.invalidateQueries({ queryKey: ['kitchen-printers'] }); };
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: edit.name, kind: edit.kind, address: edit.kind === 'network' ? edit.address : null, isDefault: !!edit.isDefault, isActive: edit.isActive !== false, sortOrder: Number(edit.sortOrder) || 0 };
+      const body = { name: edit.name, kind: edit.kind, address: edit.kind === 'network' ? edit.address : null, paperDots: Number(edit.paperDots) || 576, isDefault: !!edit.isDefault, isActive: edit.isActive !== false, sortOrder: Number(edit.sortOrder) || 0 };
       return edit.id ? printersApi.update(edit.id, body) : printersApi.create(body);
     },
     onSuccess: () => { setEdit(null); refresh(); },
@@ -207,6 +208,19 @@ function PrintersSection() {
               ))}
             </div>
             {edit.kind === 'network' && <div><label className={label}>{t('printers.address')}</label><input className={field} dir="ltr" placeholder="192.168.1.50:9100" value={edit.address || ''} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /><p className="text-xs text-gray-400 mt-1">{t('printers.addressHelp')}</p></div>}
+            {edit.kind === 'network' && (
+              <div>
+                <label className={label}>{t('printers.paper')}</label>
+                <div className="flex gap-2 flex-wrap">
+                  {[[576, '80 mm'], [512, '72 mm'], [384, '58 mm']].map(([d, n]) => <button key={d} type="button" aria-pressed={(edit.paperDots || 576) === d} onClick={() => setEdit({ ...edit, paperDots: d })} className={chip((edit.paperDots || 576) === d)}>{n}</button>)}
+                </div>
+                {edit.id ? <button type="button" disabled={testing} onClick={async () => {
+                  setTesting(true);
+                  try { await printersApi.update(edit.id, { name: edit.name, kind: edit.kind, address: edit.address, paperDots: Number(edit.paperDots) || 576, isActive: edit.isActive !== false } as any); await printersApi.test(edit.id); toast.success(t('printers.testSent')); }
+                  catch (e: any) { toast.error(e?.response?.data?.error || t('printers.testFailed')); } finally { setTesting(false); }
+                }} className="mt-2 min-h-[44px] px-4 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 font-semibold disabled:opacity-50">{t('printers.testPrint')}</button> : <p className="text-xs text-gray-400 mt-1">{t('printers.testAfterSave')}</p>}
+              </div>
+            )}
             <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={!!edit.isDefault} onChange={(e) => setEdit({ ...edit, isDefault: e.target.checked })} /> {t('printers.default')} <span className="text-xs text-gray-400">({t('printers.defaultHelp')})</span></label>
             <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={edit.isActive !== false} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> {t('menuEditor.visible')}</label>
             <div className="flex gap-2 pt-1">

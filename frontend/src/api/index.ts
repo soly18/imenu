@@ -80,7 +80,7 @@ export const settingsApi = {
 };
 
 // ── Printers / KDS stations ───────────────────────────────────
-export type Printer = { id: number; name: string; kind: 'kds' | 'network'; address: string | null; isDefault: boolean; isActive: boolean; sortOrder: number };
+export type Printer = { id: number; name: string; kind: 'kds' | 'network'; address: string | null; paperDots: number; isDefault: boolean; isActive: boolean; sortOrder: number };
 export type PrintFunction = { id: number; name: string; nameSecondary: string | null; isDefault: boolean; isActive: boolean; sortOrder: number; mappings: { terminalId: number | null; printerIds: number[] }[] };
 export type Terminal = { id: number; name: string; ip: string | null; isActive: boolean; configured: boolean; map: Record<number, number[]> };
 export type TerminalSetup = { defaults: Record<number, number[]>; terminals: Terminal[] };
@@ -100,6 +100,7 @@ export const printersApi = {
   create: (d: Partial<Printer>) => api.post('/printers', d).then(r => r.data),
   update: (id: number, d: Partial<Printer>) => api.put(`/printers/${id}`, d).then(r => r.data),
   remove: (id: number) => api.delete(`/printers/${id}`).then(r => r.data),
+  test: (id: number) => api.post(`/printers/${id}/test`).then(r => r.data),
 };
 
 // ── Ready-made discounts ──────────────────────────────────────
@@ -167,4 +168,5 @@ export const kitchenApi = {
   tickets: () => api.get<any[]>('/kitchen/tickets').then(r => r.data),
   done: (id: number) => api.post(`/kitchen/tickets/${id}/done`).then(r => r.data),
   undo: (id: number) => api.post(`/kitchen/tickets/${id}/undo`).then(r => r.data),
+  reprint: (id: number) => api.post<{ status: string | null; error: string | null }>(`/kitchen/tickets/${id}/reprint`).then(r => r.data),
 };
