@@ -118,6 +118,7 @@ function Messaging() {
       <div className="grid sm:grid-cols-2 gap-3">
         <div><span className={lab}>{t('docs.gwUrl')}</span><input className={inp} dir="ltr" value={m.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} /></div>
         <div><span className={lab}>{t('docs.gwSender')}</span><input className={inp} dir="ltr" value={m.sender} onChange={(e) => set({ sender: e.target.value })} /></div>
+        <div><span className={lab}>{t('docs.gwWaFrom')}</span><input className={inp} dir="ltr" placeholder="972501234567" value={m.waFrom} onChange={(e) => set({ waFrom: e.target.value })} /></div>
         <div><span className={lab}>{t('docs.gwHeader')}</span><input className={inp} dir="ltr" value={m.authHeader} onChange={(e) => set({ authHeader: e.target.value })} /></div>
         <div><span className={lab}>{t('docs.gwKey')}</span><input className={inp} dir="ltr" value={m.apiKey} onChange={(e) => set({ apiKey: e.target.value })} /></div>
         <div><span className={lab}>{t('docs.gwUser')}</span><input className={inp} dir="ltr" value={m.username} onChange={(e) => set({ username: e.target.value })} /></div>

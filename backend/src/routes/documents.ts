@@ -64,11 +64,11 @@ router.put('/messaging', authenticate, MGR, async (req: AuthRequest, res: Respon
   const base = String(x.baseUrl || cur.baseUrl).trim();
   if (!/^https?:\/\//i.test(base)) return res.status(400).json({ code: 'BAD_URL' });
   await pool.execute(
-    `INSERT INTO messaging_settings (branch_id, base_url, auth_header, api_key, username, password, sender, sms_on, sms_path, sms_body, wa_on, wa_path, wa_body, public_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-     ON DUPLICATE KEY UPDATE base_url=VALUES(base_url), auth_header=VALUES(auth_header), api_key=VALUES(api_key), username=VALUES(username), password=VALUES(password), sender=VALUES(sender),
+    `INSERT INTO messaging_settings (branch_id, base_url, auth_header, api_key, username, password, sender, wa_from, sms_on, sms_path, sms_body, wa_on, wa_path, wa_body, public_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE base_url=VALUES(base_url), auth_header=VALUES(auth_header), api_key=VALUES(api_key), username=VALUES(username), password=VALUES(password), sender=VALUES(sender), wa_from=VALUES(wa_from),
        sms_on=VALUES(sms_on), sms_path=VALUES(sms_path), sms_body=VALUES(sms_body), wa_on=VALUES(wa_on), wa_path=VALUES(wa_path), wa_body=VALUES(wa_body), public_url=VALUES(public_url)`,
     [b, base.slice(0, 200), String(x.authHeader || cur.authHeader).trim().slice(0, 60), secret(x.apiKey, cur.apiKey).slice(0, 300), String(x.username ?? cur.username).slice(0, 100), secret(x.password, cur.password).slice(0, 100),
-     String(x.sender ?? cur.sender).trim().slice(0, 40), x.smsOn ? 1 : 0, String(x.smsPath ?? cur.smsPath).trim().slice(0, 200), String(x.smsBody ?? cur.smsBody) || DEFAULT_SMS_BODY,
+     String(x.sender ?? cur.sender).trim().slice(0, 40), String(x.waFrom ?? cur.waFrom).trim().slice(0, 40), x.smsOn ? 1 : 0, String(x.smsPath ?? cur.smsPath).trim().slice(0, 200), String(x.smsBody ?? cur.smsBody) || DEFAULT_SMS_BODY,
      x.waOn ? 1 : 0, String(x.waPath ?? cur.waPath).trim().slice(0, 200), String(x.waBody ?? cur.waBody), String(x.publicUrl ?? cur.publicUrl).trim().replace(/\/+$/, '').slice(0, 200)]);
   return res.json({ success: true });
 });

@@ -5,17 +5,22 @@ import { pool } from '../db/connection';
  * The body is a template; {{phone}} {{phoneIntl}} {{message}} {{link}} {{sender}} {{user}} {{pass}} {{ref}} are replaced
  * (values are JSON-escaped, so write them inside quotes: "{{message}}").
  */
-export const DEFAULT_SMS_BODY = '{"sendId":"{{ref}}","isAsync":false,"fromNumber":"{{sender}}","toNumberList":["{{phone}}"],"referenceList":["{{ref}}"],"textList":["{{message}}"]}';
+// Pulseem "Direct Send API" (https://api.pulseem.com/swagger): the data is nested in smsSendData / waSendData; header APIKey.
+export const DEFAULT_BASE_URL = 'https://api.pulseem.com';
+export const DEFAULT_SMS_BODY = '{"sendId":"{{ref}}","isAsync":false,"smsSendData":{"fromNumber":"{{sender}}","toNumberList":["{{phone}}"],"referenceList":["{{ref}}"],"textList":["{{message}}"]}}';
+export const DEFAULT_WA_PATH = '/api/v1/WhatsappApi/SendWhatsAppChat';
+// WhatsApp: fromNumber = your verified WhatsApp number (international, e.g. 972501234567). Free text only works inside the 24h chat window; to open a conversation use SendWhatsAppTemplate (templateId + variables).
+export const DEFAULT_WA_BODY = '{"sendId":"{{ref}}","waSendData":{"fromNumber":"{{waFrom}}","toNumberList":["{{phoneIntl}}"],"textMessage":"{{message}}"}}';
 
 export type Channel = 'sms' | 'whatsapp';
-export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string }
+export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; waFrom: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string }
 
 export async function loadSettings(branchId: number): Promise<MessagingSettings> {
   const [[r]]: any = await pool.execute('SELECT * FROM messaging_settings WHERE branch_id = ?', [branchId]);
   return {
-    baseUrl: r?.base_url || 'https://ui-api.pulseem.com', authHeader: r?.auth_header || 'APIKey', apiKey: r?.api_key || '', username: r?.username || '', password: r?.password || '',
-    sender: r?.sender || '', smsOn: !!r?.sms_on, smsPath: r?.sms_path || '/api/v1/SmsApi/SendSms', smsBody: r?.sms_body || DEFAULT_SMS_BODY,
-    waOn: !!r?.wa_on, waPath: r?.wa_path || '', waBody: r?.wa_body || '', publicUrl: r?.public_url || '',
+    baseUrl: r?.base_url || DEFAULT_BASE_URL, authHeader: r?.auth_header || 'APIKey', apiKey: r?.api_key || '', username: r?.username || '', password: r?.password || '',
+    sender: r?.sender || '', waFrom: r?.wa_from || '', smsOn: !!r?.sms_on, smsPath: r?.sms_path || '/api/v1/SmsApi/SendSms', smsBody: r?.sms_body || DEFAULT_SMS_BODY,
+    waOn: !!r?.wa_on, waPath: r?.wa_path || DEFAULT_WA_PATH, waBody: r?.wa_body || DEFAULT_WA_BODY, publicUrl: r?.public_url || '',
   };
 }
 
@@ -36,7 +41,7 @@ export async function sendMessage(branchId: number, channel: Channel, rawPhone: 
   if (!on) return { ok: false, status: 0, response: `${channel} sending is switched off (Back Office → Documents → Messaging)` };
   if (!path || !tpl) return { ok: false, status: 0, response: `${channel}: request path / body are not set` };
   const ph = normalizePhone(rawPhone); if (!ph) return { ok: false, status: 0, response: 'Bad phone number' };
-  const vars: Record<string, string> = { phone: ph.local, phoneIntl: ph.intl, message, link, sender: s.sender, user: s.username, pass: s.password, ref: `imenu-${Date.now()}` };
+  const vars: Record<string, string> = { phone: ph.local, phoneIntl: ph.intl, message, link, sender: s.sender, waFrom: s.waFrom || ph.intl, user: s.username, pass: s.password, ref: `imenu-${Date.now()}` };
   const body = tpl.replace(/\{\{(\w+)\}\}/g, (_m, k) => jsonVal(vars[k] ?? ''));
   const url = s.baseUrl.replace(/\/+$/, '') + (path.startsWith('/') ? path : '/' + path);
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };

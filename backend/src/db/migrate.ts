@@ -522,6 +522,13 @@ async function upgrades(conn: any) {
     wa_body     TEXT NULL,
     public_url  VARCHAR(200) NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  if (!(await columnExists(conn, 'messaging_settings', 'wa_from'))) {
+    await conn.execute('ALTER TABLE messaging_settings ADD COLUMN wa_from VARCHAR(40) NULL');
+    // the first Pulseem defaults were wrong (flat body, ui-api host): move any saved copy of them to the real Direct Send API format
+    await conn.execute("UPDATE messaging_settings SET base_url = 'https://api.pulseem.com' WHERE base_url = 'https://ui-api.pulseem.com'");
+    await conn.execute("UPDATE messaging_settings SET sms_body = NULL WHERE sms_body LIKE '{\"sendId\":\"{{ref}}\",\"isAsync\":false,\"fromNumber%'");
+    console.log('  ↑ Pulseem settings moved to the Direct Send API format');
+  }
   if (!(await columnExists(conn, 'branches', 'legal_name'))) { await conn.execute('ALTER TABLE branches ADD COLUMN legal_name VARCHAR(150) NULL, ADD COLUMN email VARCHAR(120) NULL, ADD COLUMN doc_footer VARCHAR(255) NULL'); console.log('  ↑ branches legal details added (fill them in Back Office → Documents)'); }
   // VAT: a rate history (Israel changes it every few years) and, per dish, a SHARE of that rate (100 = full, 50 = half, 0 = exempt)
   await conn.execute(`CREATE TABLE IF NOT EXISTS vat_rates (

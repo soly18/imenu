@@ -188,7 +188,7 @@ export interface DocSettings {
   terminals: { id: number; name: string; map: Partial<Record<DocType, number>> }[];
   business: { name: string; legalName: string; taxId: string; address: string; phone: string; email: string; footer: string };
 }
-export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string }
+export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; waFrom: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string }
 export const documentsApi = {
   settings: () => api.get<DocSettings>('/documents/settings').then(r => r.data),
   saveSettings: (d: { types?: any[]; business?: any; terminalPrinters?: { terminalId: number; type: DocType; printerId: number | null }[] }) => api.put('/documents/settings', d).then(r => r.data),

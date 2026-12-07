@@ -677,7 +677,7 @@
     "autoPrint": "Print automatically right after payment",
     "lastNo": "Last number issued: {{n}}",
     "messaging": "SMS / WhatsApp sending (Pulseem)",
-    "messagingHelp": "The document is sent as a link to a page the customer can print or save as PDF. Defaults follow the Pulseem API; edit the path and body to match your Pulseem documentation.",
+    "messagingHelp": "The document is sent as a link to a page the customer can print or save as PDF. Defaults already follow the Pulseem Direct Send API (api.pulseem.com). The sender name / number must be verified in Pulseem (API settings → Verification of number to send). Free-text WhatsApp only works within 24 hours of a customer chat; to start a conversation use the SendWhatsAppTemplate path.",
     "gwUrl": "Server address",
     "gwSender": "Sender name / number",
     "gwHeader": "Authorization header name",
@@ -703,6 +703,7 @@
     "devices": "Where to print — per device",
     "devicesHelp": "For each till / tablet: the printer for every document. The tax invoice / receipt is issued and printed automatically at the end of every payment, without asking.",
     "useDefault": "Default ({{name}})",
-    "noPrint": "— do not print —"
+    "noPrint": "— do not print —",
+    "gwWaFrom": "WhatsApp sender number (international)"
   }
 }
