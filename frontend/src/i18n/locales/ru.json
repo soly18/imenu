@@ -64,7 +64,11 @@
     "orderClosed": "Заказ уже закрыт",
     "tip": "Чаевые",
     "noTip": "Без чаевых",
-    "tipAmount": "Другое ₪"
+    "tipAmount": "Другое ₪",
+    "orderNo": "Заказ",
+    "openedAt": "открыт",
+    "printed": "Напечатано",
+    "printFailed": "Не напечатано"
   },
   "backoffice": {
     "title": "Бэк-офис",

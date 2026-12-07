@@ -33,7 +33,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
   if (tableId) { where += ' AND o.table_id = ?'; params.push(tableId); }
 
   const [orders]: any = await pool.execute(
-    `SELECT o.id, o.order_number AS orderNumber, o.table_id AS tableId, t.label AS tableLabel,
+    `SELECT o.id, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNumber, o.table_id AS tableId, t.label AS tableLabel,
             o.employee_id AS employeeId, o.status, o.order_type AS orderType,
             o.guest_count AS guestCount, o.subtotal, o.discount_total AS discountTotal,
             o.vat_total AS vatTotal, o.total, o.opened_at AS openedAt, o.closed_at AS closedAt
@@ -51,7 +51,7 @@ router.get('/board', authenticate, async (req: AuthRequest, res: Response) => {
   const branchId = req.user!.branchId;
   const since = await getPeriodStart(pool, branchId);
   const [rows]: any = await pool.execute(
-    `SELECT o.id, o.order_number AS orderNumber, t.label AS tableLabel,
+    `SELECT o.id, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNumber, t.label AS tableLabel,
             o.employee_id AS employeeId, CONCAT(e.first_name, ' ', e.last_name) AS employeeName,
             o.status, o.order_type AS orderType, o.guest_count AS guestCount, o.total,
             o.opened_at AS openedAt, o.closed_at AS closedAt,
@@ -85,10 +85,12 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu,
             oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice,
             oi.discount_type AS discountType, oi.discount_value AS discountValue, oi.discount_amount AS discountAmount, oi.discount_label AS discountLabel,
-            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty,
+            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt,
+            (SELECT MAX(kt.created_at) FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id) AS printedAt,
+            (SELECT kt.print_status FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id AND kt.print_status IS NOT NULL ORDER BY kt.id DESC LIMIT 1) AS printStatus,
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = oi.menu_item_id AND cg.is_active = 1) AS hasChoices
      FROM order_items oi LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
-     WHERE oi.order_id = ? AND oi.is_voided = 0 ORDER BY oi.id`,
+     WHERE oi.order_id = ? AND oi.is_voided = 0 ORDER BY oi.id DESC`,   // newest line first
     [req.params.id]
   );
   const [choiceRows]: any = await pool.execute(
@@ -110,7 +112,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   );
 
   const o = orders[0];
-  return res.json({ ...o, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), lineDiscountTotal: Number(o.line_discount_total || 0), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
+  return res.json({ ...o, orderNumber: o.seq ? String(o.seq) : o.order_number, openedAt: o.opened_at, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), lineDiscountTotal: Number(o.line_discount_total || 0), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
 });
 
 // POST /api/orders  (open new order)
@@ -130,18 +132,23 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
          WHERE t.id = ? AND f.branch_id = ? FOR UPDATE`, [tableId, branchId]);
       if (!t.length) { await conn.rollback(); return res.status(404).json({ error: 'Table not found' }); }
       const [ex]: any = await conn.execute(
-        `SELECT id, order_number AS orderNumber FROM orders
+        `SELECT id, COALESCE(CAST(seq AS CHAR), order_number) AS orderNumber FROM orders
          WHERE table_id = ? AND branch_id = ? AND status IN ('open','sent')
          ORDER BY opened_at DESC LIMIT 1`, [tableId, branchId]);
       if (ex.length) { await conn.commit(); return res.json({ ...ex[0], existing: true }); }
     }
+    // the number the staff sees: 1, 2, 3… counting again after each Z report (lock the branch row so two orders never get the same number)
+    await conn.execute('SELECT id FROM branches WHERE id = ? FOR UPDATE', [branchId]);
+    const since = await getPeriodStart(conn as any, branchId);
+    const [[mx]]: any = await conn.execute('SELECT COALESCE(MAX(seq), 0) AS m FROM orders WHERE branch_id = ? AND opened_at >= ?', [branchId, since]);
+    const seq = Number(mx.m) + 1;
     const [result]: any = await conn.execute(
-      `INSERT INTO orders (branch_id, order_number, table_id, employee_id, order_type, guest_count)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [branchId, orderNumber, tableId || null, req.user!.employeeId, orderType, guestCount]
+      `INSERT INTO orders (branch_id, order_number, seq, table_id, employee_id, order_type, guest_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [branchId, orderNumber, seq, tableId || null, req.user!.employeeId, orderType, guestCount]
     );
     await conn.commit();
-    return res.status(201).json({ id: result.insertId, orderNumber });
+    return res.status(201).json({ id: result.insertId, orderNumber: String(seq) });
   } catch (e) {
     await conn.rollback();
     console.error(e);

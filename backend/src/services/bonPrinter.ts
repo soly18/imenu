@@ -148,7 +148,7 @@ export async function printTickets(ticketIds: number[]): Promise<void> {
     const [rows]: any = await pool.query(
       `SELECT kt.id, kt.printer_id AS printerId, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices, kt.created_at AS createdAt, kt.lang,
               mi.name_ar AS nameAr, mi.name_ru AS nameRu,
-              o.order_number AS orderNumber, t.label AS tableLabel, o.order_type AS orderType, oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, oi.notes,
+              COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNumber, t.label AS tableLabel, o.order_type AS orderType, oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, oi.notes,
               p.name AS printerName, p.address, p.kind AS printerKind, p.paper_dots AS paperDots, p.lang AS printerLang
          FROM kitchen_tickets kt
          JOIN printers p ON p.id = kt.printer_id AND p.kind = 'network' AND p.is_active = 1

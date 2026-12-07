@@ -23,7 +23,7 @@ async function employeeName(db: Db, id: number): Promise<string> {
 /** Open orders that still contain items: these block a Z. */
 async function openOrdersWithItems(db: Db, branchId: number): Promise<EodOpenOrder[]> {
   const [rows]: any = await db.execute(
-    `SELECT o.id, o.order_number AS orderNumber, t.label AS tableLabel,
+    `SELECT o.id, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNumber, t.label AS tableLabel,
             CONCAT(e.first_name, ' ', e.last_name) AS employeeName, o.total
      FROM orders o
      LEFT JOIN tables t ON t.id = o.table_id

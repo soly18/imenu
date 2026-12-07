@@ -456,6 +456,7 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'kitchen_tickets', 'printer_id'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN printer_id INT NULL AFTER branch_id'); console.log('  ↑ kitchen_tickets.printer_id added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'print_status'))) { await conn.execute("ALTER TABLE kitchen_tickets ADD COLUMN print_status VARCHAR(10) NULL, ADD COLUMN print_error VARCHAR(255) NULL"); console.log('  ↑ kitchen_tickets.print_status added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'lang'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN lang VARCHAR(5) NULL'); console.log('  ↑ kitchen_tickets.lang added'); }
+  if (!(await columnExists(conn, 'orders', 'seq'))) { await conn.execute('ALTER TABLE orders ADD COLUMN seq INT NULL AFTER order_number'); console.log('  ↑ orders.seq added (the visible order number)'); }
   if (!(await columnExists(conn, 'printers', 'lang'))) { await conn.execute('ALTER TABLE printers ADD COLUMN lang VARCHAR(5) NULL'); console.log('  ↑ printers.lang added (NULL = bon in the language of the app that sent it)'); }
   if (!(await columnExists(conn, 'printers', 'paper_dots'))) { await conn.execute('ALTER TABLE printers ADD COLUMN paper_dots INT NOT NULL DEFAULT 576'); console.log('  ↑ printers.paper_dots added (576 = 80 mm paper)'); }
   // every branch gets one default station, so a new item always has somewhere to go

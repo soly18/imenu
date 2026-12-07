@@ -64,7 +64,11 @@
     "orderClosed": "ההזמנה כבר סגורה",
     "tip": "טיפ",
     "noTip": "ללא טיפ",
-    "tipAmount": "אחר ₪"
+    "tipAmount": "אחר ₪",
+    "orderNo": "הזמנה",
+    "openedAt": "נפתחה",
+    "printed": "הודפס",
+    "printFailed": "לא הודפס"
   },
   "backoffice": {
     "title": "משרד אחורי",

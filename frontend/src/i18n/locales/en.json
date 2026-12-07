@@ -64,7 +64,11 @@
     "orderClosed": "This order is already closed",
     "tip": "Tip",
     "noTip": "No tip",
-    "tipAmount": "Other ₪"
+    "tipAmount": "Other ₪",
+    "orderNo": "Order",
+    "openedAt": "opened",
+    "printed": "Printed",
+    "printFailed": "Not printed"
   },
   "backoffice": {
     "title": "Back Office",

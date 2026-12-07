@@ -64,7 +64,11 @@
     "orderClosed": "هذا الطلب مغلق بالفعل",
     "tip": "بقشيش",
     "noTip": "بدون بقشيش",
-    "tipAmount": "آخر ₪"
+    "tipAmount": "آخر ₪",
+    "orderNo": "طلب",
+    "openedAt": "فُتح",
+    "printed": "طُبع",
+    "printFailed": "لم يُطبع"
   },
   "backoffice": {
     "title": "الإدارة الخلفية",

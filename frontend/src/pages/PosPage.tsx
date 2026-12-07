@@ -15,6 +15,9 @@ import MenuThumb from '@/components/common/MenuThumb';
 import ChoicePicker from '@/components/common/ChoicePicker';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
 
+const clock = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+const dayAndClock = (iso?: string | null) => { if (!iso) return ''; const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { day: '2-digit', month: '2-digit' }) + ' ') + clock(iso); };
+
 // ── Order Item Row ────────────────────────────────────────────
 function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
   item: any;
@@ -31,6 +34,12 @@ function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
           {localName(item, i18n.language)}
           {!!item.hasChoices && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} />}
         </p>
+        {item.printedAt && (
+          <p className={`text-xs flex items-center gap-1 ${item.printStatus === 'failed' ? 'font-semibold text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}>
+            <span aria-hidden>{item.printStatus === 'failed' ? '⚠️' : '🖨️'}</span>
+            <span>{item.printStatus === 'failed' ? t('pos.printFailed') : t('pos.printed')}</span> <bdi>{clock(item.printedAt)}</bdi>
+          </p>
+        )}
         {item.kitchenDirty && <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{t('choices.changedResend')}</p>}
         {item.discountAmount > 0 && <p className="text-xs font-semibold text-green-700 dark:text-green-400">{item.discountLabel || t('pos.discount')} · −₪{item.discountAmount.toFixed(2)}</p>}
         {item.choices?.length > 0 && (
@@ -130,6 +139,13 @@ export default function PosPage() {
   }, []);
   const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, subtotal, tableLabel, setTable } = usePosStore();
   const employee = useAuthStore((s) => s.employee);
+  const [info, setInfo] = useState<{ orderNumber: string; openedAt: string } | null>(null);
+  useEffect(() => {      // the visible order number and when the order was opened
+    if (!orderId) { setInfo(null); return; }
+    let live = true;
+    ordersApi.get(orderId).then((o: any) => { if (live) setInfo({ orderNumber: String(o.orderNumber), openedAt: o.openedAt }); }).catch(() => {});
+    return () => { live = false; };
+  }, [orderId]);
   const [params, setParams] = useSearchParams();
 
   // "?order=ID" (from the Z report) opens an existing unpaid order
@@ -168,7 +184,7 @@ export default function PosPage() {
 
   const sendToKitchen = useMutation({
     mutationFn: () => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2)),
-    onSuccess: () => toast.success(t('pos.sendToKitchen')),
+    onSuccess: () => { toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (usePosStore.getState().orderId === id) refresh(id); }, 3500); },    // the 2nd refresh picks up a failed print
   });
 
   const payMutation = useMutation({
@@ -318,7 +334,8 @@ export default function PosPage() {
           <p className="text-xs text-gray-500 dark:text-gray-400 flex flex-wrap gap-x-2">
             {employee && <span>👤 {employee.firstName} {employee.lastName}</span>}
             {tableLabel && <span className="font-semibold text-gray-700 dark:text-gray-200">🍽️ {t('eod.table')} {tableLabel}</span>}
-            {orderId && <span className="text-gray-400">#{orderId}</span>}
+            {orderId && <span className="font-bold text-gray-700 dark:text-gray-200">{t('pos.orderNo')} #{(info?.orderNumber ?? String(orderId)).slice(-5)}</span>}
+            {orderId && info?.openedAt && <span>🕐 {t('pos.openedAt')} <bdi>{dayAndClock(info.openedAt)}</bdi></span>}
           </p>
         </div>
 

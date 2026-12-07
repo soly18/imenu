@@ -143,6 +143,9 @@ export interface OrderItem {
   voidReason?: string;
   isVoided: boolean;
   sentToKitchen: boolean;
+  addedAt?: string;          // when the dish was added to the order
+  printedAt?: string | null; // when its bon was last sent / printed
+  printStatus?: 'printed' | 'failed' | null;
   discountAmount?: number;   // discount on this dish (whole line)
   discountLabel?: string | null;
 }
