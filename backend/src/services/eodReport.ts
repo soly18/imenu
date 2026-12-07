@@ -72,12 +72,12 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
   );
 
   const [groups]: any = await db.execute(
-    `SELECT mg.id AS groupId, mg.name_primary AS namePrimary, mg.name_secondary AS nameSecondary,
+    `SELECT mg.id AS groupId, COALESCE(mg.name_primary, 'General items') AS namePrimary, mg.name_secondary AS nameSecondary,
             SUM(oi.quantity) AS quantity, SUM(${ITEM_GROSS}) AS amount
      FROM order_items oi
      JOIN orders o ON o.id = oi.order_id
-     JOIN menu_items mi ON mi.id = oi.menu_item_id
-     JOIN menu_groups mg ON mg.id = mi.group_id
+     LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
+     LEFT JOIN menu_groups mg ON mg.id = mi.group_id
      ${EXTRAS}
      WHERE ${PAID} AND oi.is_voided = 0
      GROUP BY mg.id, mg.name_primary, mg.name_secondary ORDER BY amount DESC`, p
@@ -108,14 +108,14 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
 
   // VAT per rate: gross by rate (scaled by any order discount), then VAT is the part of it
   const [vatRows]: any = await db.execute(
-    `SELECT mi.vat_rate AS rate,
+    `SELECT COALESCE(oi.vat_rate, mi.vat_rate, 0) AS rate,
             SUM((${ITEM_GROSS} - oi.discount_amount) * (o.total / NULLIF(o.subtotal - o.line_discount_total, 0))) AS gross
      FROM order_items oi
      JOIN orders o ON o.id = oi.order_id
-     JOIN menu_items mi ON mi.id = oi.menu_item_id
+     LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
      ${EXTRAS}
      WHERE ${PAID} AND oi.is_voided = 0
-     GROUP BY mi.vat_rate ORDER BY mi.vat_rate`, p
+     GROUP BY COALESCE(oi.vat_rate, mi.vat_rate, 0) ORDER BY COALESCE(oi.vat_rate, mi.vat_rate, 0)`, p
   );
 
   // Voided items stay in the period until a Z claims them

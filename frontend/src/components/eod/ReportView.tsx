@@ -190,7 +190,7 @@ export default function ReportView({ report }: { report: EodReport }) {
             <tbody>
               {report.vat.map((v) => (
                 <tr key={v.rate} className={ROW}>
-                  <td className={TXT}><bdi>{v.rate}%</bdi></td>
+                  <td className={TXT}><bdi>{Number(v.rate) === 0 ? t('eod.vatExempt') : `${v.rate}%`}</bdi></td>
                   <td className={NUM}><Money value={v.base} /></td>
                   <td className={NUM}><Money value={v.vat} /></td>
                   <td className={NUM}><Money value={v.gross} /></td>

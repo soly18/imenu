@@ -69,7 +69,8 @@
     "openedAt": "opened",
     "printed": "Printed",
     "printFailed": "Not printed",
-    "newOrderBtn": "New order"
+    "newOrderBtn": "New order",
+    "generalBtn": "General item"
   },
   "backoffice": {
     "title": "Back Office",
@@ -214,7 +215,8 @@
     "noData": "No data in this period",
     "table": "Table",
     "order": "Order",
-    "itemDiscount": "Dish discount"
+    "itemDiscount": "Dish discount",
+    "vatExempt": "Exempt"
   },
   "orders": {
     "title": "Orders",
@@ -409,7 +411,12 @@
     "cutNothing": "No plain background found. Try a higher strength, or upload a PNG that is already cut out.",
     "cutTooMuch": "Almost everything was removed. Lower the strength.",
     "cutFail": "Could not process this picture.",
-    "cutShadow": "Remove shadow"
+    "cutShadow": "Remove shadow",
+    "vat": "VAT %",
+    "vatDefault": "default",
+    "vatExempt": "VAT-exempt (0%)",
+    "vatExemptHint": "For vegetables, fruit and anything sold without VAT",
+    "vatHelp": "Leave empty for the normal VAT rate of the branch. 0 = exempt."
   },
   "choices": {
     "required": "Required",
@@ -592,6 +599,23 @@
     "seats": "Number of seats",
     "xReport": "Shows the sales so far without closing the day",
     "zReport": "Closes the day and starts a new period",
-    "print": "Print this report"
+    "print": "Print this report",
+    "general": "Add an amount that is not a menu dish (with a remark, with or without VAT, or a deduction with the minus sign)",
+    "noVat": "This line is VAT-exempt"
+  },
+  "general": {
+    "title": "General item",
+    "name": "General item",
+    "note": "Remark",
+    "notePlaceholder": "e.g. deposit, delivery, correction",
+    "add": "Add to the order",
+    "withVat": "With VAT",
+    "noVat": "No VAT",
+    "noVatShort": "No VAT",
+    "withVatHint": "The normal VAT rate is included in the amount",
+    "noVatHint": "VAT-exempt amount (vegetables, fruit, …)",
+    "minusHint": "Minus sign: the amount is deducted from the order",
+    "clear": "Clear the amount",
+    "backspace": "Delete the last digit"
   }
 }

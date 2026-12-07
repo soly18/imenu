@@ -164,6 +164,9 @@ router.put('/items/:id/choice-groups', authenticate, requireRole('admin', 'manag
 });
 
 /** Replaces which printers an item / add-on is sent to (only printers of this branch count). */
+/** VAT rate from the form: 0 is a real rate (exempt), blank / invalid = not given. */
+const vatIn = (v: any): number | null => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null; };
+
 async function setRouting(db: any, table: 'item_print_functions' | 'option_print_functions' | 'group_print_functions', col: 'item_id' | 'option_id' | 'group_id', id: number, functionIds: any, branchId: number) {
   if (!Array.isArray(functionIds)) return;
   const want = functionIds.map(Number).filter(Number.isInteger);
@@ -227,7 +230,7 @@ router.post('/items', authenticate, requireRole('admin', 'manager'), async (req:
     `INSERT INTO menu_items (group_id, code, name_primary, name_secondary, name_ar, name_ru, price, price_takeaway, vat_rate, barcode, icon, sort_order)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
     [b.groupId, code, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
-     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), Number(b.vatRate) || 17, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0]);
+     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), vatIn(b.vatRate) ?? 17, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0]);
   if (Array.isArray(b.functionIds)) await setRouting(pool, 'item_print_functions', 'item_id', r.insertId, b.functionIds, req.user!.branchId);
   else await pool.execute('INSERT INTO item_print_functions (item_id, function_id) SELECT ?, gp.function_id FROM group_print_functions gp JOIN print_functions p ON p.id = gp.function_id WHERE gp.group_id = ? AND p.is_active = 1', [r.insertId, b.groupId]);   // a new dish starts with its group's stations
   return res.status(201).json({ id: r.insertId });
@@ -244,7 +247,7 @@ router.put('/items/:id', authenticate, requireRole('admin', 'manager'), async (r
             mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.updated_at=NOW()
       WHERE mi.id = ?`,
     [req.user!.branchId, b.groupId || null, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
-     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), b.vatRate ? Number(b.vatRate) : null,
+     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), vatIn(b.vatRate),
      clip(b.barcode, 100), iconOf(b.icon), b.isActive === false ? 0 : 1, Number(b.sortOrder) || 0, req.params.id]);
   const [own]: any = await pool.execute('SELECT 1 FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mi.id = ? AND mg.branch_id = ?', [req.params.id, req.user!.branchId]);
   if (own.length) await setRouting(pool, 'item_print_functions', 'item_id', Number(req.params.id), b.functionIds, req.user!.branchId);

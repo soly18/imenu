@@ -132,9 +132,10 @@ export interface Order {
 export interface OrderItem {
   id: number;
   orderId: number;
-  menuItemId: number;
+  menuItemId: number | null;   // null = a general item (an amount that is not a menu dish)
   namePrimary: string;
   nameSecondary: string;
+  vatRate?: number | null;
   quantity: number;
   unitPrice: number;
   totalPrice: number;

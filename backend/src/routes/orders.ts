@@ -85,7 +85,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu,
             oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice,
             oi.discount_type AS discountType, oi.discount_value AS discountValue, oi.discount_amount AS discountAmount, oi.discount_label AS discountLabel,
-            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt,
+            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate,
             (SELECT MAX(kt.created_at) FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id) AS printedAt,
             (SELECT kt.print_status FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id AND kt.print_status IS NOT NULL ORDER BY kt.id DESC LIMIT 1) AS printStatus,
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = oi.menu_item_id AND cg.is_active = 1) AS hasChoices
@@ -165,7 +165,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   if (!(quantity > 0)) return res.status(400).json({ error: 'Quantity must be positive' });
 
   const [menu]: any = await pool.execute(
-    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price
+    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_rate
      FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id
      WHERE mi.id = ? AND mi.is_active = 1 AND mg.branch_id = ?`,
     [menuItemId, req.user!.branchId]
@@ -180,10 +180,10 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   const options = chk.options;
 
   const [itemRes]: any = await pool.execute(
-    `INSERT INTO order_items (order_id, menu_item_id, name_primary, name_secondary, quantity, unit_price, total_price, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO order_items (order_id, menu_item_id, name_primary, name_secondary, quantity, unit_price, total_price, notes, vat_rate)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [req.params.id, m.id, m.name_primary, m.name_secondary, quantity, m.price,
-     round2(Number(m.price) * quantity), notes || null]
+     round2(Number(m.price) * quantity), notes || null, m.vat_rate]
   );
   const orderItemId = itemRes.insertId;
   for (const o of options) {
@@ -197,10 +197,28 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
 });
 
 // PUT /api/orders/:id/items/:itemId  (change quantity)
+// POST /api/orders/:id/items/general { amount, note?, name?, vat: true|false | vatRate? } — an amount that is not a menu dish (negative = a deduction).
+// It never goes to a printer; VAT is the branch rate or 0 (exempt).
+router.post('/:id/items/general', authenticate, async (req: AuthRequest, res: Response) => {
+  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  const amount = round2(Number(req.body?.amount));
+  if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 100000) return res.status(400).json({ code: 'BAD_AMOUNT' });
+  const name = String(req.body?.name ?? '').trim().slice(0, 100) || 'General item';
+  const note = req.body?.note ? String(req.body.note).trim().slice(0, 250) : null;
+  let vat = 0;
+  if (req.body?.vat !== false) { const [[b]]: any = await pool.execute('SELECT vat_rate AS v FROM branches WHERE id = ?', [req.user!.branchId]); vat = Number(b?.v ?? 17); }
+  const [r]: any = await pool.execute(
+    `INSERT INTO order_items (order_id, menu_item_id, name_primary, quantity, unit_price, total_price, notes, vat_rate, sent_to_kitchen) VALUES (?, NULL, ?, 1, ?, ?, ?, ?, 1)`,
+    [req.params.id, name, amount, amount, note, vat]);
+  await recalcOrder(req.params.id);
+  return res.status(201).json({ id: r.insertId });
+});
+
 router.put('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const quantity = Number(req.body.quantity);
   if (!(quantity > 0)) return res.status(400).json({ error: 'Quantity must be positive' });
+  { const [g]: any = await pool.execute('SELECT 1 FROM order_items WHERE id = ? AND order_id = ? AND menu_item_id IS NULL', [req.params.itemId, req.params.id]); if (g.length) return res.status(400).json({ code: 'GENERAL_ITEM' }); }   // a general amount has no quantity
   // a line the kitchen already has: remember the quantity (and add-ons) they were told before it changes
   await pool.execute(
     `UPDATE order_items SET kitchen_qty = quantity, kitchen_choices = COALESCE(kitchen_choices, ?)
@@ -243,7 +261,7 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
   const { reason } = req.body || {};
   const lang = langOf(req.body?.lang);
   const [was]: any = await pool.execute('SELECT id, menu_item_id AS itemId, COALESCE(kitchen_qty, quantity) AS quantity, sent_to_kitchen AS sent, kitchen_choices AS kc FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0', [req.params.itemId, req.params.id]);
-  if (was.length && was[0].sent) {
+  if (was.length && was[0].sent && was[0].itemId) {
     // the cancel goes to every station that got the dish (or one of its add-ons)
     const snap: Snap = was[0].kc ? JSON.parse(was[0].kc) : await currentChoices(was[0].id);
     const split = await toPrinters(splitByFunction(await itemFunctions(req.user!.branchId, was[0].itemId), snap, await optionFunctions(optionIdsOf(snap))), await orderTerminal(req.params.id, req.user!.branchId, null));
@@ -341,6 +359,7 @@ router.post('/:id/items/:itemId/discount', authenticate, async (req: AuthRequest
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const d = await resolveDiscount(req);
   if ('code' in d) return res.status(d.status).json({ code: d.code });
+  { const [ln]: any = await pool.execute('SELECT total_price AS t FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0', [req.params.itemId, req.params.id]); if (ln.length && Number(ln[0].t) <= 0) return res.status(400).json({ code: 'NO_DISCOUNT_ON_DEDUCTION' }); }
   const [r]: any = await pool.execute('UPDATE order_items SET discount_type = ?, discount_value = ?, discount_label = ? WHERE id = ? AND order_id = ? AND is_voided = 0', [d.type, d.value, d.label, req.params.itemId, req.params.id]);
   if (!r.affectedRows) return res.status(404).json({ error: 'Item not found' });
   await recalcOrder(req.params.id);
@@ -496,9 +515,9 @@ async function pickOptions(menuItemId: number, picked: number[]): Promise<{ opti
 
 async function recalcOrder(orderId: string | number) {
   const [lines]: any = await pool.execute(
-    `SELECT oi.id, oi.total_price + COALESCE(ex.extras, 0) * oi.quantity AS gross, mi.vat_rate AS rate, oi.discount_type AS dtype, oi.discount_value AS dvalue
+    `SELECT oi.id, oi.total_price + COALESCE(ex.extras, 0) * oi.quantity AS gross, COALESCE(oi.vat_rate, mi.vat_rate, 0) AS rate, oi.discount_type AS dtype, oi.discount_value AS dvalue
      FROM order_items oi
-     JOIN menu_items mi ON mi.id = oi.menu_item_id
+     LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
      LEFT JOIN (SELECT order_item_id, SUM(extra_price) AS extras
                 FROM order_item_choices GROUP BY order_item_id) ex ON ex.order_item_id = oi.id
      WHERE oi.order_id = ? AND oi.is_voided = 0`,
@@ -509,7 +528,7 @@ async function recalcOrder(orderId: string | number) {
   for (const l of lines) {
     const gross = round2(Number(l.gross));
     let d = l.dtype === 'percent' ? gross * Number(l.dvalue) / 100 : l.dtype === 'fixed' ? Number(l.dvalue) : 0;
-    d = round2(Math.min(Math.max(d, 0), gross));
+    d = gross > 0 ? round2(Math.min(Math.max(d, 0), gross)) : 0;      // no discount on a deduction
     await pool.execute('UPDATE order_items SET discount_amount = ? WHERE id = ? AND discount_amount <> ?', [d, l.id, d]);
     subtotal += gross; lineDisc += d;
     vatIncluded += (gross - d) * Number(l.rate) / (100 + Number(l.rate));

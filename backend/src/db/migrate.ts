@@ -456,6 +456,10 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'kitchen_tickets', 'printer_id'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN printer_id INT NULL AFTER branch_id'); console.log('  ↑ kitchen_tickets.printer_id added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'print_status'))) { await conn.execute("ALTER TABLE kitchen_tickets ADD COLUMN print_status VARCHAR(10) NULL, ADD COLUMN print_error VARCHAR(255) NULL"); console.log('  ↑ kitchen_tickets.print_status added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'lang'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN lang VARCHAR(5) NULL'); console.log('  ↑ kitchen_tickets.lang added'); }
+  // General ("open") items have no menu item, and each line remembers its own VAT rate (0 = exempt: vegetables, fruit…)
+  { const [c]: any = await conn.execute("SELECT IS_NULLABLE AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'order_items' AND column_name = 'menu_item_id'");
+    if (c.length && c[0].n === 'NO') { await conn.execute('ALTER TABLE order_items MODIFY menu_item_id INT NULL'); console.log('  ↑ order_items.menu_item_id may be empty (general items)'); } }
+  if (!(await columnExists(conn, 'order_items', 'vat_rate'))) { await conn.execute('ALTER TABLE order_items ADD COLUMN vat_rate DECIMAL(5,2) NULL'); console.log('  ↑ order_items.vat_rate added'); }
   if (!(await columnExists(conn, 'orders', 'seq'))) { await conn.execute('ALTER TABLE orders ADD COLUMN seq INT NULL AFTER order_number'); console.log('  ↑ orders.seq added (the visible order number)'); }
   // Every order gets its own number (1, 2, 3… per branch, never restarting). The first time, all orders are numbered in the order they were opened.
   {

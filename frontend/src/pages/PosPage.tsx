@@ -7,6 +7,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { menuApi, ordersApi, settingsApi, deviceTerminal } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
+import GeneralItemModal from '@/components/pos/GeneralItemModal';
 import { useAuthStore } from '@/store/authStore';
 import { usePosStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
@@ -15,6 +16,8 @@ import MenuThumb from '@/components/common/MenuThumb';
 import ChoicePicker from '@/components/common/ChoicePicker';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
 
+/** whole shekels when the amount is whole, otherwise with agorot */
+const money = (n: number) => (Math.abs(n % 1) > 0.004 ? n.toFixed(2) : n.toFixed(0));
 const clock = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 const dayAndClock = (iso?: string | null) => { if (!iso) return ''; const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { day: '2-digit', month: '2-digit' }) + ' ') + clock(iso); };
 
@@ -36,20 +39,22 @@ function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
             {!!item.hasChoices && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} data-hint={t('hints.editChoices')} />}
           </p>
         </div>
-        <div className="flex items-center gap-1">
+        {item.menuItemId != null && <div className="flex items-center gap-1">
           <button onClick={() => onQty(item.quantity - 1)} title={t('hints.qtyMinus')} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">−</button>
           <span className="w-6 text-center text-sm font-semibold">{item.quantity}</span>
           <button onClick={() => onQty(item.quantity + 1)} title={t('hints.qtyPlus')} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">+</button>
-        </div>
-        <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 w-16 text-end">
-          {item.discountAmount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">₪{item.totalPrice.toFixed(0)}</span>}
-          ₪{(item.totalPrice - (item.discountAmount || 0)).toFixed(0)}
+        </div>}
+        <span className={`text-sm font-semibold w-16 text-end ${item.totalPrice < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-200'}`}>
+          {item.discountAmount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">₪{money(item.totalPrice)}</span>}
+          <bdi dir="ltr">{item.totalPrice - (item.discountAmount || 0) < 0 ? '−' : ''}₪{money(Math.abs(item.totalPrice - (item.discountAmount || 0)))}</bdi>
         </span>
-        <button onClick={onDiscount} aria-label={t('pos.discount')} title={t('hints.discountLine')} className={`text-xs px-1 ${item.discountAmount > 0 ? 'text-green-600' : 'text-gray-400 hover:text-gray-600'}`}>🏷️</button>
+        {item.totalPrice > 0 && <button onClick={onDiscount} aria-label={t('pos.discount')} title={t('hints.discountLine')} className={`text-xs px-1 ${item.discountAmount > 0 ? 'text-green-600' : 'text-gray-400 hover:text-gray-600'}`}>🏷️</button>}
         <button onClick={onVoid} title={t('hints.voidLine')} className="text-red-400 hover:text-red-600 text-xs px-1">✕</button>
       </div>
       {/* details under the row, full width, so they are never hidden by the buttons */}
       <div className="mt-0.5 space-y-0.5 min-w-0">
+        {item.menuItemId == null && item.notes && <p className="text-xs text-gray-500 dark:text-gray-400 break-words italic">“{item.notes}”</p>}
+        {item.vatRate != null && Number(item.vatRate) === 0 && <p className="text-xs text-gray-400" title={t('hints.noVat')}>{t('general.noVatShort')}</p>}
         {item.choices?.length > 0 && <p className="text-xs text-gray-400 break-words">{item.choices.map((c: any) => localName(c, i18n.language)).join(', ')}</p>}
         {item.printedAt && (
           <p className={`text-xs flex flex-wrap items-center gap-x-1 ${item.printStatus === 'failed' ? 'font-semibold text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}
@@ -133,6 +138,7 @@ export default function PosPage() {
   const [activeGroup, setActiveGroup] = useState<number | null>(null);
   const [showPay, setShowPay] = useState(false);
   const [showDiscount, setShowDiscount] = useState(false);
+  const [showGeneral, setShowGeneral] = useState(false);
   const [discountLine, setDiscountLine] = useState<any | null>(null);
   const [cartOpen, setCartOpen] = useState(false);   // phones: the order is a full-screen sheet
   // widening the window past the phone layout closes the sheet, so it cannot come back over the menu when the window is narrowed again
@@ -243,6 +249,15 @@ export default function PosPage() {
     } catch {
       toast.error(t('common.error'));
     }
+  };
+
+  const addGeneral = async (d: { amount: number; note: string; vat: boolean }) => {
+    try {
+      let currentOrderId = orderId;
+      if (!currentOrderId) { const res = await ordersApi.create({ orderType: 'dine_in', guestCount: 1 }); currentOrderId = res.id as number; setOrderId(currentOrderId); }
+      await ordersApi.addGeneralItem(currentOrderId, { amount: d.amount, note: d.note || undefined, vat: d.vat, name: t('general.name') });
+      await refresh(currentOrderId);
+    } catch (e) { toast.error(t('common.error')); throw e; }
   };
 
   const handleAddItem = async (item: MenuItem) => {
@@ -414,10 +429,16 @@ export default function PosPage() {
               <span>−₪{orderDiscount.toFixed(2)}</span>
             </div>
           )}
-          <button title={t('hints.discountOrder')} onClick={() => setShowDiscount(true)} disabled={!orderId || items.length === 0}
-            className="w-full pos-btn bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 h-11 disabled:opacity-40">
-            🏷️ {t('pos.discount')}
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button title={t('hints.discountOrder')} onClick={() => setShowDiscount(true)} disabled={!orderId || items.length === 0}
+              className="pos-btn bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 h-11 disabled:opacity-40">
+              🏷️ {t('pos.discount')}
+            </button>
+            <button title={t('hints.general')} onClick={() => setShowGeneral(true)}
+              className="pos-btn bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 h-11">
+              ➕ {t('pos.generalBtn')}
+            </button>
+          </div>
           <div className="flex justify-between font-bold text-lg">
             <span>{t('pos.total')}</span>
             <span className="text-brand-600 dark:text-brand-400">₪{total.toFixed(2)}</span>
@@ -438,6 +459,8 @@ export default function PosPage() {
           </button>
         </div>
       </div>
+
+      {showGeneral && <GeneralItemModal onClose={() => setShowGeneral(false)} onAdd={addGeneral} />}
 
       {showDiscount && orderId && (
         <DiscountModal orderId={orderId} hasDiscount={discounts.length > 0} onClose={() => setShowDiscount(false)} onDone={() => refresh(orderId)} />
