@@ -222,7 +222,7 @@ export async function importMasters(opts: {
   // ── VAT rate history (legacy table: a date and a percent) ──
   {
     const r = blank('vatrates'); report.entities.push(r);
-    const t = findTable(profile, ['vat', 'vats', 'vat_rates', 'vatrates', 'vat_history', 'vathistory', 'tva', 'maam', 'taxes', 'taxrates', 'vat_table']) ?? profile.tables.find((x) => /vat|tva|maam|tax/i.test(x.name) && x.columns.some((c) => /date|time|from/i.test(c.name)) && x.columns.some((c) => /^(?!.*(date|time|id)).*/i.test(c.name) && /int|decimal|numeric|float|double/i.test(c.type)));
+    const t = findTable(profile, ['stock_vat', 'stockvat', 'vat', 'vats', 'vat_rates', 'vatrates', 'vat_history', 'vathistory', 'tva', 'maam', 'taxes', 'taxrates', 'vat_table']) ?? profile.tables.find((x) => /vat|tva|maam|tax/i.test(x.name) && x.columns.some((c) => /date|time|from/i.test(c.name)) && x.columns.some((c) => /^(?!.*(date|time|id)).*/i.test(c.name) && /int|decimal|numeric|float|double/i.test(c.type)));
     if (!t) r.notes.push('No legacy VAT-history table found (a table with a date and a percent). The built-in history is used: 17% before 1.1.2025, 18% from 1.1.2025. Edit it in Back Office → Settings → VAT.');
     else {
       r.source = t.name;
