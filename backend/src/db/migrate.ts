@@ -457,6 +457,25 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'kitchen_tickets', 'print_status'))) { await conn.execute("ALTER TABLE kitchen_tickets ADD COLUMN print_status VARCHAR(10) NULL, ADD COLUMN print_error VARCHAR(255) NULL"); console.log('  ↑ kitchen_tickets.print_status added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'lang'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN lang VARCHAR(5) NULL'); console.log('  ↑ kitchen_tickets.lang added'); }
   if (!(await columnExists(conn, 'orders', 'seq'))) { await conn.execute('ALTER TABLE orders ADD COLUMN seq INT NULL AFTER order_number'); console.log('  ↑ orders.seq added (the visible order number)'); }
+  // Every order gets its own number (1, 2, 3… per branch, never restarting). The first time, all orders are numbered in the order they were opened.
+  {
+    const [ix]: any = await conn.execute("SELECT 1 FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'orders' AND index_name = 'uq_orders_branch_seq' LIMIT 1");
+    const [brs2]: any = await conn.execute('SELECT id FROM branches');
+    for (const b of brs2) {
+      if (!ix.length) {
+        await conn.query('SET @n := 0'); await conn.execute('UPDATE orders SET seq = (@n := @n + 1) WHERE branch_id = ? ORDER BY id', [b.id]);
+        console.log('  ↑ orders numbered by the time they were opened (branch ' + b.id + ')');
+      } else {
+        const [nul]: any = await conn.execute('SELECT COUNT(*) AS c FROM orders WHERE branch_id = ? AND seq IS NULL', [b.id]);
+        if (Number(nul[0].c) > 0) {
+          await conn.query('SET @n := (SELECT COALESCE(MAX(seq), 0) FROM orders WHERE branch_id = ' + Number(b.id) + ')');
+          await conn.execute('UPDATE orders SET seq = (@n := @n + 1) WHERE branch_id = ? AND seq IS NULL ORDER BY id', [b.id]);
+          console.log(`  ↑ ${nul[0].c} orders numbered (branch ${b.id})`);
+        }
+      }
+    }
+    if (!ix.length) { try { await conn.execute('ALTER TABLE orders ADD UNIQUE INDEX uq_orders_branch_seq (branch_id, seq)'); console.log('  ↑ orders: unique number per branch'); } catch (e: any) { console.warn('  ! could not add unique index on orders.seq: ' + e.message); } }
+  }
   if (!(await columnExists(conn, 'printers', 'lang'))) { await conn.execute('ALTER TABLE printers ADD COLUMN lang VARCHAR(5) NULL'); console.log('  ↑ printers.lang added (NULL = bon in the language of the app that sent it)'); }
   if (!(await columnExists(conn, 'printers', 'paper_dots'))) { await conn.execute('ALTER TABLE printers ADD COLUMN paper_dots INT NOT NULL DEFAULT 576'); console.log('  ↑ printers.paper_dots added (576 = 80 mm paper)'); }
   // every branch gets one default station, so a new item always has somewhere to go

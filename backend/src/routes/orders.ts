@@ -137,10 +137,9 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
          ORDER BY opened_at DESC LIMIT 1`, [tableId, branchId]);
       if (ex.length) { await conn.commit(); return res.json({ ...ex[0], existing: true }); }
     }
-    // the number the staff sees: 1, 2, 3… counting again after each Z report (lock the branch row so two orders never get the same number)
+    // the number the staff sees: 1, 2, 3… one counter per branch that never restarts (the branch row is locked so two orders never get the same number)
     await conn.execute('SELECT id FROM branches WHERE id = ? FOR UPDATE', [branchId]);
-    const since = await getPeriodStart(conn as any, branchId);
-    const [[mx]]: any = await conn.execute('SELECT COALESCE(MAX(seq), 0) AS m FROM orders WHERE branch_id = ? AND opened_at >= ?', [branchId, since]);
+    const [[mx]]: any = await conn.execute('SELECT COALESCE(MAX(seq), 0) AS m FROM orders WHERE branch_id = ?', [branchId]);
     const seq = Number(mx.m) + 1;
     const [result]: any = await conn.execute(
       `INSERT INTO orders (branch_id, order_number, seq, table_id, employee_id, order_type, guest_count)
