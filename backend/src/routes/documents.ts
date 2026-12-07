@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
-import { resolvePrinter, DOC_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, langOf, money } from '../services/documents';
+import { resolvePrinter, DOC_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money } from '../services/documents';
 import { loadSettings, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
 const router = Router();
@@ -122,15 +122,15 @@ router.post('/:id(\\d+)/print', authenticate, async (req: AuthRequest, res: Resp
 
 router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Response) => {
   const b = req.user!.branchId, ch: Channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
-  const [[d]]: any = await pool.execute('SELECT id, doc_type, seq, total, token, lang FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
+  const [[d]]: any = await pool.execute('SELECT id, doc_type, seq, total, token, lang, snapshot FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
   if (!d) return res.status(404).json({ code: 'NOT_FOUND' });
   const ph = normalizePhone(String(req.body?.phone || '')); if (!ph) return res.status(400).json({ code: 'BAD_PHONE' });
   const s = await loadSettings(b);
-  const base = s.publicUrl || process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
-  const link = `${base.replace(/\/+$/, '')}/d/${d.token}`;
-  const [[br]]: any = await pool.execute('SELECT name FROM branches WHERE id = ?', [b]);
-  const lang = langOf(d.lang);
-  const text = `${br.name}\n${docName(lang, d.doc_type)} ${d.seq} · ₪${money(Number(d.total))}\n${link}`;
+  // A link works only when the system has a public address; otherwise (a till on the local network) the message carries the document as text.
+  const base = s.publicUrl || process.env.PUBLIC_URL || '';
+  const link = base ? `${base.replace(/\/+$/, '')}/d/${d.token}` : '';
+  const snap = JSON.parse(d.snapshot);
+  const text = link ? `${snap.business.name}\n${docName(langOf(d.lang), d.doc_type)} ${d.seq} · ₪${money(Number(d.total))}\n${link}` : docSummary(snap);
   const r = await sendMessage(b, ch, ph.local, text, link);
   await pool.execute('INSERT INTO document_messages (document_id, channel, phone, status, response) VALUES (?,?,?,?,?)', [d.id, ch, ph.local, r.ok ? 'sent' : 'failed', r.response.slice(0, 500)]);
   if (r.ok) await pool.execute('UPDATE documents SET customer_phone = COALESCE(customer_phone, ?) WHERE id = ?', [ph.local, d.id]);

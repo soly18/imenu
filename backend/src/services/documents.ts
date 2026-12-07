@@ -197,3 +197,17 @@ export async function autoDocuments(branchId: number, orderId: number, lang: Lan
   } catch (e: any) { console.error('autoDocuments: ' + e.message); }
   return out;
 }
+
+/** A short text version of the document (for SMS / WhatsApp when there is no public link): business, document, total, VAT, payments. */
+export function docSummary(s: any): string {
+  const lang: Lang = langOf(s.lang), T = L[lang];
+  const lines = [s.business.name, `${T.types[s.type]} ${T.no} ${s.number}`, dateText(s.issuedAt, lang)];
+  if (s.business.taxId) lines.push(`${T.taxIdBiz}: ${s.business.taxId}`);
+  if (s.type !== 'delivery_note') {
+    lines.push(`${s.type === 'receipt' ? T.received : T.total}: ₪${money(s.total)}`);
+    if (s.type !== 'receipt' && s.vatTotal > 0) lines.push(`${T.vat}: ₪${money(s.vatTotal)}`);
+    if (s.type !== 'invoice') for (const p of s.payments) lines.push(`${T.methods[p.method] || p.method}: ₪${money(p.amount)}`);
+  }
+  if (s.customer.name) lines.push(`${T.customer}: ${s.customer.name}`);
+  return lines.join('\n');
+}
