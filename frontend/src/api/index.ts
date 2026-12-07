@@ -80,7 +80,7 @@ export const settingsApi = {
 };
 
 // ── Printers / KDS stations ───────────────────────────────────
-export type Printer = { id: number; name: string; kind: 'kds' | 'network'; address: string | null; paperDots: number; isDefault: boolean; isActive: boolean; sortOrder: number };
+export type Printer = { id: number; name: string; kind: 'kds' | 'network'; address: string | null; paperDots: number; lang: string | null; isDefault: boolean; isActive: boolean; sortOrder: number };
 export type PrintFunction = { id: number; name: string; nameSecondary: string | null; isDefault: boolean; isActive: boolean; sortOrder: number; mappings: { terminalId: number | null; printerIds: number[] }[] };
 export type Terminal = { id: number; name: string; ip: string | null; isActive: boolean; configured: boolean; map: Record<number, number[]> };
 export type TerminalSetup = { defaults: Record<number, number[]>; terminals: Terminal[] };

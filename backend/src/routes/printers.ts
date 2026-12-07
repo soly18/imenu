@@ -5,7 +5,7 @@ import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 
 const router = Router();
 const MGR = requireRole('admin', 'manager');
-const map = (r: any) => ({ id: r.id, name: r.name, kind: r.kind, address: r.address ?? null, isDefault: !!r.is_default, isActive: !!r.is_active, sortOrder: r.sort_order });
+const map = (r: any) => ({ id: r.id, name: r.name, kind: r.kind, address: r.address ?? null, paperDots: r.paper_dots ?? 576, lang: r.lang ?? null, isDefault: !!r.is_default, isActive: !!r.is_active, sortOrder: r.sort_order });
 
 // ── Print functions (Kitchen, Bar…) and which printers each prints on, per terminal ──
 const fnMap = (r: any) => ({ id: r.id, name: r.name, nameSecondary: r.name_secondary ?? null, isDefault: !!r.is_default, isActive: !!r.is_active, sortOrder: r.sort_order });
@@ -107,26 +107,27 @@ function parse(b: any) {
   const address = kind === 'network' ? String(b?.address ?? '').trim().slice(0, 100) || null : null;
   if (!name) return null;
   const dots = [384, 512, 576, 640].includes(Number(b?.paperDots)) ? Number(b.paperDots) : 576;
-  return { name, kind, address, dots, def: b?.isDefault ? 1 : 0, active: b?.isActive === false ? 0 : 1, sort: Number(b?.sortOrder) || 0 };
+  const lang = ['he', 'en', 'ar', 'ru'].includes(String(b?.lang)) ? String(b.lang) : null;
+  return { name, kind, address, dots, lang, def: b?.isDefault ? 1 : 0, active: b?.isActive === false ? 0 : 1, sort: Number(b?.sortOrder) || 0 };
 }
 
 router.post('/', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const d = parse(req.body); if (!d) return res.status(400).json({ code: 'NAME_REQUIRED' });
-  const [r]: any = await pool.execute('INSERT INTO printers (branch_id, name, kind, address, paper_dots, is_default, is_active, sort_order) VALUES (?,?,?,?,?,?,?,?)', [req.user!.branchId, d.name, d.kind, d.address, d.dots, d.def, d.active, d.sort]);
+  const [r]: any = await pool.execute('INSERT INTO printers (branch_id, name, kind, address, paper_dots, lang, is_default, is_active, sort_order) VALUES (?,?,?,?,?,?,?,?,?)', [req.user!.branchId, d.name, d.kind, d.address, d.dots, d.lang, d.def, d.active, d.sort]);
   return res.status(201).json({ id: r.insertId });
 });
 
 router.put('/:id', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const d = parse(req.body); if (!d) return res.status(400).json({ code: 'NAME_REQUIRED' });
-  await pool.execute('UPDATE printers SET name=?, kind=?, address=?, paper_dots=?, is_default=?, is_active=?, sort_order=? WHERE id=? AND branch_id=?', [d.name, d.kind, d.address, d.dots, d.def, d.active, d.sort, req.params.id, req.user!.branchId]);
+  await pool.execute('UPDATE printers SET name=?, kind=?, address=?, paper_dots=?, lang=?, is_default=?, is_active=?, sort_order=? WHERE id=? AND branch_id=?', [d.name, d.kind, d.address, d.dots, d.lang, d.def, d.active, d.sort, req.params.id, req.user!.branchId]);
   return res.json({ success: true });
 });
 
 // POST /api/printers/:id/test — print a test bon (Hebrew / Arabic / Russian / English) on a network printer
 router.post('/:id/test', authenticate, MGR, async (req: AuthRequest, res: Response) => {
-  const [r]: any = await pool.execute("SELECT name, address, paper_dots FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network'", [req.params.id, req.user!.branchId]);
+  const [r]: any = await pool.execute("SELECT name, address, paper_dots, lang FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network'", [req.params.id, req.user!.branchId]);
   if (!r.length || !r[0].address) return res.status(400).json({ code: 'NOT_A_NETWORK_PRINTER' });
-  try { await printTest(r[0].name, r[0].address, r[0].paper_dots || 576); return res.json({ success: true }); }
+  try { await printTest(r[0].name, r[0].address, r[0].paper_dots || 576, r[0].lang); return res.json({ success: true }); }
   catch (e: any) { return res.status(502).json({ code: 'PRINT_FAILED', error: e.message }); }
 });
 

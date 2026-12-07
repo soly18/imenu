@@ -174,7 +174,7 @@ function PrintersSection() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ['printers'] }); qc.invalidateQueries({ queryKey: ['print-functions'] }); qc.invalidateQueries({ queryKey: ['printers', 'all'] }); qc.invalidateQueries({ queryKey: ['kitchen-printers'] }); };
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: edit.name, kind: edit.kind, address: edit.kind === 'network' ? edit.address : null, paperDots: Number(edit.paperDots) || 576, isDefault: !!edit.isDefault, isActive: edit.isActive !== false, sortOrder: Number(edit.sortOrder) || 0 };
+      const body = { name: edit.name, kind: edit.kind, address: edit.kind === 'network' ? edit.address : null, paperDots: Number(edit.paperDots) || 576, lang: edit.lang || null, isDefault: !!edit.isDefault, isActive: edit.isActive !== false, sortOrder: Number(edit.sortOrder) || 0 };
       return edit.id ? printersApi.update(edit.id, body) : printersApi.create(body);
     },
     onSuccess: () => { setEdit(null); refresh(); },
@@ -214,9 +214,14 @@ function PrintersSection() {
                 <div className="flex gap-2 flex-wrap">
                   {[[576, '80 mm'], [512, '72 mm'], [384, '58 mm']].map(([d, n]) => <button key={d} type="button" aria-pressed={(edit.paperDots || 576) === d} onClick={() => setEdit({ ...edit, paperDots: d })} className={chip((edit.paperDots || 576) === d)}>{n}</button>)}
                 </div>
+                <label className={`${label} mt-3`}>{t('printers.bonLang')}</label>
+                <div className="flex gap-2 flex-wrap">
+                  {[[null, t('printers.langApp')], ['he', 'עברית'], ['en', 'English'], ['ar', 'العربية'], ['ru', 'Русский']].map(([c, n]) => <button key={String(c)} type="button" aria-pressed={(edit.lang || null) === c} onClick={() => setEdit({ ...edit, lang: c })} className={chip((edit.lang || null) === c)}>{n}</button>)}
+                </div>
+                <p className="text-xs text-gray-400 mt-1">{t('printers.bonLangHelp')}</p>
                 {edit.id ? <button type="button" disabled={testing} onClick={async () => {
                   setTesting(true);
-                  try { await printersApi.update(edit.id, { name: edit.name, kind: edit.kind, address: edit.address, paperDots: Number(edit.paperDots) || 576, isActive: edit.isActive !== false } as any); await printersApi.test(edit.id); toast.success(t('printers.testSent')); }
+                  try { await printersApi.update(edit.id, { name: edit.name, kind: edit.kind, address: edit.address, paperDots: Number(edit.paperDots) || 576, lang: edit.lang || null, isActive: edit.isActive !== false } as any); await printersApi.test(edit.id); toast.success(t('printers.testSent')); }
                   catch (e: any) { toast.error(e?.response?.data?.error || t('printers.testFailed')); } finally { setTesting(false); }
                 }} className="mt-2 min-h-[44px] px-4 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 font-semibold disabled:opacity-50">{t('printers.testPrint')}</button> : <p className="text-xs text-gray-400 mt-1">{t('printers.testAfterSave')}</p>}
               </div>

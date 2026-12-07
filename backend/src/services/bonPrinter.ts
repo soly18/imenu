@@ -149,7 +149,7 @@ export async function printTickets(ticketIds: number[]): Promise<void> {
       `SELECT kt.id, kt.printer_id AS printerId, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices, kt.created_at AS createdAt, kt.lang,
               mi.name_ar AS nameAr, mi.name_ru AS nameRu,
               o.order_number AS orderNumber, t.label AS tableLabel, o.order_type AS orderType, oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, oi.notes,
-              p.name AS printerName, p.address, p.kind AS printerKind, p.paper_dots AS paperDots
+              p.name AS printerName, p.address, p.kind AS printerKind, p.paper_dots AS paperDots, p.lang AS printerLang
          FROM kitchen_tickets kt
          JOIN printers p ON p.id = kt.printer_id AND p.kind = 'network' AND p.is_active = 1
          JOIN orders o ON o.id = kt.order_id LEFT JOIN tables t ON t.id = o.table_id
@@ -160,6 +160,7 @@ export async function printTickets(ticketIds: number[]): Promise<void> {
     const opts: OptNames = new Map();
     if (optIds.size) { const [os]: any = await pool.query('SELECT id, name_primary, name_secondary, name_ar, name_ru FROM choice_options WHERE id IN (?)', [[...optIds]]); for (const o of os) opts.set(o.id, { primary: o.name_primary, secondary: o.name_secondary, ar: o.name_ar, ru: o.name_ru }); }
     const byPrinter = new Map<number, Row[]>();
+    for (const r of rows) r.lang = r.printerLang || r.lang;      // the printer's language wins; "same as the app" uses the language of the send
     for (const r of rows) (byPrinter.get(r.printerId) || byPrinter.set(r.printerId, []).get(r.printerId)!).push(r);
     await Promise.all([...byPrinter.values()].map(async (rs) => {
       const ids = rs.map((r: Row) => r.id);
@@ -173,10 +174,10 @@ export async function printTickets(ticketIds: number[]): Promise<void> {
 }
 
 /** A test bon with every script, to check width, cutter and Hebrew / Arabic / Russian. */
-export async function printTest(name: string, address: string, paperDots = 576): Promise<void> {
+export async function printTest(name: string, address: string, paperDots = 576, lang?: string | null): Promise<void> {
   const L: BonLine[] = [
     { text: name, size: 34, bold: true, align: 'center', invert: true, gapBefore: 0 },
-    { text: 'בדיקת הדפסה  TEST', size: 30, bold: true, align: 'center', gapBefore: 10 },
+    { text: LBL[langOf(lang)].test, size: 30, bold: true, align: 'center', gapBefore: 10 },
     { lead: '2×', text: 'פיצה מרגריטה', size: 34, bold: true, gapBefore: 14 },
     { lead: '+', text: 'בלי בצל, תוספת גבינה', size: 26, indent: 22 },
     { lead: '٢×', text: 'قهوة مع حليب', size: 30, gapBefore: 10 },
