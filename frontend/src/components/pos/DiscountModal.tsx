@@ -47,15 +47,16 @@ export default function DiscountModal({ orderId, itemId, itemName, hasDiscount, 
         {isManager && (
           <div className="space-y-2">
             <div className="text-xs font-medium text-gray-500 dark:text-gray-400">{t('discount.custom')}</div>
+            <div className="grid grid-cols-2 gap-2" role="group">
+              {(['percent', 'fixed'] as const).map((k) => (
+                <button key={k} type="button" aria-pressed={type === k} onClick={() => setType(k)}
+                  className={`min-h-[60px] rounded-2xl border-2 text-2xl font-bold active:scale-[0.98] ${type === k ? 'border-brand-500 bg-brand-500 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>{k === 'percent' ? '%' : '₪'}</button>
+              ))}
+            </div>
             <div className="flex gap-2">
-              <div className="flex rounded-xl overflow-hidden border border-gray-300 dark:border-gray-600">
-                {(['percent', 'fixed'] as const).map((k) => (
-                  <button key={k} type="button" onClick={() => setType(k)} className={`w-12 min-h-[44px] font-bold ${type === k ? 'bg-brand-500 text-white' : 'text-gray-800 dark:text-gray-100'}`}>{k === 'percent' ? '%' : '₪'}</button>
-                ))}
-              </div>
               <input type="number" inputMode="decimal" min="0" value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('discount.value')}
-                className="flex-1 min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 text-lg" />
-              <button disabled={!ok || busy} onClick={() => run(() => (itemId ? ordersApi.setItemDiscount(orderId, itemId, { type, value: v }) : ordersApi.setDiscount(orderId, { type, value: v })))} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-40">{t('discount.apply')}</button>
+                className="flex-1 min-w-0 min-h-[60px] rounded-2xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-4 text-2xl" />
+              <button disabled={!ok || busy} onClick={() => run(() => (itemId ? ordersApi.setItemDiscount(orderId, itemId, { type, value: v }) : ordersApi.setDiscount(orderId, { type, value: v })))} className="min-h-[60px] px-6 rounded-2xl bg-brand-500 text-white text-lg font-semibold disabled:opacity-40">{t('discount.apply')}</button>
             </div>
           </div>
         )}
