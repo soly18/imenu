@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { SlidersHorizontal } from 'lucide-react';
 import DocumentsModal from '@/components/pos/DocumentsModal';
+import type { AutoDoc } from '@/api';
 import { menuApi, ordersApi, settingsApi, deviceTerminal } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
@@ -200,12 +201,12 @@ export default function PosPage() {
     onSuccess: () => { toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (usePosStore.getState().orderId === id) refresh(id); }, 3500); },    // the 2nd refresh picks up a failed print
   });
 
-  const [docsFor, setDocsFor] = useState<{ id: number; no?: string } | null>(null);
+  const [docsFor, setDocsFor] = useState<{ id: number; no?: string; auto: AutoDoc[] } | null>(null);
   const payMutation = useMutation({
-    mutationFn: (payments: any[]) => ordersApi.pay(orderId!, payments, i18n.language.slice(0, 2)),
-    onSuccess: () => {
+    mutationFn: (payments: any[]) => ordersApi.pay(orderId!, payments, i18n.language.slice(0, 2), deviceTerminal.get()),
+    onSuccess: (r) => {
       toast.success('✅ ' + t('pos.pay'));
-      setDocsFor({ id: orderId!, no: info?.orderNumber?.slice(-5) });
+      setDocsFor({ id: orderId!, no: info?.orderNumber?.slice(-5), auto: r.documents || [] });
       clearOrder();
       setShowPay(false);
       qc.invalidateQueries({ queryKey: ['open-orders'] });
@@ -474,7 +475,7 @@ export default function PosPage() {
           onClose={() => setDiscountLine(null)} onDone={() => refresh(orderId)} />
       )}
 
-      {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} onClose={() => setDocsFor(null)} />}
+      {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} auto={docsFor.auto} onClose={() => setDocsFor(null)} />}
 
       {/* Pay modal */}
       {showPay && (

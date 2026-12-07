@@ -462,8 +462,8 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
     }
     await conn.execute(`UPDATE orders SET status = 'paid', closed_at = NOW(), tip_total = ? WHERE id = ?`, [round2(tips), req.params.id]);
     await conn.commit();
-    void autoDocuments(branchId, Number(req.params.id), docLang(req.body?.lang), req.user!.employeeId);
-    return res.json({ success: true });
+    const documents = await autoDocuments(branchId, Number(req.params.id), docLang(req.body?.lang), Number(req.body?.terminalId) || null, req.user!.employeeId);
+    return res.json({ success: true, documents });
   } catch (err) {
     await conn.rollback();
     console.error('Payment failed:', err);

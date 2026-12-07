@@ -691,6 +691,18 @@
     "reqPath": "Request path",
     "reqBody": "Request body (JSON)",
     "testSms": "Test SMS",
-    "testWa": "Test WhatsApp"
+    "testWa": "Test WhatsApp",
+    "paidTitle": "Payment complete",
+    "printedOn": "Printed on {{name}}",
+    "printFailed": "Printing failed",
+    "reprint": "Print again",
+    "noPrinterHere": "No printer is set for documents on this device",
+    "noneIssued": "No document was issued",
+    "phoneToSend": "Phone to send to the customer",
+    "phoneNeeded": "Enter a phone number to send",
+    "devices": "Where to print — per device",
+    "devicesHelp": "For each till / tablet: the printer for every document. The tax invoice / receipt is issued and printed automatically at the end of every payment, without asking.",
+    "useDefault": "Default ({{name}})",
+    "noPrint": "— do not print —"
   }
 }

@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
-import { DOC_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, langOf, money } from '../services/documents';
+import { resolvePrinter, DOC_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, langOf, money } from '../services/documents';
 import { loadSettings, sendMessage, normalizePhone, DEFAULT_SMS_BODY, Channel } from '../services/messaging';
 
 const router = Router();
@@ -14,12 +14,15 @@ router.get('/settings', authenticate, async (req: AuthRequest, res: Response) =>
   const b = req.user!.branchId;
   const [rows]: any = await pool.execute('SELECT * FROM document_settings WHERE branch_id = ?', [b]);
   const [printers]: any = await pool.execute("SELECT id, name FROM printers WHERE branch_id = ? AND kind = 'network' AND is_active = 1 ORDER BY sort_order, id", [b]);
+  const [terms]: any = await pool.execute('SELECT id, name FROM terminals WHERE branch_id = ? AND is_active = 1 ORDER BY id', [b]);
+  const [tp]: any = await pool.execute('SELECT terminal_id, doc_type, printer_id FROM document_terminal_printers WHERE branch_id = ?', [b]);
   const [[br]]: any = await pool.execute('SELECT name, legal_name, tax_id, address, phone, email, doc_footer FROM branches WHERE id = ?', [b]);
   const [last]: any = await pool.execute('SELECT doc_type, MAX(seq) AS m FROM documents WHERE branch_id = ? GROUP BY doc_type', [b]);
   return res.json({
     types: DOC_TYPES.map((t) => { const r = rows.find((x: any) => x.doc_type === t); const l = last.find((x: any) => x.doc_type === t);
-      return { type: t, enabled: r ? !!r.enabled : true, printerId: r?.printer_id ?? null, autoPrint: !!r?.auto_print, copies: r?.copies ?? 1, startNo: r?.start_no ?? 1, lastNo: l ? Number(l.m) : 0 }; }),
+      return { type: t, enabled: r ? !!r.enabled : true, printerId: r?.printer_id ?? null, autoPrint: r ? !!r.auto_print : t === 'invoice_receipt', copies: r?.copies ?? 1, startNo: r?.start_no ?? 1, lastNo: l ? Number(l.m) : 0 }; }),
     printers,
+    terminals: terms.map((x: any) => ({ id: x.id, name: x.name, map: Object.fromEntries(tp.filter((m: any) => m.terminal_id === x.id).map((m: any) => [m.doc_type, m.printer_id])) })),
     business: { name: br.name, legalName: br.legal_name || '', taxId: br.tax_id || '', address: br.address || '', phone: br.phone || '', email: br.email || '', footer: br.doc_footer || '' },
   });
 });
@@ -34,6 +37,13 @@ router.put('/settings', authenticate, MGR, async (req: AuthRequest, res: Respons
       `INSERT INTO document_settings (branch_id, doc_type, enabled, printer_id, auto_print, copies, start_no) VALUES (?,?,?,?,?,?,?)
        ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), printer_id = VALUES(printer_id), auto_print = VALUES(auto_print), copies = VALUES(copies), start_no = VALUES(start_no)`,
       [b, t.type, t.enabled === false ? 0 : 1, printerId, t.autoPrint ? 1 : 0, Math.max(1, Math.min(5, Number(t.copies) || 1)), Math.max(1, Math.round(Number(t.startNo) || 1))]);
+  }
+  for (const m of body.terminalPrinters || []) {
+    if (!DOC_TYPES.includes(m.type) || !Number(m.terminalId)) continue;
+    const [tk]: any = await pool.execute('SELECT id FROM terminals WHERE id = ? AND branch_id = ?', [m.terminalId, b]); if (!tk.length) continue;
+    if (!m.printerId) { await pool.execute('DELETE FROM document_terminal_printers WHERE branch_id = ? AND terminal_id = ? AND doc_type = ?', [b, m.terminalId, m.type]); continue; }
+    const [pk]: any = await pool.execute("SELECT id FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network'", [m.printerId, b]); if (!pk.length) return res.status(400).json({ code: 'BAD_PRINTER' });
+    await pool.execute('INSERT INTO document_terminal_printers (branch_id, terminal_id, doc_type, printer_id) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE printer_id = VALUES(printer_id)', [b, m.terminalId, m.type, m.printerId]);
   }
   if (body.business) {
     const x = body.business;
@@ -103,8 +113,8 @@ router.post('/:id(\\d+)/print', authenticate, async (req: AuthRequest, res: Resp
   const b = req.user!.branchId;
   const [[d]]: any = await pool.execute('SELECT doc_type FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
   if (!d) return res.status(404).json({ code: 'NOT_FOUND' });
-  const [[st]]: any = await pool.execute('SELECT printer_id, copies FROM document_settings WHERE branch_id = ? AND doc_type = ?', [b, d.doc_type]);
-  const printerId = Number(req.body?.printerId) || st?.printer_id;
+  const [[st]]: any = await pool.execute('SELECT copies FROM document_settings WHERE branch_id = ? AND doc_type = ?', [b, d.doc_type]);
+  const printerId = Number(req.body?.printerId) || await resolvePrinter(b, d.doc_type, Number(req.body?.terminalId) || null);
   if (!printerId) return res.status(400).json({ code: 'NO_PRINTER' });
   try { await printDocument(Number(req.params.id), b, printerId, Number(req.body?.copies) || st?.copies || 1); return res.json({ success: true }); }
   catch (e: any) { return res.status(502).json({ code: 'PRINT_FAILED', message: String(e.message || e) }); }

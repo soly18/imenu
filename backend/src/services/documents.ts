@@ -160,15 +160,40 @@ export async function printDocument(docId: number, branchId: number, printerId: 
   for (let i = 0; i < Math.max(1, Math.min(5, copies)); i++) await sendToPrinter(p.address, data);
 }
 
-/** After a payment: issues and prints the document types set to "print automatically" (never throws; a failed print leaves the document to reprint by hand). */
-export async function autoDocuments(branchId: number, orderId: number, lang: Lang, employeeId?: number): Promise<void> {
+/** The printer for a document type on a device: the device's own choice, else the type's default. */
+export async function resolvePrinter(branchId: number, type: DocType, terminalId?: number | null): Promise<number | null> {
+  if (terminalId) {
+    const [t]: any = await pool.execute('SELECT printer_id FROM document_terminal_printers WHERE branch_id = ? AND terminal_id = ? AND doc_type = ?', [branchId, terminalId, type]);
+    if (t.length) return t[0].printer_id;
+  }
+  const [d]: any = await pool.execute('SELECT printer_id FROM document_settings WHERE branch_id = ? AND doc_type = ?', [branchId, type]);
+  return d[0]?.printer_id ?? null;
+}
+
+export interface AutoDoc { id: number; type: DocType; number: number; printed: boolean; printerName: string | null; error?: string }
+
+/** After a payment: issues (and prints on this device's printer) the documents that go out automatically — the invoice-receipt unless switched off. Never throws. */
+export async function autoDocuments(branchId: number, orderId: number, lang: Lang, terminalId?: number | null, employeeId?: number): Promise<AutoDoc[]> {
+  const out: AutoDoc[] = [];
   try {
-    const [rows]: any = await pool.execute('SELECT doc_type, printer_id, copies FROM document_settings WHERE branch_id = ? AND enabled = 1 AND auto_print = 1 AND printer_id IS NOT NULL', [branchId]);
-    for (const r of rows) {
-      const type = r.doc_type as DocType;
-      if (!DOC_TYPES.includes(type) || NEEDS_CUSTOMER[type] || !NEEDS_PAID[type]) continue;
-      try { const d = await issueDocument({ branchId, orderId, type, lang, customer: {}, employeeId }); await printDocument(d.id, branchId, r.printer_id, r.copies); }
-      catch (e: any) { console.warn(`Auto document ${type} failed: ${e.message}`); }
+    const [rows]: any = await pool.execute('SELECT doc_type, enabled, auto_print, copies FROM document_settings WHERE branch_id = ?', [branchId]);
+    for (const type of DOC_TYPES) {
+      if (NEEDS_CUSTOMER[type] || !NEEDS_PAID[type]) continue;
+      const r = rows.find((x: any) => x.doc_type === type);
+      const enabled = r ? !!r.enabled : true, auto = r ? !!r.auto_print : type === 'invoice_receipt';
+      if (!enabled || !auto) continue;
+      try {
+        const d = await issueDocument({ branchId, orderId, type, lang, customer: {}, employeeId });
+        const entry: AutoDoc = { id: d.id, type, number: d.number, printed: false, printerName: null };
+        const pid = await resolvePrinter(branchId, type, terminalId);
+        if (!pid) entry.error = 'NO_PRINTER';
+        else {
+          const [[pn]]: any = await pool.execute('SELECT name FROM printers WHERE id = ?', [pid]); entry.printerName = pn?.name ?? null;
+          try { await printDocument(d.id, branchId, pid, r?.copies ?? 1); entry.printed = true; } catch (e: any) { entry.error = String(e.message || e); }
+        }
+        out.push(entry);
+      } catch (e: any) { console.warn(`Auto document ${type} failed: ${e.message}`); }
     }
   } catch (e: any) { console.error('autoDocuments: ' + e.message); }
+  return out;
 }

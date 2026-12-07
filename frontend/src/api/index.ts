@@ -69,8 +69,8 @@ export const ordersApi = {
     api.post(`/orders/${orderId}/items/${itemId}/discount`, body).then(r => r.data),
   removeItemDiscount: (orderId: number, itemId: number) => api.delete(`/orders/${orderId}/items/${itemId}/discount`).then(r => r.data),
   removeDiscount: (orderId: number) => api.delete(`/orders/${orderId}/discount`).then(r => r.data),
-  pay: (orderId: number, payments: { method: string; amount: number; tip?: number; reference?: string }[], lang?: string) =>
-    api.post(`/orders/${orderId}/pay`, { payments, lang }).then(r => r.data),
+  pay: (orderId: number, payments: { method: string; amount: number; tip?: number; reference?: string }[], lang?: string, terminalId?: number | null) =>
+    api.post<{ success: boolean; documents: AutoDoc[] }>(`/orders/${orderId}/pay`, { payments, lang, terminalId }).then(r => r.data),
 };
 
 // ── Settings ──────────────────────────────────────────────────
@@ -180,21 +180,23 @@ export const kitchenApi = {
 };
 
 // ── Documents (receipt, invoice-receipt, tax invoice, delivery note) ──
+export interface AutoDoc { id: number; type: DocType; number: number; printed: boolean; printerName: string | null; error?: string }
 export type DocType = 'receipt' | 'invoice_receipt' | 'invoice' | 'delivery_note';
 export interface DocSettings {
   types: { type: DocType; enabled: boolean; printerId: number | null; autoPrint: boolean; copies: number; startNo: number; lastNo: number }[];
   printers: { id: number; name: string }[];
+  terminals: { id: number; name: string; map: Partial<Record<DocType, number>> }[];
   business: { name: string; legalName: string; taxId: string; address: string; phone: string; email: string; footer: string };
 }
 export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string }
 export const documentsApi = {
   settings: () => api.get<DocSettings>('/documents/settings').then(r => r.data),
-  saveSettings: (d: { types?: any[]; business?: any }) => api.put('/documents/settings', d).then(r => r.data),
+  saveSettings: (d: { types?: any[]; business?: any; terminalPrinters?: { terminalId: number; type: DocType; printerId: number | null }[] }) => api.put('/documents/settings', d).then(r => r.data),
   messaging: () => api.get<MessagingSettings>('/documents/messaging').then(r => r.data),
   saveMessaging: (d: Partial<MessagingSettings>) => api.put('/documents/messaging', d).then(r => r.data),
   testMessaging: (channel: 'sms' | 'whatsapp', phone: string) => api.post<{ ok: boolean; status: number; response: string }>('/documents/messaging/test', { channel, phone }).then(r => r.data),
   list: (orderId: number) => api.get<{ id: number; type: DocType; number: number; customerName: string | null; customerPhone: string | null; total: number; sent: number }[]>('/documents', { params: { orderId } }).then(r => r.data),
   issue: (d: { orderId: number; type: DocType; lang: string; customer?: { name?: string; taxId?: string; phone?: string } }) => api.post<{ id: number; number: number }>('/documents', d).then(r => r.data),
-  print: (id: number, printerId?: number) => api.post(`/documents/${id}/print`, { printerId }).then(r => r.data),
+  print: (id: number, printerId?: number, terminalId?: number | null) => api.post(`/documents/${id}/print`, { printerId, terminalId }).then(r => r.data),
   send: (id: number, channel: 'sms' | 'whatsapp', phone: string) => api.post<{ success: boolean; response: string }>(`/documents/${id}/send`, { channel, phone }).then(r => r.data),
 };

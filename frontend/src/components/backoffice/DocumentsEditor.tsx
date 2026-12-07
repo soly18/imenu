@@ -65,6 +65,38 @@ function Types({ st }: { st: DocSettings }) {
   );
 }
 
+function Devices({ st }: { st: DocSettings }) {
+  const { t } = useTranslation(); const qc = useQueryClient();
+  const [map, setMap] = useState<Record<number, Partial<Record<DocType, number>>>>({});
+  useEffect(() => setMap(Object.fromEntries(st.terminals.map((x) => [x.id, { ...x.map }]))), [st.terminals]);
+  const types = st.types.filter((x) => x.enabled);
+  const save = useMutation({
+    mutationFn: () => documentsApi.saveSettings({ terminalPrinters: st.terminals.flatMap((x) => types.map((ty) => ({ terminalId: x.id, type: ty.type, printerId: map[x.id]?.[ty.type] ?? null }))) }),
+    onSuccess: () => { toast.success(t('common.save')); qc.invalidateQueries({ queryKey: ['doc-settings'] }); }, onError: () => toast.error(t('common.error')),
+  });
+  return (
+    <div className={card}>
+      <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('docs.devices')}</h2>
+      <p className="text-sm text-gray-500">{t('docs.devicesHelp')}</p>
+      {st.terminals.map((x) => (
+        <div key={x.id} className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+          <div className="font-semibold text-gray-900 dark:text-gray-100">{x.name}</div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {types.map((ty) => (
+              <div key={ty.type}><span className={lab}>{t(`docs.type.${ty.type}`)}</span>
+                <select className={inp} value={map[x.id]?.[ty.type] ?? ''} onChange={(e) => setMap({ ...map, [x.id]: { ...map[x.id], [ty.type]: e.target.value ? Number(e.target.value) : undefined } })}>
+                  <option value="">{ty.printerId ? t('docs.useDefault', { name: st.printers.find((p) => p.id === ty.printerId)?.name ?? '' }) : t('docs.noPrint')}</option>
+                  {st.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select></div>
+            ))}
+          </div>
+        </div>
+      ))}
+      <button className={primary} disabled={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</button>
+    </div>
+  );
+}
+
 function Messaging() {
   const { t } = useTranslation();
   const { data } = useQuery({ queryKey: ['messaging'], queryFn: documentsApi.messaging });
@@ -118,5 +150,5 @@ function Messaging() {
 export default function DocumentsEditor() {
   const { data: st } = useQuery({ queryKey: ['doc-settings'], queryFn: documentsApi.settings });
   if (!st) return null;
-  return <div className="space-y-4"><Business st={st} /><Types st={st} /><Messaging /></div>;
+  return <div className="space-y-4"><Business st={st} /><Devices st={st} /><Types st={st} /><Messaging /></div>;
 }

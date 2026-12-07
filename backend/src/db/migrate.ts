@@ -489,6 +489,13 @@ async function upgrades(conn: any) {
     start_no   INT NOT NULL DEFAULT 1,
     PRIMARY KEY (branch_id, doc_type)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS document_terminal_printers (
+    branch_id   INT NOT NULL,
+    terminal_id INT NOT NULL,
+    doc_type    VARCHAR(20) NOT NULL,
+    printer_id  INT NOT NULL,
+    PRIMARY KEY (branch_id, terminal_id, doc_type)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS document_messages (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     document_id INT NOT NULL,
