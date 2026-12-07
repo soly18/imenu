@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { getPeriodStart } from '../services/eodReport';
+import { autoDocuments, langOf as docLang } from '../services/documents';
 import { vatRateAt, effectiveRate } from '../services/vat';
 import { printTickets } from '../services/bonPrinter';
 import { itemFunctions, optionFunctions, splitByFunction, toPrinters, optionIdsOf } from '../services/printRouting';
@@ -461,6 +462,7 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
     }
     await conn.execute(`UPDATE orders SET status = 'paid', closed_at = NOW(), tip_total = ? WHERE id = ?`, [round2(tips), req.params.id]);
     await conn.commit();
+    void autoDocuments(branchId, Number(req.params.id), docLang(req.body?.lang), req.user!.employeeId);
     return res.json({ success: true });
   } catch (err) {
     await conn.rollback();

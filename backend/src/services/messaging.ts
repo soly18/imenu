@@ -1,0 +1,53 @@
+import { pool } from '../db/connection';
+
+/**
+ * Sends a text to a phone through Pulseem (or any HTTP gateway): a request is built from the settings.
+ * The body is a template; {{phone}} {{phoneIntl}} {{message}} {{link}} {{sender}} {{user}} {{pass}} {{ref}} are replaced
+ * (values are JSON-escaped, so write them inside quotes: "{{message}}").
+ */
+export const DEFAULT_SMS_BODY = '{"sendId":"{{ref}}","isAsync":false,"fromNumber":"{{sender}}","toNumberList":["{{phone}}"],"referenceList":["{{ref}}"],"textList":["{{message}}"]}';
+
+export type Channel = 'sms' | 'whatsapp';
+export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string }
+
+export async function loadSettings(branchId: number): Promise<MessagingSettings> {
+  const [[r]]: any = await pool.execute('SELECT * FROM messaging_settings WHERE branch_id = ?', [branchId]);
+  return {
+    baseUrl: r?.base_url || 'https://ui-api.pulseem.com', authHeader: r?.auth_header || 'APIKey', apiKey: r?.api_key || '', username: r?.username || '', password: r?.password || '',
+    sender: r?.sender || '', smsOn: !!r?.sms_on, smsPath: r?.sms_path || '/api/v1/SmsApi/SendSms', smsBody: r?.sms_body || DEFAULT_SMS_BODY,
+    waOn: !!r?.wa_on, waPath: r?.wa_path || '', waBody: r?.wa_body || '', publicUrl: r?.public_url || '',
+  };
+}
+
+/** Israeli mobile numbers: 05X… (local) and 9725X… (international); anything else is kept as digits. */
+export function normalizePhone(raw: string): { local: string; intl: string } | null {
+  let d = String(raw || '').replace(/[^\d+]/g, '').replace(/^\+/, '').replace(/^00/, '');
+  if (d.startsWith('972')) d = d.slice(3);
+  if (d.startsWith('0')) d = d.slice(1);
+  if (!/^\d{8,10}$/.test(d)) return null;
+  return { local: '0' + d, intl: '972' + d };
+}
+
+const jsonVal = (v: string) => JSON.stringify(v).slice(1, -1);
+
+export async function sendMessage(branchId: number, channel: Channel, rawPhone: string, message: string, link = ''): Promise<{ ok: boolean; status: number; response: string }> {
+  const s = await loadSettings(branchId);
+  const on = channel === 'sms' ? s.smsOn : s.waOn, path = channel === 'sms' ? s.smsPath : s.waPath, tpl = channel === 'sms' ? s.smsBody : s.waBody;
+  if (!on) return { ok: false, status: 0, response: `${channel} sending is switched off (Back Office → Documents → Messaging)` };
+  if (!path || !tpl) return { ok: false, status: 0, response: `${channel}: request path / body are not set` };
+  const ph = normalizePhone(rawPhone); if (!ph) return { ok: false, status: 0, response: 'Bad phone number' };
+  const vars: Record<string, string> = { phone: ph.local, phoneIntl: ph.intl, message, link, sender: s.sender, user: s.username, pass: s.password, ref: `imenu-${Date.now()}` };
+  const body = tpl.replace(/\{\{(\w+)\}\}/g, (_m, k) => jsonVal(vars[k] ?? ''));
+  const url = s.baseUrl.replace(/\/+$/, '') + (path.startsWith('/') ? path : '/' + path);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (s.apiKey) headers[s.authHeader || 'APIKey'] = s.apiKey;
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(url, { method: 'POST', headers, body, signal: ctl.signal });
+    const text = (await r.text()).slice(0, 400);
+    // gateways often answer 200 with an error inside the JSON
+    const bad = /"(?:success|isSuccess|ok)"\s*:\s*false/i.test(text) || /"status"\s*:\s*"?(?:error|fail)/i.test(text);
+    return { ok: r.ok && !bad, status: r.status, response: text };
+  } catch (e: any) { return { ok: false, status: 0, response: e.name === 'AbortError' ? 'The gateway did not answer (timeout)' : String(e.message || e) }; }
+  finally { clearTimeout(timer); }
+}

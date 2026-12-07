@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { SlidersHorizontal } from 'lucide-react';
+import DocumentsModal from '@/components/pos/DocumentsModal';
 import { menuApi, ordersApi, settingsApi, deviceTerminal } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
@@ -199,10 +200,12 @@ export default function PosPage() {
     onSuccess: () => { toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (usePosStore.getState().orderId === id) refresh(id); }, 3500); },    // the 2nd refresh picks up a failed print
   });
 
+  const [docsFor, setDocsFor] = useState<{ id: number; no?: string } | null>(null);
   const payMutation = useMutation({
-    mutationFn: (payments: any[]) => ordersApi.pay(orderId!, payments),
+    mutationFn: (payments: any[]) => ordersApi.pay(orderId!, payments, i18n.language.slice(0, 2)),
     onSuccess: () => {
       toast.success('✅ ' + t('pos.pay'));
+      setDocsFor({ id: orderId!, no: info?.orderNumber?.slice(-5) });
       clearOrder();
       setShowPay(false);
       qc.invalidateQueries({ queryKey: ['open-orders'] });
@@ -470,6 +473,8 @@ export default function PosPage() {
         <DiscountModal orderId={orderId} itemId={discountLine.id} itemName={localName(discountLine, i18n.language)} hasDiscount={discountLine.discountAmount > 0}
           onClose={() => setDiscountLine(null)} onDone={() => refresh(orderId)} />
       )}
+
+      {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} onClose={() => setDocsFor(null)} />}
 
       {/* Pay modal */}
       {showPay && (

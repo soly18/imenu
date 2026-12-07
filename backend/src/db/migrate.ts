@@ -456,6 +456,66 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'kitchen_tickets', 'printer_id'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN printer_id INT NULL AFTER branch_id'); console.log('  ↑ kitchen_tickets.printer_id added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'print_status'))) { await conn.execute("ALTER TABLE kitchen_tickets ADD COLUMN print_status VARCHAR(10) NULL, ADD COLUMN print_error VARCHAR(255) NULL"); console.log('  ↑ kitchen_tickets.print_status added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'lang'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN lang VARCHAR(5) NULL'); console.log('  ↑ kitchen_tickets.lang added'); }
+  // Documents (receipt, invoice-receipt, tax invoice, delivery note) + sending them by SMS / WhatsApp
+  await conn.execute(`CREATE TABLE IF NOT EXISTS documents (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id     INT NOT NULL,
+    doc_type      VARCHAR(20) NOT NULL,
+    seq           INT NOT NULL,
+    order_id      INT NOT NULL,
+    customer_name VARCHAR(150) NULL,
+    customer_tax_id VARCHAR(30) NULL,
+    customer_phone VARCHAR(30) NULL,
+    total         DECIMAL(10,2) NOT NULL DEFAULT 0,
+    lang          VARCHAR(5) NOT NULL DEFAULT 'he',
+    token         CHAR(32) NOT NULL,
+    alloc_status  VARCHAR(20) NOT NULL DEFAULT 'none',
+    alloc_number  VARCHAR(40) NULL,
+    snapshot      LONGTEXT NOT NULL,
+    created_by    INT NULL,
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_doc_no (branch_id, doc_type, seq),
+    UNIQUE KEY uq_doc_token (token),
+    KEY ix_doc_order (order_id),
+    FOREIGN KEY (branch_id) REFERENCES branches(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS document_settings (
+    branch_id  INT NOT NULL,
+    doc_type   VARCHAR(20) NOT NULL,
+    enabled    TINYINT(1) NOT NULL DEFAULT 1,
+    printer_id INT NULL,
+    auto_print TINYINT(1) NOT NULL DEFAULT 0,
+    copies     INT NOT NULL DEFAULT 1,
+    start_no   INT NOT NULL DEFAULT 1,
+    PRIMARY KEY (branch_id, doc_type)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS document_messages (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    document_id INT NOT NULL,
+    channel     VARCHAR(10) NOT NULL,
+    phone       VARCHAR(30) NOT NULL,
+    status      VARCHAR(10) NOT NULL,
+    response    VARCHAR(500) NULL,
+    created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+    KEY ix_dm_doc (document_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS messaging_settings (
+    branch_id   INT NOT NULL PRIMARY KEY,
+    base_url    VARCHAR(200) NOT NULL DEFAULT 'https://ui-api.pulseem.com',
+    auth_header VARCHAR(60)  NOT NULL DEFAULT 'APIKey',
+    api_key     VARCHAR(300) NULL,
+    username    VARCHAR(100) NULL,
+    password    VARCHAR(100) NULL,
+    sender      VARCHAR(40)  NULL,
+    sms_on      TINYINT(1) NOT NULL DEFAULT 0,
+    sms_path    VARCHAR(200) NOT NULL DEFAULT '/api/v1/SmsApi/SendSms',
+    sms_body    TEXT NULL,
+    wa_on       TINYINT(1) NOT NULL DEFAULT 0,
+    wa_path     VARCHAR(200) NULL,
+    wa_body     TEXT NULL,
+    public_url  VARCHAR(200) NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  if (!(await columnExists(conn, 'branches', 'legal_name'))) { await conn.execute('ALTER TABLE branches ADD COLUMN legal_name VARCHAR(150) NULL, ADD COLUMN email VARCHAR(120) NULL, ADD COLUMN doc_footer VARCHAR(255) NULL'); console.log('  ↑ branches legal details added (fill them in Back Office → Documents)'); }
   // VAT: a rate history (Israel changes it every few years) and, per dish, a SHARE of that rate (100 = full, 50 = half, 0 = exempt)
   await conn.execute(`CREATE TABLE IF NOT EXISTS vat_rates (
     id             INT AUTO_INCREMENT PRIMARY KEY,

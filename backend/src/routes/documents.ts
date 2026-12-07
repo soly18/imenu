@@ -1,0 +1,138 @@
+import { Router, Request, Response } from 'express';
+import { pool } from '../db/connection';
+import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
+import { DOC_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, langOf, money } from '../services/documents';
+import { loadSettings, sendMessage, normalizePhone, DEFAULT_SMS_BODY, Channel } from '../services/messaging';
+
+const router = Router();
+export const publicRouter = Router();
+const MGR = requireRole('admin', 'manager');
+const clip = (v: any, n: number) => { const t = String(v ?? '').trim().slice(0, n); return t || null; };
+
+// ── Settings: per document type — on/off, printer, auto-print after payment, copies, first number ──
+router.get('/settings', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId;
+  const [rows]: any = await pool.execute('SELECT * FROM document_settings WHERE branch_id = ?', [b]);
+  const [printers]: any = await pool.execute("SELECT id, name FROM printers WHERE branch_id = ? AND kind = 'network' AND is_active = 1 ORDER BY sort_order, id", [b]);
+  const [[br]]: any = await pool.execute('SELECT name, legal_name, tax_id, address, phone, email, doc_footer FROM branches WHERE id = ?', [b]);
+  const [last]: any = await pool.execute('SELECT doc_type, MAX(seq) AS m FROM documents WHERE branch_id = ? GROUP BY doc_type', [b]);
+  return res.json({
+    types: DOC_TYPES.map((t) => { const r = rows.find((x: any) => x.doc_type === t); const l = last.find((x: any) => x.doc_type === t);
+      return { type: t, enabled: r ? !!r.enabled : true, printerId: r?.printer_id ?? null, autoPrint: !!r?.auto_print, copies: r?.copies ?? 1, startNo: r?.start_no ?? 1, lastNo: l ? Number(l.m) : 0 }; }),
+    printers,
+    business: { name: br.name, legalName: br.legal_name || '', taxId: br.tax_id || '', address: br.address || '', phone: br.phone || '', email: br.email || '', footer: br.doc_footer || '' },
+  });
+});
+
+router.put('/settings', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, body = req.body || {};
+  for (const t of body.types || []) {
+    if (!DOC_TYPES.includes(t.type)) continue;
+    const printerId = t.printerId ? Number(t.printerId) : null;
+    if (printerId) { const [ok]: any = await pool.execute("SELECT 1 FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network'", [printerId, b]); if (!ok.length) return res.status(400).json({ code: 'BAD_PRINTER' }); }
+    await pool.execute(
+      `INSERT INTO document_settings (branch_id, doc_type, enabled, printer_id, auto_print, copies, start_no) VALUES (?,?,?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), printer_id = VALUES(printer_id), auto_print = VALUES(auto_print), copies = VALUES(copies), start_no = VALUES(start_no)`,
+      [b, t.type, t.enabled === false ? 0 : 1, printerId, t.autoPrint ? 1 : 0, Math.max(1, Math.min(5, Number(t.copies) || 1)), Math.max(1, Math.round(Number(t.startNo) || 1))]);
+  }
+  if (body.business) {
+    const x = body.business;
+    await pool.execute('UPDATE branches SET name = COALESCE(?, name), legal_name = ?, tax_id = ?, address = ?, phone = ?, email = ?, doc_footer = ? WHERE id = ?',
+      [clip(x.name, 100), clip(x.legalName, 150), clip(x.taxId, 50), clip(x.address, 255), clip(x.phone, 50), clip(x.email, 120), clip(x.footer, 255), b]);
+  }
+  return res.json({ success: true });
+});
+
+// ── Messaging (Pulseem) settings ──
+router.get('/messaging', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const s = await loadSettings(req.user!.branchId);
+  return res.json({ ...s, apiKey: s.apiKey ? '••••' + s.apiKey.slice(-4) : '', password: s.password ? '••••' : '', hasApiKey: !!s.apiKey });
+});
+router.put('/messaging', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, x = req.body || {}, cur = await loadSettings(b);
+  const secret = (nv: any, old: string) => (typeof nv === 'string' && !nv.startsWith('••••') ? nv.trim() : old);
+  const base = String(x.baseUrl || cur.baseUrl).trim();
+  if (!/^https?:\/\//i.test(base)) return res.status(400).json({ code: 'BAD_URL' });
+  await pool.execute(
+    `INSERT INTO messaging_settings (branch_id, base_url, auth_header, api_key, username, password, sender, sms_on, sms_path, sms_body, wa_on, wa_path, wa_body, public_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE base_url=VALUES(base_url), auth_header=VALUES(auth_header), api_key=VALUES(api_key), username=VALUES(username), password=VALUES(password), sender=VALUES(sender),
+       sms_on=VALUES(sms_on), sms_path=VALUES(sms_path), sms_body=VALUES(sms_body), wa_on=VALUES(wa_on), wa_path=VALUES(wa_path), wa_body=VALUES(wa_body), public_url=VALUES(public_url)`,
+    [b, base.slice(0, 200), String(x.authHeader || cur.authHeader).trim().slice(0, 60), secret(x.apiKey, cur.apiKey).slice(0, 300), String(x.username ?? cur.username).slice(0, 100), secret(x.password, cur.password).slice(0, 100),
+     String(x.sender ?? cur.sender).trim().slice(0, 40), x.smsOn ? 1 : 0, String(x.smsPath ?? cur.smsPath).trim().slice(0, 200), String(x.smsBody ?? cur.smsBody) || DEFAULT_SMS_BODY,
+     x.waOn ? 1 : 0, String(x.waPath ?? cur.waPath).trim().slice(0, 200), String(x.waBody ?? cur.waBody), String(x.publicUrl ?? cur.publicUrl).trim().replace(/\/+$/, '').slice(0, 200)]);
+  return res.json({ success: true });
+});
+router.post('/messaging/test', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const ch: Channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
+  const r = await sendMessage(req.user!.branchId, ch, String(req.body?.phone || ''), 'iMenu test ✔', 'https://example.com');
+  return res.json(r);
+});
+
+// ── Issue / read / print / send ──
+router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute(
+    `SELECT d.id, d.doc_type AS type, d.seq AS number, d.customer_name AS customerName, d.customer_phone AS customerPhone, d.total, d.created_at AS createdAt,
+            (SELECT COUNT(*) FROM document_messages m WHERE m.document_id = d.id AND m.status = 'sent') AS sent
+       FROM documents d WHERE d.branch_id = ? AND d.order_id = ? ORDER BY d.id DESC`, [req.user!.branchId, Number(req.query.orderId) || 0]);
+  return res.json(rows.map((r: any) => ({ ...r, total: Number(r.total), sent: Number(r.sent) })));
+});
+
+router.get('/:id(\\d+)', authenticate, async (req: AuthRequest, res: Response) => {
+  const [[d]]: any = await pool.execute('SELECT id, doc_type, seq, snapshot, token FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!d) return res.status(404).json({ code: 'NOT_FOUND' });
+  return res.json({ id: d.id, type: d.doc_type, number: d.seq, token: d.token, ...JSON.parse(d.snapshot) });
+});
+
+router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, type = req.body?.type as DocType, orderId = Number(req.body?.orderId);
+  if (!DOC_TYPES.includes(type) || !orderId) return res.status(400).json({ code: 'BAD_REQUEST' });
+  const [[st]]: any = await pool.execute('SELECT enabled FROM document_settings WHERE branch_id = ? AND doc_type = ?', [b, type]);
+  if (st && !st.enabled) return res.status(409).json({ code: 'TYPE_DISABLED' });
+  const [[o]]: any = await pool.execute('SELECT id, status FROM orders WHERE id = ? AND branch_id = ?', [orderId, b]);
+  if (!o) return res.status(404).json({ code: 'NOT_FOUND' });
+  if (o.status === 'cancelled') return res.status(409).json({ code: 'ORDER_CANCELLED' });
+  if (NEEDS_PAID[type] && o.status !== 'paid') return res.status(409).json({ code: 'NOT_PAID' });
+  const c = req.body?.customer || {};
+  const customer = { name: clip(c.name, 150), taxId: clip(c.taxId, 30), phone: clip(c.phone, 30) };
+  if (NEEDS_CUSTOMER[type] && !customer.name) return res.status(400).json({ code: 'CUSTOMER_REQUIRED' });
+  const r = await issueDocument({ branchId: b, orderId, type, lang: langOf(req.body?.lang), customer, employeeId: req.user!.employeeId });
+  return res.status(201).json(r);
+});
+
+router.post('/:id(\\d+)/print', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId;
+  const [[d]]: any = await pool.execute('SELECT doc_type FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
+  if (!d) return res.status(404).json({ code: 'NOT_FOUND' });
+  const [[st]]: any = await pool.execute('SELECT printer_id, copies FROM document_settings WHERE branch_id = ? AND doc_type = ?', [b, d.doc_type]);
+  const printerId = Number(req.body?.printerId) || st?.printer_id;
+  if (!printerId) return res.status(400).json({ code: 'NO_PRINTER' });
+  try { await printDocument(Number(req.params.id), b, printerId, Number(req.body?.copies) || st?.copies || 1); return res.json({ success: true }); }
+  catch (e: any) { return res.status(502).json({ code: 'PRINT_FAILED', message: String(e.message || e) }); }
+});
+
+router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, ch: Channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
+  const [[d]]: any = await pool.execute('SELECT id, doc_type, seq, total, token, lang FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
+  if (!d) return res.status(404).json({ code: 'NOT_FOUND' });
+  const ph = normalizePhone(String(req.body?.phone || '')); if (!ph) return res.status(400).json({ code: 'BAD_PHONE' });
+  const s = await loadSettings(b);
+  const base = s.publicUrl || process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+  const link = `${base.replace(/\/+$/, '')}/d/${d.token}`;
+  const [[br]]: any = await pool.execute('SELECT name FROM branches WHERE id = ?', [b]);
+  const lang = langOf(d.lang);
+  const text = `${br.name}\n${docName(lang, d.doc_type)} ${d.seq} · ₪${money(Number(d.total))}\n${link}`;
+  const r = await sendMessage(b, ch, ph.local, text, link);
+  await pool.execute('INSERT INTO document_messages (document_id, channel, phone, status, response) VALUES (?,?,?,?,?)', [d.id, ch, ph.local, r.ok ? 'sent' : 'failed', r.response.slice(0, 500)]);
+  if (r.ok) await pool.execute('UPDATE documents SET customer_phone = COALESCE(customer_phone, ?) WHERE id = ?', [ph.local, d.id]);
+  return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
+});
+
+// The public page behind the link (no login: the 32-character random token is the key)
+publicRouter.get('/:token([a-f0-9]{32})', async (req: Request, res: Response) => {
+  const [[d]]: any = await pool.execute('SELECT snapshot FROM documents WHERE token = ?', [req.params.token]);
+  if (!d) return res.status(404).type('text/plain').send('Not found');
+  res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:" });
+  return res.type('html').send(docHtml(JSON.parse(d.snapshot)));
+});
+
+export default router;

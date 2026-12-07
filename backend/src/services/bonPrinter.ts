@@ -15,7 +15,7 @@ const familyOf = (t: string) => (HE.test(t) ? "'Noto Sans Hebrew','Noto Sans'" :
 const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]!));
 
-export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; align?: 'start' | 'center' | 'end' };
+export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; tail?: string; rule?: boolean; align?: 'start' | 'center' | 'end' };
 
 /** Greedy word wrap with an estimated glyph width (good enough for a bon). */
 function wrap(text: string, size: number, maxPx: number): string[] {
@@ -35,8 +35,10 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
   let y = 8; const parts: string[] = [];
   for (const l of lines) {
     const size = l.size || 26, bold = l.bold ? 700 : 400, indent = l.indent || 0, pad = l.box ? 12 : 0;
-    const lw = l.lead ? Math.round(size * 0.62 * l.lead.length + 12) : 0, avail = W - 2 * M - indent - lw - 2 * pad;
+    const tw = l.tail ? Math.round(size * 0.62 * l.tail.length + 16) : 0;
+    const lw = l.lead ? Math.round(size * 0.62 * l.lead.length + 12) : 0, avail = W - 2 * M - indent - lw - tw - 2 * pad;
     y += l.gapBefore ?? 6;
+    if (l.rule) { parts.push(`<line x1="${M}" y1="${y + 4}" x2="${W - M}" y2="${y + 4}" stroke="#000" stroke-width="2"/>`); y += 10; continue; }
     const rows = wrap(l.text, size, avail), lh = Math.round(size * 1.3);
     const top = y, h = rows.length * lh + (l.box || l.invert ? 12 : 0);
     if (l.invert) parts.push(`<rect x="0" y="${top}" width="${W}" height="${h}" fill="#000"/>`);
@@ -46,6 +48,7 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
     const el = (x: number, ty: number, anchor: string, txt: string, isRtl: boolean) => `<text x="${x}" y="${ty}" font-family="${familyOf(txt)}" font-size="${size}" font-weight="${bold}" fill="${col}" text-anchor="${anchor}"${isRtl ? ' direction="rtl" unicode-bidi="embed"' : ''}${deco}>${esc(txt)}</text>`;
     rows.forEach((r, i) => {
       const ty = top + (l.box || l.invert ? 6 : 0) + (i + 1) * lh - Math.round(size * 0.28);
+      if (l.tail && i === 0) parts.push(el(align === 'end' ? M + pad : W - M - pad, ty, align === 'end' ? 'start' : 'end', l.tail, false));
       if (align === 'center') { parts.push(el(W / 2, ty, 'middle', r, rtl)); return; }
       const edge = align === 'end' ? W - M - indent - pad : M + indent + pad, dir = align === 'end' ? -1 : 1;
       if (l.lead && i === 0) parts.push(el(edge, ty, align === 'end' ? 'end' : 'start', l.lead, false));

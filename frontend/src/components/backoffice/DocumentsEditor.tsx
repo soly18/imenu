@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import { documentsApi, type DocSettings, type MessagingSettings, type DocType } from '@/api';
+
+const card = 'bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 space-y-3 max-w-3xl';
+const inp = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
+const lab = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
+const primary = 'min-h-[44px] px-5 rounded-xl bg-brand-600 text-white font-semibold disabled:opacity-50';
+
+function Check({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) {
+  return <label className="flex items-center gap-2 min-h-[44px] text-sm text-gray-800 dark:text-gray-100 cursor-pointer"><input type="checkbox" className="w-5 h-5" checked={on} onChange={(e) => set(e.target.checked)} />{label}</label>;
+}
+
+function Business({ st }: { st: DocSettings }) {
+  const { t } = useTranslation(); const qc = useQueryClient();
+  const [b, setB] = useState(st.business);
+  useEffect(() => setB(st.business), [st.business]);
+  const save = useMutation({ mutationFn: () => documentsApi.saveSettings({ business: b }), onSuccess: () => { toast.success(t('common.save')); qc.invalidateQueries({ queryKey: ['doc-settings'] }); }, onError: () => toast.error(t('common.error')) });
+  const f = (k: keyof typeof b, l: string, ltr = false) => <div><span className={lab}>{l}</span><input className={inp} dir={ltr ? 'ltr' : undefined} value={b[k]} onChange={(e) => setB({ ...b, [k]: e.target.value })} /></div>;
+  return (
+    <div className={card}>
+      <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('docs.business')}</h2>
+      <p className="text-sm text-gray-500">{t('docs.businessHelp')}</p>
+      <div className="grid sm:grid-cols-2 gap-3">{f('name', t('docs.bName'))}{f('legalName', t('docs.bLegal'))}{f('taxId', t('docs.bTax'), true)}{f('phone', t('docs.phone'), true)}{f('address', t('docs.bAddress'))}{f('email', 'Email', true)}</div>
+      {f('footer', t('docs.bFooter'))}
+      <button className={primary} disabled={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</button>
+    </div>
+  );
+}
+
+function Types({ st }: { st: DocSettings }) {
+  const { t } = useTranslation(); const qc = useQueryClient();
+  const [rows, setRows] = useState(st.types);
+  useEffect(() => setRows(st.types), [st.types]);
+  const set = (type: DocType, patch: any) => setRows((p) => p.map((r) => (r.type === type ? { ...r, ...patch } : r)));
+  const save = useMutation({ mutationFn: () => documentsApi.saveSettings({ types: rows }), onSuccess: () => { toast.success(t('common.save')); qc.invalidateQueries({ queryKey: ['doc-settings'] }); }, onError: () => toast.error(t('common.error')) });
+  return (
+    <div className={card}>
+      <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('docs.types')}</h2>
+      <p className="text-sm text-gray-500">{t('docs.typesHelp')}</p>
+      {rows.map((r) => (
+        <div key={r.type} className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="font-semibold text-gray-900 dark:text-gray-100">{t(`docs.type.${r.type}`)}</span>
+            <Check on={r.enabled} set={(v) => set(r.type, { enabled: v })} label={t('docs.enabled')} />
+          </div>
+          <div className="grid sm:grid-cols-4 gap-3 items-end">
+            <div className="sm:col-span-2"><span className={lab}>{t('docs.defaultPrinter')}</span>
+              <select className={inp} value={r.printerId ?? ''} onChange={(e) => set(r.type, { printerId: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">{t('docs.askEachTime')}</option>
+                {st.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select></div>
+            <div><span className={lab}>{t('docs.copies')}</span><input className={inp} dir="ltr" inputMode="numeric" value={r.copies} onChange={(e) => set(r.type, { copies: Number(e.target.value) || 1 })} /></div>
+            <div><span className={lab}>{t('docs.nextNo')}</span><input className={inp} dir="ltr" inputMode="numeric" value={r.startNo} onChange={(e) => set(r.type, { startNo: Number(e.target.value) || 1 })} /></div>
+          </div>
+          {(r.type === 'receipt' || r.type === 'invoice_receipt') && <Check on={r.autoPrint} set={(v) => set(r.type, { autoPrint: v })} label={t('docs.autoPrint')} />}
+          <p className="text-xs text-gray-400">{t('docs.lastNo', { n: r.lastNo })}</p>
+        </div>
+      ))}
+      {!st.printers.length && <p className="text-sm text-amber-600">{t('docs.noPrinters')}</p>}
+      <button className={primary} disabled={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</button>
+    </div>
+  );
+}
+
+function Messaging() {
+  const { t } = useTranslation();
+  const { data } = useQuery({ queryKey: ['messaging'], queryFn: documentsApi.messaging });
+  const [m, setM] = useState<MessagingSettings | null>(null);
+  const [phone, setPhone] = useState(''); const [result, setResult] = useState('');
+  useEffect(() => { if (data) setM(data); }, [data]);
+  const save = useMutation({ mutationFn: () => documentsApi.saveMessaging(m!), onSuccess: () => toast.success(t('common.save')), onError: () => toast.error(t('common.error')) });
+  if (!m) return null;
+  const set = (patch: Partial<MessagingSettings>) => setM({ ...m, ...patch });
+  const test = async (ch: 'sms' | 'whatsapp') => {
+    setResult('…');
+    try { await documentsApi.saveMessaging(m); const r = await documentsApi.testMessaging(ch, phone); setResult(`${r.ok ? '✅' : '❌'} ${r.status || ''} ${r.response}`); } catch { setResult('❌ ' + t('common.error')); }
+  };
+  const mono = `${inp} font-mono text-sm`;
+  return (
+    <div className={card}>
+      <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('docs.messaging')}</h2>
+      <p className="text-sm text-gray-500">{t('docs.messagingHelp')}</p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div><span className={lab}>{t('docs.gwUrl')}</span><input className={inp} dir="ltr" value={m.baseUrl} onChange={(e) => set({ baseUrl: e.target.value })} /></div>
+        <div><span className={lab}>{t('docs.gwSender')}</span><input className={inp} dir="ltr" value={m.sender} onChange={(e) => set({ sender: e.target.value })} /></div>
+        <div><span className={lab}>{t('docs.gwHeader')}</span><input className={inp} dir="ltr" value={m.authHeader} onChange={(e) => set({ authHeader: e.target.value })} /></div>
+        <div><span className={lab}>{t('docs.gwKey')}</span><input className={inp} dir="ltr" value={m.apiKey} onChange={(e) => set({ apiKey: e.target.value })} /></div>
+        <div><span className={lab}>{t('docs.gwUser')}</span><input className={inp} dir="ltr" value={m.username} onChange={(e) => set({ username: e.target.value })} /></div>
+        <div><span className={lab}>{t('docs.gwPass')}</span><input className={inp} dir="ltr" type="password" value={m.password} onChange={(e) => set({ password: e.target.value })} /></div>
+      </div>
+      <div><span className={lab}>{t('docs.publicUrl')}</span><input className={inp} dir="ltr" placeholder="https://pos.example.com" value={m.publicUrl} onChange={(e) => set({ publicUrl: e.target.value })} /><p className="text-xs text-gray-400 mt-1">{t('docs.publicUrlHelp')}</p></div>
+
+      {(['sms', 'whatsapp'] as const).map((ch) => {
+        const on = ch === 'sms' ? m.smsOn : m.waOn, path = ch === 'sms' ? m.smsPath : m.waPath, body = ch === 'sms' ? m.smsBody : m.waBody;
+        return (
+          <div key={ch} className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+            <Check on={on} set={(v) => set(ch === 'sms' ? { smsOn: v } : { waOn: v })} label={ch === 'sms' ? t('docs.smsOn') : t('docs.waOn')} />
+            <div><span className={lab}>{t('docs.reqPath')}</span><input className={mono} dir="ltr" value={path} onChange={(e) => set(ch === 'sms' ? { smsPath: e.target.value } : { waPath: e.target.value })} /></div>
+            <div><span className={lab}>{t('docs.reqBody')}</span><textarea className={`${mono} min-h-[96px] py-2`} dir="ltr" value={body} onChange={(e) => set(ch === 'sms' ? { smsBody: e.target.value } : { waBody: e.target.value })} /></div>
+          </div>
+        );
+      })}
+      <p className="text-xs text-gray-400" dir="ltr">{'{{phone}} {{phoneIntl}} {{message}} {{link}} {{sender}} {{user}} {{pass}} {{ref}}'}</p>
+      <div className="flex gap-2 flex-wrap items-center">
+        <button className={primary} disabled={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</button>
+        <input className={`${inp} !w-44`} dir="ltr" inputMode="tel" placeholder={t('docs.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <button className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100 disabled:opacity-40" disabled={!phone} onClick={() => test('sms')}>{t('docs.testSms')}</button>
+        <button className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100 disabled:opacity-40" disabled={!phone} onClick={() => test('whatsapp')}>{t('docs.testWa')}</button>
+      </div>
+      {result && <pre dir="ltr" className="text-xs bg-gray-100 dark:bg-gray-900 rounded-xl p-3 whitespace-pre-wrap break-all text-gray-700 dark:text-gray-200">{result}</pre>}
+    </div>
+  );
+}
+
+export default function DocumentsEditor() {
+  const { data: st } = useQuery({ queryKey: ['doc-settings'], queryFn: documentsApi.settings });
+  if (!st) return null;
+  return <div className="space-y-4"><Business st={st} /><Types st={st} /><Messaging /></div>;
+}

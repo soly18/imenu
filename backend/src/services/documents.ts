@@ -1,0 +1,174 @@
+import crypto from 'crypto';
+import { pool } from '../db/connection';
+import { BonLine, renderBon, escposRaster, sendToPrinter } from './bonPrinter';
+
+export const DOC_TYPES = ['receipt', 'invoice_receipt', 'invoice', 'delivery_note'] as const;
+export type DocType = typeof DOC_TYPES[number];
+export type Lang = 'he' | 'en' | 'ar' | 'ru';
+export const langOf = (v: any): Lang => (v === 'en' || v === 'ar' || v === 'ru' ? v : 'he');
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const TZ = process.env.TZ_NAME || 'Asia/Jerusalem';
+
+/** Document types that need a paid order, and those that must carry the customer's name (+ tax id). */
+export const NEEDS_PAID: Record<DocType, boolean> = { receipt: true, invoice_receipt: true, invoice: true, delivery_note: false };
+export const NEEDS_CUSTOMER: Record<DocType, boolean> = { receipt: false, invoice_receipt: false, invoice: true, delivery_note: true };
+
+const L: Record<Lang, any> = {
+  he: { types: { receipt: 'קבלה', invoice_receipt: 'חשבונית מס קבלה', invoice: 'חשבונית מס', delivery_note: 'תעודת משלוח' }, no: 'מס׳', date: 'תאריך', order: 'הזמנה', table: 'שולחן', customer: 'לקוח', taxId: 'ח.פ / ע.מ', taxIdBiz: 'ע.מ', qty: 'כמות', subtotal: 'סכום ביניים', discount: 'הנחה', total: 'סה״כ לתשלום', net: 'לפני מע״מ', vat: 'מע״מ', paid: 'שולם', exempt: 'פטור', alloc: 'מספר הקצאה', received: 'התקבל סך', forOrder: 'עבור הזמנה', methods: { cash: 'מזומן', credit_card: 'כרטיס אשראי', cheque: 'שיק', voucher: 'שובר', tab_client: 'חשבון לקוח', member_points: 'נקודות', gift_card: 'כרטיס מתנה' }, msg: 'המסמך שלך' },
+  en: { types: { receipt: 'Receipt', invoice_receipt: 'Tax invoice / receipt', invoice: 'Tax invoice', delivery_note: 'Delivery note' }, no: 'No.', date: 'Date', order: 'Order', table: 'Table', customer: 'Customer', taxId: 'Tax ID', taxIdBiz: 'Tax ID', qty: 'Qty', subtotal: 'Subtotal', discount: 'Discount', total: 'Total', net: 'Before VAT', vat: 'VAT', paid: 'Paid', exempt: 'Exempt', alloc: 'Allocation no.', received: 'Received', forOrder: 'For order', methods: { cash: 'Cash', credit_card: 'Credit card', cheque: 'Cheque', voucher: 'Voucher', tab_client: 'Customer account', member_points: 'Points', gift_card: 'Gift card' }, msg: 'Your document' },
+  ar: { types: { receipt: 'إيصال', invoice_receipt: 'فاتورة ضريبية / إيصال', invoice: 'فاتورة ضريبية', delivery_note: 'مستند تسليم' }, no: 'رقم', date: 'التاريخ', order: 'طلب', table: 'طاولة', customer: 'الزبون', taxId: 'رقم ضريبي', taxIdBiz: 'رقم ضريبي', qty: 'الكمية', subtotal: 'المجموع الفرعي', discount: 'خصم', total: 'المجموع', net: 'قبل الضريبة', vat: 'ضريبة القيمة المضافة', paid: 'مدفوع', exempt: 'معفى', alloc: 'رقم التخصيص', received: 'تم استلام', forOrder: 'عن الطلب', methods: { cash: 'نقداً', credit_card: 'بطاقة ائتمان', cheque: 'شيك', voucher: 'قسيمة', tab_client: 'حساب الزبون', member_points: 'نقاط', gift_card: 'بطاقة هدية' }, msg: 'مستندك' },
+  ru: { types: { receipt: 'Квитанция', invoice_receipt: 'Налоговый счёт-квитанция', invoice: 'Налоговый счёт', delivery_note: 'Накладная' }, no: '№', date: 'Дата', order: 'Заказ', table: 'Стол', customer: 'Клиент', taxId: 'Налоговый №', taxIdBiz: 'Налоговый №', qty: 'Кол-во', subtotal: 'Подытог', discount: 'Скидка', total: 'Итого', net: 'Без НДС', vat: 'НДС', paid: 'Оплачено', exempt: 'Без НДС', alloc: 'Номер аллокации', received: 'Получено', forOrder: 'За заказ', methods: { cash: 'Наличные', credit_card: 'Карта', cheque: 'Чек', voucher: 'Ваучер', tab_client: 'Счёт клиента', member_points: 'Баллы', gift_card: 'Подарочная карта' }, msg: 'Ваш документ' },
+};
+export const docName = (lang: Lang, type: string) => L[lang].types[type] || type;
+const pick = (lang: Lang, p: string, s?: string | null, ar?: string | null, ru?: string | null) => (lang === 'ar' ? ar : lang === 'ru' ? ru : lang === 'en' ? s : null) || p;
+export const money = (n: number) => (Number(n) < 0 ? '-' : '') + Math.abs(Number(n)).toFixed(2);
+
+export interface Customer { name?: string | null; taxId?: string | null; phone?: string | null }
+
+/** Everything printed on the document, frozen at issue time (later menu / price / VAT changes never alter an issued document). */
+async function snapshotOf(orderId: number, branchId: number, type: DocType, number: number, lang: Lang, customer: Customer) {
+  const [[o]]: any = await pool.execute(`SELECT o.*, t.label AS tableLabel FROM orders o LEFT JOIN tables t ON t.id = o.table_id WHERE o.id = ? AND o.branch_id = ?`, [orderId, branchId]);
+  const [[b]]: any = await pool.execute('SELECT name, legal_name, tax_id, address, phone, email, doc_footer FROM branches WHERE id = ?', [branchId]);
+  const [items]: any = await pool.execute(
+    `SELECT oi.id, oi.name_primary, oi.name_secondary, mi.name_ar, mi.name_ru, oi.quantity, oi.unit_price, oi.total_price, oi.discount_amount, COALESCE(oi.vat_rate, mi.vat_rate, 0) AS rate
+       FROM order_items oi LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id WHERE oi.order_id = ? AND oi.is_voided = 0 ORDER BY oi.id`, [orderId]);
+  const [chs]: any = await pool.execute(
+    `SELECT oic.order_item_id AS iid, oic.name_primary AS p, co.name_secondary AS s, co.name_ar AS ar, co.name_ru AS ru, oic.extra_price AS extra
+       FROM order_item_choices oic JOIN order_items oi ON oi.id = oic.order_item_id LEFT JOIN choice_options co ON co.id = oic.choice_id WHERE oi.order_id = ?`, [orderId]);
+  const [pays]: any = await pool.execute('SELECT method, amount, reference FROM payments WHERE order_id = ? ORDER BY id', [orderId]);
+
+  const subtotal = Number(o.subtotal), lineDisc = Number(o.line_discount_total || 0), total = Number(o.total);
+  const base = round2(subtotal - lineDisc), ratio = base > 0 ? total / base : 0;      // the order-level discount is shared out pro rata
+  const byRate = new Map<number, number>();
+  const rows = items.map((it: any) => {
+    const cs = chs.filter((c: any) => c.iid === it.id);
+    const gross = round2(Number(it.total_price) + cs.reduce((n: number, c: any) => n + Number(c.extra || 0), 0) * Number(it.quantity));
+    const disc = Number(it.discount_amount || 0), rate = Number(it.rate);
+    if (gross > 0) byRate.set(rate, (byRate.get(rate) || 0) + (gross - disc) * ratio);
+    else byRate.set(rate, (byRate.get(rate) || 0) + gross * (ratio || 1));
+    return { name: pick(lang, it.name_primary, it.name_secondary, it.name_ar, it.name_ru), qty: Number(it.quantity), unit: Number(it.unit_price), total: gross, discount: disc, rate,
+      options: cs.map((c: any) => pick(lang, c.p, c.s, c.ar, c.ru)) };
+  });
+  const vat = [...byRate.entries()].sort((a, b) => b[0] - a[0]).map(([rate, incl]) => { const v = round2(incl * rate / (100 + rate)); return { rate, incl: round2(incl), vat: v, net: round2(incl - v) }; });
+  const vatTotal = round2(vat.reduce((n, x) => n + x.vat, 0));
+  return {
+    v: 1, type, number, lang, issuedAt: new Date().toISOString(),
+    business: { name: b.name, legalName: b.legal_name || b.name, taxId: b.tax_id || '', address: b.address || '', phone: b.phone || '', email: b.email || '', footer: b.doc_footer || '' },
+    order: { id: orderId, number: o.seq ? String(o.seq) : o.order_number, table: o.tableLabel || null },
+    customer: { name: customer.name || '', taxId: customer.taxId || '', phone: customer.phone || '' },
+    items: rows, subtotal, discount: round2(Number(o.discount_total || 0)), total, vat, vatTotal, net: round2(total - vatTotal),
+    payments: pays.map((p: any) => ({ method: p.method, amount: Number(p.amount), reference: p.reference || null })),
+    allocationNumber: null as string | null,
+  };
+}
+
+/** Issues a document with the next number of its type (continuous per branch and type). */
+export async function issueDocument(a: { branchId: number; orderId: number; type: DocType; lang: Lang; customer: Customer; employeeId?: number }) {
+  const [[st]]: any = await pool.execute('SELECT start_no FROM document_settings WHERE branch_id = ? AND doc_type = ?', [a.branchId, a.type]);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const [[m]]: any = await pool.execute('SELECT COALESCE(MAX(seq), 0) AS m FROM documents WHERE branch_id = ? AND doc_type = ?', [a.branchId, a.type]);
+    const seq = Math.max(Number(m.m) + 1, Number(st?.start_no || 1));
+    const snap = await snapshotOf(a.orderId, a.branchId, a.type, seq, a.lang, a.customer);
+    const token = crypto.randomBytes(16).toString('hex');
+    try {
+      const [r]: any = await pool.execute(
+        `INSERT INTO documents (branch_id, doc_type, seq, order_id, customer_name, customer_tax_id, customer_phone, total, lang, token, snapshot, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [a.branchId, a.type, seq, a.orderId, a.customer.name || null, a.customer.taxId || null, a.customer.phone || null, snap.total, a.lang, token, JSON.stringify(snap), a.employeeId ?? null]);
+      return { id: r.insertId as number, number: seq, token };
+    } catch (e: any) { if (e.code !== 'ER_DUP_ENTRY') throw e; }
+  }
+  throw new Error('Could not allocate a document number');
+}
+
+const dateText = (iso: string, lang: Lang) => new Date(iso).toLocaleString(lang === 'he' ? 'he-IL' : lang === 'ar' ? 'ar-EG-u-nu-latn' : lang === 'ru' ? 'ru-RU' : 'en-GB', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' });
+
+/** The document as bon lines for a 80 mm receipt printer. */
+export function docLines(s: any): BonLine[] {
+  const lang: Lang = langOf(s.lang), T = L[lang], rtl = lang === 'he' || lang === 'ar', al: 'end' | 'start' = rtl ? 'end' : 'start';
+  const out: BonLine[] = []; const type: DocType = s.type;
+  const line = (text: string, o: Partial<BonLine> = {}) => out.push({ text, align: al, ...o });
+  const priced = type !== 'delivery_note', hasItems = type !== 'receipt';
+  out.push({ text: s.business.name, size: 34, bold: true, align: 'center', gapBefore: 0 });
+  if (s.business.legalName && s.business.legalName !== s.business.name) out.push({ text: s.business.legalName, size: 24, align: 'center', gapBefore: 2 });
+  const meta = [s.business.taxId && `${T.taxIdBiz}: ${s.business.taxId}`, s.business.address, s.business.phone].filter(Boolean).join(' · ');
+  if (meta) out.push({ text: meta, size: 22, align: 'center', gapBefore: 2 });
+  out.push({ text: `${T.types[type]}  ${T.no} ${s.number}`, size: 30, bold: true, align: 'center', invert: true, gapBefore: 10 });
+  line(`${T.date}: ${dateText(s.issuedAt, lang)}`, { size: 22, gapBefore: 8 });
+  line(`${T.order} ${s.order.number}${s.order.table ? ` · ${T.table} ${s.order.table}` : ''}`, { size: 22, gapBefore: 2 });
+  if (s.customer.name) line(`${T.customer}: ${s.customer.name}${s.customer.taxId ? ` · ${T.taxId} ${s.customer.taxId}` : ''}`, { size: 24, bold: true, gapBefore: 4 });
+  out.push({ text: '', rule: true, gapBefore: 6 });
+  if (hasItems) {
+    for (const it of s.items) {
+      line(it.name, { lead: `${it.qty}×`, size: 26, bold: true, gapBefore: 6, ...(priced ? { tail: money(it.total) } : {}) });
+      for (const o of it.options) line('+ ' + o, { size: 20, indent: 24, gapBefore: 0 });
+      if (priced && it.discount > 0) line(`${T.discount}`, { size: 20, indent: 24, gapBefore: 0, tail: '-' + money(it.discount) });
+    }
+    out.push({ text: '', rule: true, gapBefore: 8 });
+  } else {
+    line(`${T.forOrder} ${s.order.number}`, { size: 26, gapBefore: 6 });
+  }
+  if (priced) {
+    if (hasItems && s.discount > 0) { line(T.subtotal, { size: 24, tail: money(s.subtotal), gapBefore: 4 }); line(T.discount, { size: 24, tail: '-' + money(s.discount), gapBefore: 2 }); }
+    line(hasItems ? T.total : T.received, { size: 34, bold: true, tail: money(s.total), gapBefore: 6 });
+    if (hasItems) {
+      line(T.net, { size: 22, tail: money(s.net), gapBefore: 6 });
+      for (const v of s.vat) line(v.rate > 0 ? `${T.vat} ${v.rate}%` : `${T.vat} (${T.exempt})`, { size: 22, tail: money(v.vat), gapBefore: 2 });
+    }
+    if (type !== 'invoice' && s.payments.length) {
+      out.push({ text: '', rule: true, gapBefore: 8 });
+      for (const p of s.payments) line(T.methods[p.method] || p.method, { size: 24, tail: money(p.amount), gapBefore: 4 });
+    }
+  }
+  if (s.allocationNumber) line(`${T.alloc}: ${s.allocationNumber}`, { size: 22, gapBefore: 8 });
+  if (s.business.footer) out.push({ text: s.business.footer, size: 22, align: 'center', gapBefore: 12 });
+  if (type === 'delivery_note') { out.push({ text: '', rule: true, gapBefore: 24 }); line('', { size: 18 }); }
+  out.push({ text: ' ', size: 10 });
+  return out;
+}
+
+const e = (s: any) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+/** The same document as a web page (the link sent by SMS / WhatsApp; the browser can print it or save it as PDF). */
+export function docHtml(s: any): string {
+  const lang: Lang = langOf(s.lang), T = L[lang], rtl = lang === 'he' || lang === 'ar', type: DocType = s.type;
+  const priced = type !== 'delivery_note', hasItems = type !== 'receipt';
+  const rows = hasItems ? s.items.map((it: any) => `<tr><td>${e(it.name)}${it.options.map((o: string) => `<div class="o">+ ${e(o)}</div>`).join('')}${priced && it.discount > 0 ? `<div class="o">${e(T.discount)} -${money(it.discount)}</div>` : ''}</td><td class="n">${it.qty}</td>${priced ? `<td class="n">${money(it.total)}</td>` : ''}</tr>`).join('') : '';
+  const tot = (k: string, v: string, b = false) => `<tr class="${b ? 'b' : ''}"><td colspan="${hasItems ? 2 : 1}">${e(k)}</td><td class="n">${v}</td></tr>`;
+  let sums = '';
+  if (priced) {
+    if (hasItems && s.discount > 0) sums += tot(T.subtotal, money(s.subtotal)) + tot(T.discount, '-' + money(s.discount));
+    sums += tot(hasItems ? T.total : T.received, '₪' + money(s.total), true);
+    if (hasItems) { sums += tot(T.net, money(s.net)); for (const v of s.vat) sums += tot(v.rate > 0 ? `${T.vat} ${v.rate}%` : `${T.vat} (${T.exempt})`, money(v.vat)); }
+    if (type !== 'invoice') for (const p of s.payments) sums += tot(T.methods[p.method] || p.method, money(p.amount));
+  }
+  return `<!doctype html><html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(T.types[type])} ${s.number}</title>
+<style>body{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;background:#f3f4f6;margin:0;padding:16px;color:#111}.p{max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 1px 6px #0002}h1{margin:0;font-size:22px;text-align:center}.c{text-align:center;color:#555;font-size:13px;margin-top:4px}.t{background:#111;color:#fff;text-align:center;font-weight:700;padding:8px;border-radius:8px;margin:16px 0 8px}.m{font-size:13px;color:#444;line-height:1.7}table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top}.n{text-align:end;white-space:nowrap;direction:ltr}.o{font-size:12px;color:#666}tr.b td{font-size:18px;font-weight:700;border-top:2px solid #111}button{display:block;margin:18px auto 0;padding:12px 28px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:16px}@media print{body{background:#fff;padding:0}.p{box-shadow:none}button{display:none}}</style></head><body><div class="p">
+<h1>${e(s.business.name)}</h1><div class="c">${e([s.business.legalName !== s.business.name ? s.business.legalName : '', s.business.taxId && `${T.taxIdBiz}: ${s.business.taxId}`, s.business.address, s.business.phone].filter(Boolean).join(' · '))}</div>
+<div class="t">${e(T.types[type])} ${e(T.no)} ${s.number}</div>
+<div class="m">${e(T.date)}: ${e(dateText(s.issuedAt, lang))}<br>${e(T.order)} ${e(s.order.number)}${s.order.table ? ` · ${e(T.table)} ${e(s.order.table)}` : ''}${s.customer.name ? `<br><b>${e(T.customer)}: ${e(s.customer.name)}${s.customer.taxId ? ` · ${e(T.taxId)} ${e(s.customer.taxId)}` : ''}</b>` : ''}</div>
+<table>${hasItems ? `<tr><td></td><td class="n">${e(T.qty)}</td>${priced ? '<td></td>' : ''}</tr>` : ''}${rows}${sums}</table>
+${s.allocationNumber ? `<div class="m">${e(T.alloc)}: ${e(s.allocationNumber)}</div>` : ''}${s.business.footer ? `<div class="c" style="margin-top:14px">${e(s.business.footer)}</div>` : ''}
+<button onclick="print()">🖨</button></div></body></html>`;
+}
+
+export async function printDocument(docId: number, branchId: number, printerId: number, copies = 1): Promise<void> {
+  const [[d]]: any = await pool.execute('SELECT snapshot FROM documents WHERE id = ? AND branch_id = ?', [docId, branchId]);
+  if (!d) throw new Error('Document not found');
+  const [[p]]: any = await pool.execute("SELECT address, paper_dots FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network' AND is_active = 1", [printerId, branchId]);
+  if (!p?.address) throw new Error('Choose a network printer');
+  const data = escposRaster(renderBon(docLines(JSON.parse(d.snapshot)), p.paper_dots || 576));
+  for (let i = 0; i < Math.max(1, Math.min(5, copies)); i++) await sendToPrinter(p.address, data);
+}
+
+/** After a payment: issues and prints the document types set to "print automatically" (never throws; a failed print leaves the document to reprint by hand). */
+export async function autoDocuments(branchId: number, orderId: number, lang: Lang, employeeId?: number): Promise<void> {
+  try {
+    const [rows]: any = await pool.execute('SELECT doc_type, printer_id, copies FROM document_settings WHERE branch_id = ? AND enabled = 1 AND auto_print = 1 AND printer_id IS NOT NULL', [branchId]);
+    for (const r of rows) {
+      const type = r.doc_type as DocType;
+      if (!DOC_TYPES.includes(type) || NEEDS_CUSTOMER[type] || !NEEDS_PAID[type]) continue;
+      try { const d = await issueDocument({ branchId, orderId, type, lang, customer: {}, employeeId }); await printDocument(d.id, branchId, r.printer_id, r.copies); }
+      catch (e: any) { console.warn(`Auto document ${type} failed: ${e.message}`); }
+    }
+  } catch (e: any) { console.error('autoDocuments: ' + e.message); }
+}

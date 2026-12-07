@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import MenuEditor from '@/components/backoffice/MenuEditor';
 import TipSettingsEditor from '@/components/backoffice/TipSettingsEditor';
 import PrintersEditor from '@/components/backoffice/PrintersEditor';
+import DocumentsEditor from '@/components/backoffice/DocumentsEditor';
 import DiscountsEditor from '@/components/backoffice/DiscountsEditor';
 import ChoiceGroupsEditor from '@/components/backoffice/ChoiceGroupsEditor';
-import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, Settings, type LucideIcon } from 'lucide-react';
+import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, FileText, Settings, type LucideIcon } from 'lucide-react';
 
 const SECTIONS: { key: string; icon: LucideIcon }[] = [
   { key: 'items',     icon: UtensilsCrossed },
@@ -17,6 +18,7 @@ const SECTIONS: { key: string; icon: LucideIcon }[] = [
   { key: 'reports',   icon: BarChart3 },
   { key: 'members',   icon: User },
   { key: 'printers',  icon: Printer },
+  { key: 'documents', icon: FileText },
   { key: 'settings',  icon: Settings },
 ];
 
@@ -53,6 +55,7 @@ export default function BackOfficePage() {
         active === 'options' ? <ChoiceGroupsEditor /> :
         active === 'discounts' ? <DiscountsEditor /> :
         active === 'printers' ? <PrintersEditor /> :
+        active === 'documents' ? <DocumentsEditor /> :
         active === 'settings' ? <TipSettingsEditor /> :
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-8 text-center text-gray-400">
           <div className="mb-4 flex justify-center">
