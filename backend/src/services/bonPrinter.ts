@@ -90,31 +90,43 @@ export function sendToPrinter(address: string, data: Buffer, timeoutMs = 5000): 
   });
 }
 
-const KIND: Record<string, string> = { new: 'חדש  NEW', change: 'שינוי  CHANGE', cancel: 'ביטול  CANCEL' };
-const TYPE: Record<string, string> = { dine_in: 'Dine in', takeaway: 'Takeaway', delivery: 'Delivery' };
+type Lang = 'he' | 'en' | 'ar' | 'ru';
+const LBL: Record<Lang, { new: string; change: string; cancel: string; table: string; was: string; now: string; test: string; types: Record<string, string> }> = {
+  he: { new: 'חדש', change: 'שינוי', cancel: 'ביטול', table: 'שולחן', was: 'היה', now: 'עכשיו', test: 'בדיקת הדפסה', types: { dine_in: 'ישיבה', takeaway: 'טייק אווי', delivery: 'משלוח' } },
+  en: { new: 'NEW', change: 'CHANGE', cancel: 'CANCEL', table: 'Table', was: 'was', now: 'now', test: 'PRINT TEST', types: { dine_in: 'Dine in', takeaway: 'Takeaway', delivery: 'Delivery' } },
+  ar: { new: 'جديد', change: 'تعديل', cancel: 'إلغاء', table: 'طاولة', was: 'كان', now: 'الآن', test: 'اختبار الطباعة', types: { dine_in: 'داخل المطعم', takeaway: 'سفري', delivery: 'توصيل' } },
+  ru: { new: 'НОВЫЙ', change: 'ИЗМЕНЕНИЕ', cancel: 'ОТМЕНА', table: 'Стол', was: 'было', now: 'стало', test: 'ТЕСТ ПЕЧАТИ', types: { dine_in: 'В зале', takeaway: 'С собой', delivery: 'Доставка' } },
+};
+const langOf = (v: any): Lang => (v === 'en' || v === 'ar' || v === 'ru' ? v : 'he');
 const parse = (v: any) => { try { return v ? JSON.parse(v) : []; } catch { return []; } };
-const names = (c: any[]) => (c || []).map((x) => x.namePrimary).filter(Boolean);
+/** The name in the bon's language, falling back to the main (Hebrew) name. */
+const pick = (lang: Lang, primary: string, secondary?: string | null, ar?: string | null, ru?: string | null) =>
+  (lang === 'ar' ? ar : lang === 'ru' ? ru : lang === 'en' ? secondary : null) || primary;
 
 type Row = any;
 const shortNo = (n: any) => { const t = String(n); return t.length > 6 ? t.slice(-4) : t; };
-export function bonLines(printerName: string, rows: Row[]): BonLine[] {
-  const first = rows[0], kinds = new Set(rows.map((r) => r.kind)), kind = kinds.size === 1 ? first.kind : 'change';
+type OptNames = Map<number, { primary: string; secondary: string | null; ar: string | null; ru: string | null }>;
+
+export function bonLines(printerName: string, rows: Row[], opts: OptNames = new Map()): BonLine[] {
+  const first = rows[0], lang = langOf(first.lang), T = LBL[lang], kinds = new Set(rows.map((r) => r.kind)), kind = (kinds.size === 1 ? first.kind : 'change') as 'new' | 'change' | 'cancel';
   const when = new Date(first.createdAt);
   const hh = String(when.getHours()).padStart(2, '0') + ':' + String(when.getMinutes()).padStart(2, '0');
+  const cname = (c: any) => { const o = c.optionId ? opts.get(c.optionId) : undefined; return o ? pick(lang, o.primary, o.secondary, o.ar, o.ru) : c.namePrimary; };
+  const names = (c: any[]) => (c || []).map(cname).filter(Boolean);
+  const where = first.tableLabel ? `${T.table} ${first.tableLabel}` : T.types[first.orderType] || first.orderType || '';
   const L: BonLine[] = [
     { text: printerName, size: 34, bold: true, align: 'center', invert: true, gapBefore: 0 },
-    { text: KIND[kind] || kind, size: 30, bold: true, align: 'center', box: kind !== 'new', gapBefore: 8 },
-    { text: `#${shortNo(first.orderNumber ?? first.orderId)}   ${first.tableLabel ? first.tableLabel : TYPE[first.orderType] || first.orderType || ''}`, size: 36, bold: true, align: 'center', gapBefore: 8 },
+    { text: T[kind], size: 30, bold: true, align: 'center', box: kind !== 'new', gapBefore: 8 },
+    { text: `#${shortNo(first.orderNumber ?? first.orderId)}   ${where}`, size: 36, bold: true, align: 'center', gapBefore: 8 },
     { text: `${hh}   ${when.toLocaleDateString('en-GB')}`, size: 22, align: 'center', gapBefore: 2 },
   ];
   for (const r of rows) {
     const cancel = r.kind === 'cancel', ch = names(parse(cancel ? r.oldChoices : r.newChoices)), oldCh = names(parse(r.oldChoices));
-    L.push({ lead: `${r.quantity}×`, text: r.namePrimary, size: 34, bold: true, strike: cancel, gapBefore: 14 });
-    const al = RTL.test(r.namePrimary) ? 'end' : 'start';
-    if (r.nameSecondary) L.push({ text: r.nameSecondary, size: 22, gapBefore: 0, strike: cancel, align: al });
+    const name = pick(lang, r.namePrimary, r.nameSecondary, r.nameAr, r.nameRu), al = RTL.test(name) ? 'end' : 'start';
+    L.push({ lead: `${r.quantity}×`, text: name, size: 34, bold: true, strike: cancel, gapBefore: 14 });
     for (const c of ch) L.push({ lead: '+', text: c, size: 26, indent: 22, gapBefore: 2, strike: cancel });
     if (r.kind === 'change') {
-      if (r.oldQuantity && r.oldQuantity !== r.quantity) L.push({ text: `was ${r.oldQuantity}, now ${r.quantity}`, size: 24, bold: true, indent: 22, gapBefore: 4, align: al });
+      if (r.oldQuantity && r.oldQuantity !== r.quantity) L.push({ text: `${T.was} ${r.oldQuantity}, ${T.now} ${r.quantity}`, size: 24, bold: true, indent: 22, gapBefore: 4, align: al });
       const gone = oldCh.filter((n) => !ch.includes(n));
       for (const c of gone) L.push({ lead: '-', text: c, size: 24, indent: 22, strike: true, gapBefore: 2 });
     }
@@ -134,20 +146,25 @@ export async function printTickets(ticketIds: number[]): Promise<void> {
   try {
     if (!ticketIds.length) return;
     const [rows]: any = await pool.query(
-      `SELECT kt.id, kt.printer_id AS printerId, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices, kt.created_at AS createdAt,
+      `SELECT kt.id, kt.printer_id AS printerId, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices, kt.created_at AS createdAt, kt.lang,
+              mi.name_ar AS nameAr, mi.name_ru AS nameRu,
               o.order_number AS orderNumber, t.label AS tableLabel, o.order_type AS orderType, oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, oi.notes,
               p.name AS printerName, p.address, p.kind AS printerKind, p.paper_dots AS paperDots
          FROM kitchen_tickets kt
          JOIN printers p ON p.id = kt.printer_id AND p.kind = 'network' AND p.is_active = 1
          JOIN orders o ON o.id = kt.order_id LEFT JOIN tables t ON t.id = o.table_id
-         JOIN order_items oi ON oi.id = kt.order_item_id
+         JOIN order_items oi ON oi.id = kt.order_item_id LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
         WHERE kt.id IN (?) ORDER BY kt.id`, [ticketIds]);
+    const optIds = new Set<number>();
+    for (const r of rows) for (const c of [...parse(r.oldChoices), ...parse(r.newChoices)]) if (c?.optionId) optIds.add(c.optionId);
+    const opts: OptNames = new Map();
+    if (optIds.size) { const [os]: any = await pool.query('SELECT id, name_primary, name_secondary, name_ar, name_ru FROM choice_options WHERE id IN (?)', [[...optIds]]); for (const o of os) opts.set(o.id, { primary: o.name_primary, secondary: o.name_secondary, ar: o.name_ar, ru: o.name_ru }); }
     const byPrinter = new Map<number, Row[]>();
     for (const r of rows) (byPrinter.get(r.printerId) || byPrinter.set(r.printerId, []).get(r.printerId)!).push(r);
     await Promise.all([...byPrinter.values()].map(async (rs) => {
       const ids = rs.map((r: Row) => r.id);
       try {
-        const data = escposRaster(renderBon(bonLines(rs[0].printerName, rs), rs[0].paperDots || 576));
+        const data = escposRaster(renderBon(bonLines(rs[0].printerName, rs, opts), rs[0].paperDots || 576));
         try { await sendToPrinter(rs[0].address || '', data); } catch { await new Promise((r) => setTimeout(r, 1500)); await sendToPrinter(rs[0].address || '', data); }
         await setStatus(ids, 'printed', null);
       } catch (e: any) { console.warn(`Bon print failed (${rs[0].printerName} ${rs[0].address}): ${e.message}`); await setStatus(ids, 'failed', e.message || String(e)); }

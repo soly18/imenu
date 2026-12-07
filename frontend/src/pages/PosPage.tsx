@@ -167,7 +167,7 @@ export default function PosPage() {
   });
 
   const sendToKitchen = useMutation({
-    mutationFn: () => ordersApi.sendToKitchen(orderId!, deviceTerminal.get()),
+    mutationFn: () => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2)),
     onSuccess: () => toast.success(t('pos.sendToKitchen')),
   });
 
@@ -220,7 +220,7 @@ export default function PosPage() {
 
   const handleVoid = async (itemId: number) => {
     if (!orderId) return;
-    try { await ordersApi.voidItem(orderId, itemId); await refresh(orderId); }
+    try { await ordersApi.voidItem(orderId, itemId, undefined, i18n.language.slice(0, 2)); await refresh(orderId); }
     catch { toast.error(t('common.error')); }
   };
 

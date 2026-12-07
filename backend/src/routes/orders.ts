@@ -235,6 +235,7 @@ router.put('/:id/items/:itemId/choices', authenticate, async (req: AuthRequest, 
 router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const { reason } = req.body || {};
+  const lang = langOf(req.body?.lang);
   const [was]: any = await pool.execute('SELECT id, menu_item_id AS itemId, COALESCE(kitchen_qty, quantity) AS quantity, sent_to_kitchen AS sent, kitchen_choices AS kc FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0', [req.params.itemId, req.params.id]);
   if (was.length && was[0].sent) {
     // the cancel goes to every station that got the dish (or one of its add-ons)
@@ -242,8 +243,8 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
     const split = await toPrinters(splitByFunction(await itemFunctions(req.user!.branchId, was[0].itemId), snap, await optionFunctions(optionIdsOf(snap))), await orderTerminal(req.params.id, req.user!.branchId, null));
     const made: number[] = [];
     for (const [p, part] of split) {
-      const [r]: any = await pool.execute(`INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_choices, created_by) VALUES (?, ?, ?, ?, 'cancel', ?, ?, ?)`,
-        [req.user!.branchId, p, req.params.id, was[0].id, was[0].quantity, JSON.stringify(part.choices), req.user!.employeeId]);
+      const [r]: any = await pool.execute(`INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_choices, created_by, lang) VALUES (?, ?, ?, ?, 'cancel', ?, ?, ?, ?)`,
+        [req.user!.branchId, p, req.params.id, was[0].id, was[0].quantity, JSON.stringify(part.choices), req.user!.employeeId, lang]);
       made.push(r.insertId);
     }
     void printTickets(made);
@@ -256,6 +257,9 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
   await recalcOrder(req.params.id);
   return res.json({ success: true });
 });
+
+/** The language a bon is printed in: the one the app was in when the order was sent (he / en / ar / ru). */
+const langOf = (v: any): string | null => (['he', 'en', 'ar', 'ru'].includes(String(v)) ? String(v) : null);
 
 /** The terminal an order prints from: fixed by the first send (or the one the device says it is), so changes and cancels go to the same printers. */
 async function orderTerminal(orderId: string | number, branchId: number, wanted: any): Promise<number | null> {
@@ -277,7 +281,7 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
   const [lines]: any = await pool.execute(
     `SELECT id, menu_item_id AS itemId, quantity, sent_to_kitchen AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items
       WHERE order_id = ? AND is_voided = 0 AND (sent_to_kitchen = 0 OR kitchen_dirty = 1)`, [req.params.id]);
-  let tickets = 0; const madeIds: number[] = [];
+  let tickets = 0; const madeIds: number[] = []; const sendLang = langOf(req.body?.lang);
   for (const l of lines) {
     const now = await currentChoices(l.id);
     const oldC: Snap = l.sent ? JSON.parse(l.kc || '[]') : [];
@@ -288,8 +292,8 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
     const ins = async (printer: number | null, kind: string, oldCh: Snap | null, newCh: Snap, oldQty: number | null) => {
       tickets++;
       const [r]: any = await pool.execute(
-        `INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_quantity, old_choices, new_choices, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [branchId, printer, req.params.id, l.id, kind, l.quantity, oldQty, oldCh ? JSON.stringify(oldCh) : null, JSON.stringify(newCh), req.user!.employeeId]);
+        `INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_quantity, old_choices, new_choices, created_by, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [branchId, printer, req.params.id, l.id, kind, l.quantity, oldQty, oldCh ? JSON.stringify(oldCh) : null, JSON.stringify(newCh), req.user!.employeeId, sendLang]);
       madeIds.push(r.insertId);
     };
     if (!l.sent) { for (const [p, part] of newSplit) await ins(p, 'new', null, part.choices, null); }
