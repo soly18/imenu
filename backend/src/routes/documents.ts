@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { resolvePrinter, DOC_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, langOf, money } from '../services/documents';
-import { loadSettings, sendMessage, normalizePhone, DEFAULT_SMS_BODY, Channel } from '../services/messaging';
+import { loadSettings, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
 const router = Router();
 export const publicRouter = Router();
@@ -56,7 +56,7 @@ router.put('/settings', authenticate, MGR, async (req: AuthRequest, res: Respons
 // ── Messaging (Pulseem) settings ──
 router.get('/messaging', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const s = await loadSettings(req.user!.branchId);
-  return res.json({ ...s, apiKey: s.apiKey ? '••••' + s.apiKey.slice(-4) : '', password: s.password ? '••••' : '', hasApiKey: !!s.apiKey });
+  return res.json({ defaults: { baseUrl: DEFAULT_BASE_URL, authHeader: 'APIKey', smsPath: '/api/v1/SmsApi/SendSms', smsBody: DEFAULT_SMS_BODY, waPath: DEFAULT_WA_PATH, waBody: DEFAULT_WA_BODY }, ...s, apiKey: s.apiKey ? '••••' + s.apiKey.slice(-4) : '', password: s.password ? '••••' : '', hasApiKey: !!s.apiKey });
 });
 router.put('/messaging', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const b = req.user!.branchId, x = req.body || {}, cur = await loadSettings(b);

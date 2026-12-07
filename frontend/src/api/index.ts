@@ -192,7 +192,7 @@ export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey
 export const documentsApi = {
   settings: () => api.get<DocSettings>('/documents/settings').then(r => r.data),
   saveSettings: (d: { types?: any[]; business?: any; terminalPrinters?: { terminalId: number; type: DocType; printerId: number | null }[] }) => api.put('/documents/settings', d).then(r => r.data),
-  messaging: () => api.get<MessagingSettings>('/documents/messaging').then(r => r.data),
+  messaging: () => api.get<MessagingSettings & { defaults: Partial<MessagingSettings> }>('/documents/messaging').then(r => r.data),
   saveMessaging: (d: Partial<MessagingSettings>) => api.put('/documents/messaging', d).then(r => r.data),
   testMessaging: (channel: 'sms' | 'whatsapp', phone: string) => api.post<{ ok: boolean; status: number; response: string }>('/documents/messaging/test', { channel, phone }).then(r => r.data),
   list: (orderId: number) => api.get<{ id: number; type: DocType; number: number; customerName: string | null; customerPhone: string | null; total: number; sent: number }[]>('/documents', { params: { orderId } }).then(r => r.data),

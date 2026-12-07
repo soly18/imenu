@@ -704,6 +704,7 @@
     "devicesHelp": "For each till / tablet: the printer for every document. The tax invoice / receipt is issued and printed automatically at the end of every payment, without asking.",
     "useDefault": "Default ({{name}})",
     "noPrint": "— do not print —",
-    "gwWaFrom": "WhatsApp sender number (international)"
+    "gwWaFrom": "WhatsApp sender number (international)",
+    "resetPulseem": "Reset to the Pulseem defaults (address, paths and bodies)"
   }
 }

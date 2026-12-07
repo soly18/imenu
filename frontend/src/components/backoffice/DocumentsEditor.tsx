@@ -101,6 +101,7 @@ function Messaging() {
   const { t } = useTranslation();
   const { data } = useQuery({ queryKey: ['messaging'], queryFn: documentsApi.messaging });
   const [m, setM] = useState<MessagingSettings | null>(null);
+  const defaults = data?.defaults;
   const [phone, setPhone] = useState(''); const [result, setResult] = useState('');
   useEffect(() => { if (data) setM(data); }, [data]);
   const save = useMutation({ mutationFn: () => documentsApi.saveMessaging(m!), onSuccess: () => toast.success(t('common.save')), onError: () => toast.error(t('common.error')) });
@@ -136,6 +137,7 @@ function Messaging() {
           </div>
         );
       })}
+      {defaults && <button type="button" className="min-h-[44px] px-4 rounded-xl border border-amber-500 text-amber-700 dark:text-amber-300 font-semibold" onClick={() => set({ ...defaults })}>{t('docs.resetPulseem')}</button>}
       <p className="text-xs text-gray-400" dir="ltr">{'{{phone}} {{phoneIntl}} {{message}} {{link}} {{sender}} {{user}} {{pass}} {{ref}}'}</p>
       <div className="flex gap-2 flex-wrap items-center">
         <button className={primary} disabled={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</button>
