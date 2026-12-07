@@ -103,13 +103,13 @@ export default function DashboardPage() {
       {(employee?.role === 'admin' || employee?.role === 'manager') && (
         <div className="grid grid-cols-2 gap-4">
           <button
-            onClick={() => navigate('/reports')}
+            onClick={() => navigate('/reports')} title={t('hints.xReport')}
             className="pos-btn bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 h-16 text-base hover:bg-blue-100"
           >
             📊 {t('dashboard.xReport')}
           </button>
           <button
-            onClick={() => navigate('/reports?run=z')}
+            onClick={() => navigate('/reports?run=z')} title={t('hints.zReport')}
             className="pos-btn bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 h-16 text-base hover:bg-purple-100"
           >
             📋 {t('dashboard.zReport')}

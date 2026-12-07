@@ -16,6 +16,7 @@ import KitchenPage from '@/pages/KitchenPage';
 import { useAuthStore } from '@/store/authStore';
 import LicenceGate from '@/components/common/LicenceGate';
 import ProtectedRoute from '@/components/common/ProtectedRoute';
+import GlobalHints from '@/components/common/GlobalHints';
 
 const qc = new QueryClient({
   defaultOptions: {
@@ -35,6 +36,7 @@ function Home() {
 export default function App() {
   return (
     <QueryClientProvider client={qc}>
+      <GlobalHints />
       <LicenceGate>
       <BrowserRouter>
         <Routes>

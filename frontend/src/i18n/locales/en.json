@@ -68,7 +68,8 @@
     "orderNo": "Order",
     "openedAt": "opened",
     "printed": "Printed",
-    "printFailed": "Not printed"
+    "printFailed": "Not printed",
+    "newOrderBtn": "New order"
   },
   "backoffice": {
     "title": "Back Office",
@@ -564,5 +565,33 @@
     "bonLang": "Bon language",
     "langApp": "Same as the app",
     "bonLangHelp": "The language this printer's bons are printed in (e.g. Hebrew for the kitchen, Arabic for the grill). “Same as the app” uses the language of the device that sent the order."
+  },
+  "hints": {
+    "qtyMinus": "One less",
+    "qtyPlus": "One more",
+    "discountLine": "Give a discount on this dish",
+    "voidLine": "Remove this dish from the order",
+    "editChoices": "This dish has options – tap its name to change them",
+    "printed": "The bon of this dish was sent to the printer at this time",
+    "printFailed": "The printer did not answer – open the KDS and press “Print again”",
+    "dirty": "This dish was changed after it was sent – press Send again so the kitchen gets the change",
+    "waiter": "The waiter working on this order",
+    "table": "The table of this order",
+    "orderNo": "Order number",
+    "openedAt": "When the order was opened",
+    "newOrder": "Keep this order open and start another one (for example while a customer fetches his card)",
+    "openOrders": "Other orders that are still open",
+    "switchOrder": "Continue this order",
+    "cart": "Open the order",
+    "closeCart": "Close the order panel",
+    "discountOrder": "Discount on the whole order",
+    "send": "Send the new dishes to the kitchen / bar printers and the KDS",
+    "pay": "Take the payment and close the order",
+    "cash": "Pay in cash",
+    "card": "Pay by card",
+    "seats": "Number of seats",
+    "xReport": "Shows the sales so far without closing the day",
+    "zReport": "Closes the day and starts a new period",
+    "print": "Print this report"
   }
 }

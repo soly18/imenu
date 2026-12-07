@@ -101,7 +101,7 @@ export default function TablesPage() {
                       <span className="text-[10px] opacity-70">{time(o.openedAt)}{o.orderCount > 1 ? ` · ×${o.orderCount}` : ''}</span>
                     </>
                   ) : (
-                    <span className="text-[11px] text-gray-400 mt-1">👤 {tb.capacity}</span>
+                    <span className="text-[11px] text-gray-400 mt-1" title={t('hints.seats')}>👤 {tb.capacity}</span>
                   )}
                 </button>
               );

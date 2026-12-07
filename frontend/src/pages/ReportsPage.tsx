@@ -185,7 +185,7 @@ export default function ReportsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 no-print">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('eod.title')}</h1>
         <div className="flex gap-2">
-          <button onClick={() => window.print()} className="pos-btn px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">
+          <button onClick={() => window.print()} title={t('hints.print')} className="pos-btn px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">
             🖨️ {t('eod.print')}
           </button>
           <button onClick={() => { setConfirmZ(true); }} className="pos-btn px-4 bg-red-600 text-white hover:bg-red-700">

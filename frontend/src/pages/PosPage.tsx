@@ -28,35 +28,39 @@ function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
 }) {
   const { t, i18n } = useTranslation();
   return (
-    <div className="flex items-center gap-2 py-2 border-b border-gray-100 dark:border-gray-700 last:border-0">
-      <div className={`flex-1 min-w-0 ${item.hasChoices ? 'cursor-pointer' : ''}`} onClick={item.hasChoices ? onEdit : undefined}>
-        <p className="font-medium text-gray-900 dark:text-gray-100 truncate text-sm flex items-center gap-1">
-          {localName(item, i18n.language)}
-          {!!item.hasChoices && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} />}
-        </p>
+    <div className="py-2 border-b border-gray-100 dark:border-gray-700 last:border-0">
+      <div className="flex items-center gap-2">
+        <div className={`flex-1 min-w-0 ${item.hasChoices ? 'cursor-pointer' : ''}`} onClick={item.hasChoices ? onEdit : undefined}>
+          <p className="font-medium text-gray-900 dark:text-gray-100 break-words leading-tight text-sm flex items-center gap-1">
+            {localName(item, i18n.language)}
+            {!!item.hasChoices && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} data-hint={t('hints.editChoices')} />}
+          </p>
+        </div>
+        <div className="flex items-center gap-1">
+          <button onClick={() => onQty(item.quantity - 1)} title={t('hints.qtyMinus')} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">−</button>
+          <span className="w-6 text-center text-sm font-semibold">{item.quantity}</span>
+          <button onClick={() => onQty(item.quantity + 1)} title={t('hints.qtyPlus')} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">+</button>
+        </div>
+        <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 w-16 text-end">
+          {item.discountAmount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">₪{item.totalPrice.toFixed(0)}</span>}
+          ₪{(item.totalPrice - (item.discountAmount || 0)).toFixed(0)}
+        </span>
+        <button onClick={onDiscount} aria-label={t('pos.discount')} title={t('hints.discountLine')} className={`text-xs px-1 ${item.discountAmount > 0 ? 'text-green-600' : 'text-gray-400 hover:text-gray-600'}`}>🏷️</button>
+        <button onClick={onVoid} title={t('hints.voidLine')} className="text-red-400 hover:text-red-600 text-xs px-1">✕</button>
+      </div>
+      {/* details under the row, full width, so they are never hidden by the buttons */}
+      <div className="mt-0.5 space-y-0.5 min-w-0">
+        {item.choices?.length > 0 && <p className="text-xs text-gray-400 break-words">{item.choices.map((c: any) => localName(c, i18n.language)).join(', ')}</p>}
         {item.printedAt && (
-          <p className={`text-xs flex items-center gap-1 ${item.printStatus === 'failed' ? 'font-semibold text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}>
+          <p className={`text-xs flex flex-wrap items-center gap-x-1 ${item.printStatus === 'failed' ? 'font-semibold text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}
+             title={item.printStatus === 'failed' ? t('hints.printFailed') : t('hints.printed')}>
             <span aria-hidden>{item.printStatus === 'failed' ? '⚠️' : '🖨️'}</span>
             <span>{item.printStatus === 'failed' ? t('pos.printFailed') : t('pos.printed')}</span> <bdi>{clock(item.printedAt)}</bdi>
           </p>
         )}
-        {item.kitchenDirty && <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{t('choices.changedResend')}</p>}
+        {item.kitchenDirty && <p className="text-xs font-semibold text-amber-600 dark:text-amber-400" title={t('hints.dirty')}>{t('choices.changedResend')}</p>}
         {item.discountAmount > 0 && <p className="text-xs font-semibold text-green-700 dark:text-green-400">{item.discountLabel || t('pos.discount')} · −₪{item.discountAmount.toFixed(2)}</p>}
-        {item.choices?.length > 0 && (
-          <p className="text-xs text-gray-400">{item.choices.map((c: any) => localName(c, i18n.language)).join(', ')}</p>
-        )}
       </div>
-      <div className="flex items-center gap-1">
-        <button onClick={() => onQty(item.quantity - 1)} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">−</button>
-        <span className="w-6 text-center text-sm font-semibold">{item.quantity}</span>
-        <button onClick={() => onQty(item.quantity + 1)} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">+</button>
-      </div>
-      <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 w-16 text-end">
-        {item.discountAmount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">₪{item.totalPrice.toFixed(0)}</span>}
-        ₪{(item.totalPrice - (item.discountAmount || 0)).toFixed(0)}
-      </span>
-      <button onClick={onDiscount} aria-label={t('pos.discount')} className={`text-xs px-1 ${item.discountAmount > 0 ? 'text-green-600' : 'text-gray-400 hover:text-gray-600'}`}>🏷️</button>
-      <button onClick={onVoid} className="text-red-400 hover:text-red-600 text-xs px-1">✕</button>
     </div>
   );
 }
@@ -96,11 +100,11 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
         </div>
         <div className="grid grid-cols-2 gap-3 mb-4">
           <button
-            onClick={() => pay('cash')}
+            onClick={() => pay('cash')} title={t('hints.cash')}
             className="pos-btn bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800 h-14"
           >💵 {t('pos.cash')}</button>
           <button
-            onClick={() => pay('credit_card')}
+            onClick={() => pay('credit_card')} title={t('hints.card')}
             className="pos-btn bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 h-14"
           >💳 {t('pos.card')}</button>
         </div>
@@ -139,6 +143,8 @@ export default function PosPage() {
   }, []);
   const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, subtotal, tableLabel, setTable } = usePosStore();
   const employee = useAuthStore((s) => s.employee);
+  const { data: board = [] } = useQuery({ queryKey: ['open-orders'], queryFn: ordersApi.board, refetchInterval: 6000 });
+  const others = board.filter((o: any) => ['open', 'sent'].includes(o.status) && o.id !== orderId && o.itemCount > 0);
   const [info, setInfo] = useState<{ orderNumber: string; openedAt: string } | null>(null);
   useEffect(() => {      // the visible order number and when the order was opened
     if (!orderId) { setInfo(null); return; }
@@ -193,10 +199,23 @@ export default function PosPage() {
       toast.success('✅ ' + t('pos.pay'));
       clearOrder();
       setShowPay(false);
+      qc.invalidateQueries({ queryKey: ['open-orders'] });
     },
   });
 
+  /** Put the current order aside (it stays open) and start a new one; or continue another open order. */
+  const parkOrder = () => { clearOrder(); setCartOpen(true); qc.invalidateQueries({ queryKey: ['open-orders'] }); };
+  const switchTo = async (id: number) => {
+    try {
+      const o: any = await ordersApi.get(id);
+      if (!['open', 'sent'].includes(o.status)) { toast.error(t('pos.orderClosed')); qc.invalidateQueries({ queryKey: ['open-orders'] }); return; }
+      setOrderId(id); setItems(o.items); setDiscounts(o.discounts || [], Number(o.discountTotal) || 0, Number(o.lineDiscountTotal) || 0);
+      if (o.tableId) setTable(o.tableId, o.tableLabel ?? ''); else setTable(null as any, null as any);
+    } catch { toast.error(t('common.error')); }
+  };
+
   const refresh = async (id: number) => {
+    qc.invalidateQueries({ queryKey: ['open-orders'] });
     const order: any = await ordersApi.get(id);
     setItems(order.items);
     setDiscounts(order.discounts || [], Number(order.discountTotal) || 0, Number(order.lineDiscountTotal) || 0);
@@ -320,7 +339,7 @@ export default function PosPage() {
       {!cartOpen && (
         <button onClick={() => setCartOpen(true)}
           className="md:hidden fixed bottom-[72px] end-3 z-30 min-h-[52px] px-5 rounded-full bg-brand-500 text-white font-bold shadow-xl flex items-center gap-2">
-          🛒 <span>{items.length}</span> <span>₪{total.toFixed(0)}</span>
+          <span title={t('hints.cart')}>🛒</span> <span>{items.length}</span> <span>₪{total.toFixed(0)}</span>
         </button>
       )}
 
@@ -329,14 +348,32 @@ export default function PosPage() {
         <div className="p-4 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center justify-between">
             <h2 className="font-bold text-gray-800 dark:text-gray-100">{t('pos.title')}</h2>
-            <button onClick={() => setCartOpen(false)} className="md:hidden min-w-[44px] min-h-[44px] -m-2 text-2xl text-gray-500" aria-label="close">✕</button>
+            <button onClick={() => setCartOpen(false)} className="md:hidden min-w-[44px] min-h-[44px] -m-2 text-2xl text-gray-500" aria-label={t('common.cancel')} title={t('hints.closeCart')}>✕</button>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 flex flex-wrap gap-x-2">
-            {employee && <span>👤 {employee.firstName} {employee.lastName}</span>}
-            {tableLabel && <span className="font-semibold text-gray-700 dark:text-gray-200">🍽️ {t('eod.table')} {tableLabel}</span>}
-            {orderId && <span className="font-bold text-gray-700 dark:text-gray-200">{t('pos.orderNo')} #{(info?.orderNumber ?? String(orderId)).slice(-5)}</span>}
-            {orderId && info?.openedAt && <span>🕐 {t('pos.openedAt')} <bdi>{dayAndClock(info.openedAt)}</bdi></span>}
+            {employee && <span title={t('hints.waiter')}>👤 {employee.firstName} {employee.lastName}</span>}
+            {tableLabel && <span className="font-semibold text-gray-700 dark:text-gray-200" title={t('hints.table')}>🍽️ {t('eod.table')} {tableLabel}</span>}
+            {orderId && <span className="font-bold text-gray-700 dark:text-gray-200" title={t('hints.orderNo')}>{t('pos.orderNo')} #{(info?.orderNumber ?? String(orderId)).slice(-5)}</span>}
+            {orderId && info?.openedAt && <span title={t('hints.openedAt')}>🕐 {t('pos.openedAt')} <bdi>{dayAndClock(info.openedAt)}</bdi></span>}
           </p>
+          {/* other open orders: a customer who went to get his card, a second customer — tap one to continue it */}
+          {(orderId || others.length > 0) && (
+            <div className="mt-2 flex items-center gap-2">
+              {orderId && items.length > 0 && (
+                <button onClick={parkOrder} title={t('hints.newOrder')} className="flex-shrink-0 min-h-[36px] px-3 rounded-full bg-brand-500 text-white text-xs font-bold">＋ {t('pos.newOrderBtn')}</button>
+              )}
+              {others.length > 0 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5 min-w-0" title={t('hints.openOrders')}>
+                  {others.map((o: any) => (
+                    <button key={o.id} onClick={() => switchTo(o.id)} title={t('hints.switchOrder')}
+                      className="flex-shrink-0 min-h-[36px] px-3 rounded-full border border-amber-300 dark:border-amber-600 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 text-xs font-semibold">
+                      #{String(o.orderNumber).slice(-5)}{o.tableLabel ? ` · ${o.tableLabel}` : ''} · ₪{Number(o.total).toFixed(0)}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Order items */}
@@ -377,7 +414,7 @@ export default function PosPage() {
               <span>−₪{orderDiscount.toFixed(2)}</span>
             </div>
           )}
-          <button onClick={() => setShowDiscount(true)} disabled={!orderId || items.length === 0}
+          <button title={t('hints.discountOrder')} onClick={() => setShowDiscount(true)} disabled={!orderId || items.length === 0}
             className="w-full pos-btn bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 h-11 disabled:opacity-40">
             🏷️ {t('pos.discount')}
           </button>
@@ -385,14 +422,14 @@ export default function PosPage() {
             <span>{t('pos.total')}</span>
             <span className="text-brand-600 dark:text-brand-400">₪{total.toFixed(2)}</span>
           </div>
-          <button
+          <button title={t('hints.send')}
             onClick={() => orderId && sendToKitchen.mutate()}
             disabled={!orderId || !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty) || sendToKitchen.isPending}
             className="w-full pos-btn bg-orange-500 text-white h-12 hover:bg-orange-600 disabled:opacity-40"
           >
             🍽️ {t('pos.sendToKitchen')}
           </button>
-          <button
+          <button title={t('hints.pay')}
             onClick={() => setShowPay(true)}
             disabled={items.length === 0}
             className="w-full pos-btn bg-brand-500 text-white h-14 text-base hover:bg-brand-600 disabled:opacity-40"
