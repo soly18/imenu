@@ -456,6 +456,34 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'kitchen_tickets', 'printer_id'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN printer_id INT NULL AFTER branch_id'); console.log('  ↑ kitchen_tickets.printer_id added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'print_status'))) { await conn.execute("ALTER TABLE kitchen_tickets ADD COLUMN print_status VARCHAR(10) NULL, ADD COLUMN print_error VARCHAR(255) NULL"); console.log('  ↑ kitchen_tickets.print_status added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'lang'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN lang VARCHAR(5) NULL'); console.log('  ↑ kitchen_tickets.lang added'); }
+  // VAT: a rate history (Israel changes it every few years) and, per dish, a SHARE of that rate (100 = full, 50 = half, 0 = exempt)
+  await conn.execute(`CREATE TABLE IF NOT EXISTS vat_rates (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id      INT NOT NULL,
+    effective_from DATE NOT NULL,
+    percent        DECIMAL(5,2) NOT NULL,
+    UNIQUE KEY uq_vat_branch_from (branch_id, effective_from),
+    FOREIGN KEY (branch_id) REFERENCES branches(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  {
+    const [bs]: any = await conn.execute('SELECT id, vat_rate FROM branches');
+    for (const b of bs) {
+      const [has]: any = await conn.execute('SELECT 1 FROM vat_rates WHERE branch_id = ? LIMIT 1', [b.id]);
+      if (has.length) continue;
+      await conn.execute("INSERT INTO vat_rates (branch_id, effective_from, percent) VALUES (?, '2000-01-01', ?)", [b.id, b.vat_rate ?? 17]);
+      if (Number(b.vat_rate ?? 17) === 17) await conn.execute("INSERT INTO vat_rates (branch_id, effective_from, percent) VALUES (?, '2025-01-01', 18)", [b.id]);     // Israel: 17% → 18% on 1.1.2025
+      console.log(`  ↑ VAT rates created for branch ${b.id} (check them in Back Office → Settings)`);
+    }
+  }
+  if (!(await columnExists(conn, 'menu_items', 'vat_share'))) {
+    await conn.execute('ALTER TABLE menu_items ADD COLUMN vat_share DECIMAL(5,2) NOT NULL DEFAULT 100');
+    await conn.execute('UPDATE menu_items SET vat_share = CASE WHEN vat_rate = 0 THEN 0 ELSE 100 END');
+    await conn.execute(`UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id
+      SET mi.vat_rate = ROUND((SELECT percent FROM vat_rates v WHERE v.branch_id = mg.branch_id AND v.effective_from <= CURDATE() ORDER BY v.effective_from DESC LIMIT 1) * mi.vat_share / 100, 2)
+      WHERE EXISTS (SELECT 1 FROM vat_rates v WHERE v.branch_id = mg.branch_id)`);
+    console.log('  ↑ menu_items.vat_share added (100 = full VAT, 50 = half, 0 = exempt)');
+  }
+  if (!(await columnExists(conn, 'menu_groups', 'vat_share'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN vat_share DECIMAL(5,2) NULL'); console.log('  ↑ menu_groups.vat_share added'); }
   // General ("open") items have no menu item, and each line remembers its own VAT rate (0 = exempt: vegetables, fruit…)
   { const [c]: any = await conn.execute("SELECT IS_NULLABLE AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'order_items' AND column_name = 'menu_item_id'");
     if (c.length && c[0].n === 'NO') { await conn.execute('ALTER TABLE order_items MODIFY menu_item_id INT NULL'); console.log('  ↑ order_items.menu_item_id may be empty (general items)'); } }

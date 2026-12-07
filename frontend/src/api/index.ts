@@ -32,6 +32,7 @@ export const menuApi = {
   createItem: (data: any) => api.post<{ id: number }>('/menu/items', data).then(r => r.data),
   updateItem: (id: number, data: any) => api.put(`/menu/items/${id}`, data).then(r => r.data),
   createGroup: (data: any) => api.post<{ id: number }>('/menu/groups', data).then(r => r.data),
+  applyGroupVat: (id: number) => api.post<{ items: number; share: number }>(`/menu/groups/${id}/apply-vat`).then(r => r.data),
   applyGroupPrinters: (id: number) => api.post<{ items: number; printers: number }>(`/menu/groups/${id}/apply-printers`).then(r => r.data),
   updateGroup: (id: number, data: any) => api.put(`/menu/groups/${id}`, data).then(r => r.data),
   uploadImage: (kind: 'groups' | 'items', id: number, dataUrl: string, pop = false) => api.post<{ imageUrl: string }>(`/menu/${kind}/${id}/image`, { dataUrl, pop }).then(r => r.data),
@@ -73,6 +74,12 @@ export const ordersApi = {
 };
 
 // ── Settings ──────────────────────────────────────────────────
+export const vatApi = {
+  list: () => api.get<{ current: number; rates: { id: number; effectiveFrom: string; percent: number }[] }>('/vat').then(r => r.data),
+  add: (effectiveFrom: string, percent: number) => api.post('/vat', { effectiveFrom, percent }).then(r => r.data),
+  remove: (id: number) => api.delete(`/vat/${id}`).then(r => r.data),
+};
+
 export const settingsApi = {
   tips: () => api.get<TipSettings>('/settings/tips').then(r => r.data),
   saveTips: (d: TipSettings) => api.put('/settings/tips', d).then(r => r.data),

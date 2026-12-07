@@ -2,12 +2,43 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { settingsApi } from '@/api';
+import { settingsApi, vatApi } from '@/api';
 import type { TipSettings, UserRole } from '@imenu25/shared';
 
 const ROLES: UserRole[] = ['waiter', 'cashier', 'kitchen', 'manager', 'admin'];
 
 /** How tips are shared: the waiter of the order keeps a part, the rest is a pool for the chosen roles who worked in the period. */
+/** VAT rate history: a date and a percent; the rate of an order is the latest one that started on or before the day. */
+function VatRates() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ['vat'], queryFn: vatApi.list });
+  const [from, setFrom] = useState(''); const [pct, setPct] = useState('');
+  const refresh = () => qc.invalidateQueries({ queryKey: ['vat'] });
+  const add = useMutation({ mutationFn: () => vatApi.add(from, Number(pct)), onSuccess: () => { setFrom(''); setPct(''); refresh(); toast.success(t('common.save')); }, onError: () => toast.error(t('common.error')) });
+  const del = useMutation({ mutationFn: (id: number) => vatApi.remove(id), onSuccess: refresh, onError: () => toast.error(t('common.error')) });
+  const inp = 'min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100';
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 space-y-3 max-w-xl">
+      <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('vatRates.title')}</h2>
+      <p className="text-sm text-gray-500 dark:text-gray-400">{t('vatRates.help')}</p>
+      {data && <p className="text-sm font-semibold text-brand-700 dark:text-brand-300">{t('vatRates.current', { pct: data.current })}</p>}
+      {data?.rates.map((r) => (
+        <div key={r.id} className="flex items-center gap-3">
+          <span dir="ltr" className="w-32 text-gray-800 dark:text-gray-100">{r.effectiveFrom}</span>
+          <span dir="ltr" className="w-20 font-semibold text-gray-800 dark:text-gray-100">{r.percent}%</span>
+          <button type="button" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => window.confirm(t('vatRates.deleteConfirm')) && del.mutate(r.id)} className="min-h-[44px] min-w-[44px] rounded-xl text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">🗑</button>
+        </div>
+      ))}
+      <div className="flex gap-2 items-center flex-wrap">
+        <input type="date" dir="ltr" className={inp} value={from} onChange={(e) => setFrom(e.target.value)} />
+        <input className={`${inp} w-24`} dir="ltr" inputMode="decimal" placeholder="%" value={pct} onChange={(e) => setPct(e.target.value)} />
+        <button type="button" disabled={!from || pct === '' || add.isPending} onClick={() => add.mutate()} className="min-h-[44px] px-4 rounded-xl bg-brand-600 text-white font-semibold disabled:opacity-50">{t('vatRates.add')}</button>
+      </div>
+    </div>
+  );
+}
+
 /** The tip buttons of the Pay window (imported from the old system's tips_values table when present). */
 function TipButtons() {
   const { t } = useTranslation();
@@ -59,6 +90,7 @@ export default function TipSettingsEditor() {
   return (
     <div className="space-y-4">
     <TipButtons />
+    <VatRates />
     <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 space-y-4 max-w-xl">
       <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('tipSplit.title')}</h2>
       <p className="text-sm text-gray-500 dark:text-gray-400">{t('tipSplit.help')}</p>

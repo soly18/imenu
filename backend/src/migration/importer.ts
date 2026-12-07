@@ -1,3 +1,4 @@
+import { vatRateAt } from '../services/vat';
 import bcrypt from 'bcryptjs';
 import fs from 'fs';
 import path from 'path';
@@ -41,7 +42,7 @@ const COLS = {
                sort: ['place', 'sortOrder', 'orderBy', 'sort', 'position'], active: ['groupActive', 'active', 'isActive'], image: ['imageName', 'groupImage'], parent: ['parentGroup'] },
   items:     { id: ['itemID', 'id'], group: ['ItemGroupID', 'groupID', 'itemGroupID', 'categoryID'], name: ['primeLang', 'itemName', 'name', 'itemPrimeLang'],
                name2: ['secLang', 'secondLang', 'secondaryLang'], price: ['price', 'OrdersPrice', 'itemPrice'], takeaway: ['takeawayPrice'],
-               vat: ['vatRate', 'vat', 'taxRate'], barcode: ['iBarcode', 'barcode', 'barCode'], sort: ['itemPlace', 'sortOrder', 'orderBy', 'sort', 'position'],
+               vat: ['vatShare', 'vatPart', 'vatPercent', 'vatPrc', 'vatRate', 'vat', 'taxRate', 'tvaPercent'], barcode: ['iBarcode', 'barcode', 'barCode'], sort: ['itemPlace', 'sortOrder', 'orderBy', 'sort', 'position'],
                active: ['itemActive', 'active', 'isActive'], image: ['ItemImage', 'imageName', 'itemImageName', 'picture'], color: ['itemColor'], available: ['available'] },
   employees: { id: ['EmployeeID', 'id'], name: ['empPrimeLang', 'empName', 'name'], pin: ['employeeIdent', 'pinCode', 'pin', 'empPassword', 'password', 'empCode', 'code'],
                active: ['EmployeeActive', 'active', 'isActive', 'enabled'], group: ['empGroupID'], mayOrder: ['mayOrder'] },
@@ -218,6 +219,35 @@ export async function importMasters(opts: {
     await deactivateMissing(r, 'table', seen, 'tables');
   }
 
+  // ── VAT rate history (legacy table: a date and a percent) ──
+  {
+    const r = blank('vatrates'); report.entities.push(r);
+    const t = findTable(profile, ['vat', 'vats', 'vat_rates', 'vatrates', 'vat_history', 'vathistory', 'tva', 'maam', 'taxes', 'taxrates', 'vat_table']) ?? profile.tables.find((x) => /vat|tva|maam|tax/i.test(x.name) && x.columns.some((c) => /date|time|from/i.test(c.name)) && x.columns.some((c) => /^(?!.*(date|time|id)).*/i.test(c.name) && /int|decimal|numeric|float|double/i.test(c.type)));
+    if (!t) r.notes.push('No legacy VAT-history table found (a table with a date and a percent). The built-in history is used: 17% before 1.1.2025, 18% from 1.1.2025. Edit it in Back Office → Settings → VAT.');
+    else {
+      r.source = t.name;
+      const dateCol = t.columns.find((c) => /date|time|from|start/i.test(c.name) && !/id$/i.test(c.name))?.name;
+      const pctCol = t.columns.find((c) => c.name !== dateCol && /int|decimal|numeric|float|double/i.test(c.type) && c.key !== 'PRI' && !/id$/i.test(c.name))?.name;
+      r.columns = { ...(dateCol ? { date: dateCol } : {}), ...(pctCol ? { percent: pctCol } : {}) };
+      if (!dateCol || !pctCol) r.notes.push(`Skipped: need a date and a percent column. Columns present: ${t.columns.map((c) => c.name).join(', ')}`);
+      else {
+        const rows = await q(`SELECT * FROM \`${t.name}\``); r.found = rows.length;
+        const days = new Map<string, number>();
+        for (const x of rows) {
+          const v = num(x[pctCol]); const d = x[dateCol] instanceof Date ? x[dateCol] : new Date(String(x[dateCol]));
+          if (!(v >= 0 && v <= 100) || Number.isNaN(d.getTime())) { r.skipped++; continue; }
+          days.set(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, v);
+        }
+        for (const [day, v] of days) {
+          if (!dryRun) await db.execute('INSERT INTO vat_rates (branch_id, effective_from, percent) VALUES (?,?,?) ON DUPLICATE KEY UPDATE percent = VALUES(percent)', [branchId, day, v]);
+          r.created++; sample(r, { from: day, percent: v });
+        }
+        if (days.size) r.notes.push('The VAT history is replaced by the legacy dates. Check it in Back Office → Settings → VAT.');
+      }
+    }
+  }
+  const vatNow = await vatRateAt(branchId, new Date(), db as any);
+
   // ── Menu groups + items ───────────────────────────────────────────────────
   const groups = await read('groups', 'menu groups');
   const groupIds = new Map<string, number>();
@@ -262,7 +292,9 @@ export async function importMasters(opts: {
       const gid = cols.group && groupIds.has(str(row[cols.group])) ? groupIds.get(str(row[cols.group]))! : await ensureFallback();
       if (!gid && !dryRun) { r.skipped++; continue; }
       const takeaway = cols.takeaway && Number.isFinite(num(row[cols.takeaway])) ? num(row[cols.takeaway]) : null;
-      const vat = cols.vat && Number.isFinite(num(row[cols.vat])) ? num(row[cols.vat]) : opts.defaultVat;
+      // the legacy item column is a SHARE of the VAT rate: 100 = full, 50 = half, 0 = exempt
+      const share = cols.vat && Number.isFinite(num(row[cols.vat])) ? Math.max(0, Math.min(100, num(row[cols.vat]))) : 100;
+      const vat = Math.round(vatNow * share) / 100;
       const name2 = cols.name2 ? str(row[cols.name2]) || null : null;
       const barcode = cols.barcode ? str(row[cols.barcode], 100) || null : null;
       const sort = cols.sort ? Math.round(num(row[cols.sort])) || 0 : 0;
@@ -270,8 +302,8 @@ export async function importMasters(opts: {
       const image = cols.image ? takeImage(row[cols.image], 'i', id) : null;
       seen.add(id);
       let nid = await map.get('item', id);
-      if (nid) { r.updated++; if (!dryRun) await db.execute('UPDATE menu_items SET group_id=?, name_primary=?, name_secondary=?, price=?, price_takeaway=?, vat_rate=?, barcode=?, sort_order=?, image_url=COALESCE(?, image_url), is_active=? WHERE id=?', [gid, name, name2, price, takeaway, vat, barcode, sort, image, active ? 1 : 0, nid]); }
-      else { r.created++; if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO menu_items (group_id, code, name_primary, name_secondary, price, price_takeaway, vat_rate, barcode, sort_order, image_url, is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [gid, `L${id}`, name, name2, price, takeaway, vat, barcode, sort, image, active ? 1 : 0]); nid = ins.insertId; } }
+      if (nid) { r.updated++; if (!dryRun) await db.execute('UPDATE menu_items SET group_id=?, name_primary=?, name_secondary=?, price=?, price_takeaway=?, vat_share=?, vat_rate=?, barcode=?, sort_order=?, image_url=COALESCE(?, image_url), is_active=? WHERE id=?', [gid, name, name2, price, takeaway, share, vat, barcode, sort, image, active ? 1 : 0, nid]); }
+      else { r.created++; if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO menu_items (group_id, code, name_primary, name_secondary, price, price_takeaway, vat_share, vat_rate, barcode, sort_order, image_url, is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [gid, `L${id}`, name, name2, price, takeaway, share, vat, barcode, sort, image, active ? 1 : 0]); nid = ins.insertId; } }
       if (nid) await map.set('item', id, nid);
       sample(r, { item: name, price });
     }

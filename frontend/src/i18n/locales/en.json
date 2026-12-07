@@ -414,9 +414,15 @@
     "cutShadow": "Remove shadow",
     "vat": "VAT %",
     "vatDefault": "default",
-    "vatExempt": "VAT-exempt (0%)",
+    "vatExempt": "Exempt (0%)",
     "vatExemptHint": "For vegetables, fruit and anything sold without VAT",
-    "vatHelp": "Leave empty for the normal VAT rate of the branch. 0 = exempt."
+    "vatHelp": "Leave empty for the normal VAT rate of the branch. 0 = exempt.",
+    "vatShare": "VAT share",
+    "vatFull": "Full",
+    "vatHalf": "Half",
+    "vatShareHelp": "100% = the full VAT rate (now in force), 50% = half the rate, 0% = no VAT (vegetables, fruit…).",
+    "vatApply": "Apply this VAT share to all dishes of this group",
+    "vatApplyConfirm": "Set the VAT share of every dish in this group to {{share}}%?"
   },
   "choices": {
     "required": "Required",
@@ -617,5 +623,12 @@
     "minusHint": "Minus sign: the amount is deducted from the order",
     "clear": "Clear the amount",
     "backspace": "Delete the last digit"
+  },
+  "vatRates": {
+    "title": "VAT rate",
+    "help": "The rate changes from a date; every order uses the rate in force on its day. Add a new row when the law changes.",
+    "current": "Rate in force today: {{pct}}%",
+    "add": "Add",
+    "deleteConfirm": "Delete this VAT row?"
   }
 }

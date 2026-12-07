@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
+import { vatRateAt, effectiveRate, shareIn } from '../services/vat';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import fs from 'fs';
 import path from 'path';
@@ -14,7 +15,7 @@ const isEditor = (req: AuthRequest) => ['admin', 'manager'].includes(req.user!.r
 router.get('/groups', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows] = await pool.execute(
     `SELECT id, name_primary AS namePrimary, name_secondary AS nameSecondary, name_ar AS nameAr, name_ru AS nameRu,
-            sort_order AS sortOrder, color, image_url AS imageUrl, icon, is_active AS isActive,
+            sort_order AS sortOrder, color, image_url AS imageUrl, icon, is_active AS isActive, vat_share AS vatShare,
             (SELECT GROUP_CONCAT(gp.function_id) FROM group_print_functions gp WHERE gp.group_id = menu_groups.id) AS functionIds
      FROM menu_groups WHERE branch_id = ? ${isEditor(req) && req.query.all ? '' : 'AND is_active = 1'} ORDER BY sort_order, id`,
     [req.user!.branchId]
@@ -32,7 +33,7 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows] = await pool.execute(
     `SELECT mi.id, mi.group_id AS groupId, mi.code, mi.name_primary AS namePrimary,
             mi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu, mi.price, mi.price_takeaway AS priceTakeaway,
-            mi.vat_rate AS vatRate,
+            mi.vat_share AS vatShare,
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = mi.id AND cg.is_active = 1) AS hasChoices,
             (SELECT GROUP_CONCAT(ig.group_id) FROM item_choice_groups ig WHERE ig.item_id = mi.id) AS choiceGroupIds,
             (SELECT GROUP_CONCAT(ip.function_id) FROM item_print_functions ip WHERE ip.item_id = mi.id) AS functionIds,
@@ -44,7 +45,8 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
      ORDER BY mi.sort_order, mi.name_primary`,
     params
   );
-  return res.json((rows as any[]).map((r) => ({ ...r, hasChoices: !!r.hasChoices, imagePop: !!r.imagePop })));
+  const rate = await vatRateAt(req.user!.branchId);
+  return res.json((rows as any[]).map((r) => ({ ...r, vatShare: Number(r.vatShare), vatPercent: effectiveRate(rate, Number(r.vatShare)), hasChoices: !!r.hasChoices, imagePop: !!r.imagePop })));
 });
 
 // GET /api/menu/items/:id/choices  → option groups of the item, each with its options
@@ -164,9 +166,6 @@ router.put('/items/:id/choice-groups', authenticate, requireRole('admin', 'manag
 });
 
 /** Replaces which printers an item / add-on is sent to (only printers of this branch count). */
-/** VAT rate from the form: 0 is a real rate (exempt), blank / invalid = not given. */
-const vatIn = (v: any): number | null => { if (v === '' || v == null) return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null; };
-
 async function setRouting(db: any, table: 'item_print_functions' | 'option_print_functions' | 'group_print_functions', col: 'item_id' | 'option_id' | 'group_id', id: number, functionIds: any, branchId: number) {
   if (!Array.isArray(functionIds)) return;
   const want = functionIds.map(Number).filter(Number.isInteger);
@@ -186,8 +185,8 @@ router.post('/groups', authenticate, requireRole('admin', 'manager'), async (req
   const b = req.body || {}; const name = clip(b.namePrimary, 100);
   if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
   const [r]: any = await pool.execute(
-    `INSERT INTO menu_groups (branch_id, name_primary, name_secondary, name_ar, name_ru, color, icon, sort_order) VALUES (?,?,?,?,?,?,?,?)`,
-    [req.user!.branchId, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0]);
+    `INSERT INTO menu_groups (branch_id, name_primary, name_secondary, name_ar, name_ru, color, icon, sort_order, vat_share) VALUES (?,?,?,?,?,?,?,?,?)`,
+    [req.user!.branchId, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0, shareIn(b.vatShare)]);
   await setRouting(pool, 'group_print_functions', 'group_id', r.insertId, b.functionIds, req.user!.branchId);
   return res.status(201).json({ id: r.insertId });
 });
@@ -197,12 +196,22 @@ router.put('/groups/:id', authenticate, requireRole('admin', 'manager'), async (
   const b = req.body || {}; const name = clip(b.namePrimary, 100);
   if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
   await pool.execute(
-    `UPDATE menu_groups SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, color=?, icon=?, sort_order=?, is_active=? WHERE id=? AND branch_id=?`,
-    [name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0,
+    `UPDATE menu_groups SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, color=?, icon=?, sort_order=?, vat_share=?, is_active=? WHERE id=? AND branch_id=?`,
+    [name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0, shareIn(b.vatShare),
      b.isActive === false ? 0 : 1, req.params.id, req.user!.branchId]);
   const [ownG]: any = await pool.execute('SELECT 1 FROM menu_groups WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
   if (ownG.length) await setRouting(pool, 'group_print_functions', 'group_id', Number(req.params.id), b.functionIds, req.user!.branchId);
   return res.json({ success: true });
+});
+
+// POST /api/menu/groups/:id/apply-vat — every dish of the group gets the group's VAT share
+router.post('/groups/:id/apply-vat', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const [g]: any = await pool.execute('SELECT vat_share AS s FROM menu_groups WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!g.length) return res.status(404).json({ code: 'NOT_FOUND' });
+  if (g[0].s == null) return res.status(400).json({ code: 'NO_VAT_SHARE' });
+  const share = Number(g[0].s), pct = effectiveRate(await vatRateAt(req.user!.branchId), share);
+  const [r]: any = await pool.execute('UPDATE menu_items SET vat_share = ?, vat_rate = ? WHERE group_id = ?', [share, pct, req.params.id]);
+  return res.json({ items: r.affectedRows, share });
 });
 
 // POST /api/menu/groups/:id/apply-printers — every dish of the group is sent to the group's stations (replaces what each dish had)
@@ -226,11 +235,14 @@ router.post('/items', authenticate, requireRole('admin', 'manager'), async (req:
   const [g]: any = await pool.execute('SELECT id FROM menu_groups WHERE id = ? AND branch_id = ?', [b.groupId, req.user!.branchId]);
   if (!g.length) return res.status(400).json({ code: 'BAD_GROUP' });
   const code = clip(b.code, 30) || `N${Date.now().toString(36).toUpperCase()}`;
+  const [[gs]]: any = await pool.execute('SELECT vat_share AS s FROM menu_groups WHERE id = ? AND branch_id = ?', [b.groupId, req.user!.branchId]);
+  const share = shareIn(b.vatShare) ?? (gs?.s != null ? Number(gs.s) : 100);       // a new dish starts with its group's VAT share
+  const pct = effectiveRate(await vatRateAt(req.user!.branchId), share);
   const [r]: any = await pool.execute(
-    `INSERT INTO menu_items (group_id, code, name_primary, name_secondary, name_ar, name_ru, price, price_takeaway, vat_rate, barcode, icon, sort_order)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO menu_items (group_id, code, name_primary, name_secondary, name_ar, name_ru, price, price_takeaway, vat_share, vat_rate, barcode, icon, sort_order)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [b.groupId, code, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
-     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), vatIn(b.vatRate) ?? 17, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0]);
+     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), share, pct, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0]);
   if (Array.isArray(b.functionIds)) await setRouting(pool, 'item_print_functions', 'item_id', r.insertId, b.functionIds, req.user!.branchId);
   else await pool.execute('INSERT INTO item_print_functions (item_id, function_id) SELECT ?, gp.function_id FROM group_print_functions gp JOIN print_functions p ON p.id = gp.function_id WHERE gp.group_id = ? AND p.is_active = 1', [r.insertId, b.groupId]);   // a new dish starts with its group's stations
   return res.status(201).json({ id: r.insertId });
@@ -244,10 +256,10 @@ router.put('/items/:id', authenticate, requireRole('admin', 'manager'), async (r
   await pool.execute(
     `UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id AND mg.branch_id = ?
         SET mi.group_id = COALESCE(?, mi.group_id), mi.name_primary=?, mi.name_secondary=?, mi.name_ar=?, mi.name_ru=?, mi.price=?, mi.price_takeaway=?,
-            mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.updated_at=NOW()
+            mi.vat_share=COALESCE(?, mi.vat_share), mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.updated_at=NOW()
       WHERE mi.id = ?`,
     [req.user!.branchId, b.groupId || null, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
-     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), vatIn(b.vatRate),
+     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), shareIn(b.vatShare), shareIn(b.vatShare) == null ? null : effectiveRate(await vatRateAt(req.user!.branchId), shareIn(b.vatShare)!),
      clip(b.barcode, 100), iconOf(b.icon), b.isActive === false ? 0 : 1, Number(b.sortOrder) || 0, req.params.id]);
   const [own]: any = await pool.execute('SELECT 1 FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mi.id = ? AND mg.branch_id = ?', [req.params.id, req.user!.branchId]);
   if (own.length) await setRouting(pool, 'item_print_functions', 'item_id', Number(req.params.id), b.functionIds, req.user!.branchId);

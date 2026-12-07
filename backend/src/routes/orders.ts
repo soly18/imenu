@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { getPeriodStart } from '../services/eodReport';
+import { vatRateAt, effectiveRate } from '../services/vat';
 import { printTickets } from '../services/bonPrinter';
 import { itemFunctions, optionFunctions, splitByFunction, toPrinters, optionIdsOf } from '../services/printRouting';
 
@@ -165,7 +166,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   if (!(quantity > 0)) return res.status(400).json({ error: 'Quantity must be positive' });
 
   const [menu]: any = await pool.execute(
-    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_rate
+    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_share
      FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id
      WHERE mi.id = ? AND mi.is_active = 1 AND mg.branch_id = ?`,
     [menuItemId, req.user!.branchId]
@@ -183,7 +184,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
     `INSERT INTO order_items (order_id, menu_item_id, name_primary, name_secondary, quantity, unit_price, total_price, notes, vat_rate)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [req.params.id, m.id, m.name_primary, m.name_secondary, quantity, m.price,
-     round2(Number(m.price) * quantity), notes || null, m.vat_rate]
+     round2(Number(m.price) * quantity), notes || null, effectiveRate(await vatRateAt(req.user!.branchId), Number(m.vat_share))]
   );
   const orderItemId = itemRes.insertId;
   for (const o of options) {
@@ -206,7 +207,7 @@ router.post('/:id/items/general', authenticate, async (req: AuthRequest, res: Re
   const name = String(req.body?.name ?? '').trim().slice(0, 100) || 'General item';
   const note = req.body?.note ? String(req.body.note).trim().slice(0, 250) : null;
   let vat = 0;
-  if (req.body?.vat !== false) { const [[b]]: any = await pool.execute('SELECT vat_rate AS v FROM branches WHERE id = ?', [req.user!.branchId]); vat = Number(b?.v ?? 17); }
+  if (req.body?.vat !== false) vat = await vatRateAt(req.user!.branchId);
   const [r]: any = await pool.execute(
     `INSERT INTO order_items (order_id, menu_item_id, name_primary, quantity, unit_price, total_price, notes, vat_rate, sent_to_kitchen) VALUES (?, NULL, ?, 1, ?, ?, ?, ?, 1)`,
     [req.params.id, name, amount, amount, note, vat]);

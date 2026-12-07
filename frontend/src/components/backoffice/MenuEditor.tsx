@@ -56,7 +56,7 @@ export default function MenuEditor({ mode }: { mode: Mode }) {
             <span className="min-w-0 flex-1">
               <span className="block font-semibold text-gray-900 dark:text-gray-100 truncate">{localName(r, i18n.language)}</span>
               <span className="block text-xs text-gray-400 truncate">
-                {mode === 'items' ? `₪${Number(r.price).toFixed(2)} · ${localName(groups.find((g: any) => g.id === r.groupId), i18n.language)}${r.vatRate != null && Number(r.vatRate) === 0 ? ' · ' + t('menuEditor.vatExempt') : ''}` : (r.nameSecondary || '')}
+                {mode === 'items' ? `₪${Number(r.price).toFixed(2)} · ${localName(groups.find((g: any) => g.id === r.groupId), i18n.language)}${r.vatShare != null && Number(r.vatShare) === 0 ? ' · ' + t('menuEditor.vatExempt') : ''}` : (r.nameSecondary || '')}
               </span>
             </span>
             {(r.isActive === false || r.isActive === 0) && <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300">{t('menuEditor.hidden')}</span>}
@@ -76,8 +76,22 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
   const [f, setF] = useState({
     namePrimary: row.namePrimary || '', nameSecondary: row.nameSecondary || '', nameAr: row.nameAr || '', nameRu: row.nameRu || '',
     icon: row.icon || '', color: row.color || '', groupId: row.groupId || groups[0]?.id || 0,
-    price: row.price ?? '', vatRate: row.vatRate == null ? '' : String(Number(row.vatRate)), priceTakeaway: row.priceTakeaway ?? '', barcode: row.barcode || '', isActive: row.isActive !== false && row.isActive !== 0,
+    price: row.price ?? '', vatShare: row.vatShare == null ? (row.id ? '100' : '') : String(Number(row.vatShare)), priceTakeaway: row.priceTakeaway ?? '', barcode: row.barcode || '', isActive: row.isActive !== false && row.isActive !== 0,
   });
+  const vatField = (
+    <div>
+      <span className={label}>{t('menuEditor.vatShare')}</span>
+      <div className="flex items-center gap-2 flex-wrap">
+        <input className={`${field} !w-24`} dir="ltr" inputMode="decimal" value={f.vatShare} placeholder={mode === 'groups' ? '—' : '100'} onChange={(e) => set('vatShare', e.target.value)} />
+        <span className="text-gray-500">%</span>
+        {[['100', 'menuEditor.vatFull'], ['50', 'menuEditor.vatHalf'], ['0', 'menuEditor.vatExempt']].map(([v, k]) => (
+          <button key={v} type="button" aria-pressed={f.vatShare === v} onClick={() => set('vatShare', v)} title={t('menuEditor.vatExemptHint')}
+            className={`min-h-[44px] px-4 rounded-xl border text-sm font-semibold ${f.vatShare === v ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{t(k)}</button>
+        ))}
+      </div>
+      <p className="text-xs text-gray-400 mt-1">{t('menuEditor.vatShareHelp')}</p>
+    </div>
+  );
   const [image, setImage] = useState<string | null>(row.imageUrl || null);       // saved picture (URL)
   const [pending, setPending] = useState<string | null>(null);                    // new picture (data URL), uploaded on save
   const [removeImg, setRemoveImg] = useState(false);
@@ -212,15 +226,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
             <div><span className={label}>{t('menuEditor.barcode')}</span><input className={field} dir="ltr" value={f.barcode} onChange={(e) => set('barcode', e.target.value)} /></div>
             <div><span className={label}>{t('menuEditor.price')}</span><input className={field} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => set('price', e.target.value)} /></div>
             <div><span className={label}>{t('menuEditor.takeawayPrice')}</span><input className={field} dir="ltr" inputMode="decimal" value={f.priceTakeaway} onChange={(e) => set('priceTakeaway', e.target.value)} /></div>
-            <div className="col-span-full">
-              <span className={label}>{t('menuEditor.vat')}</span>
-              <div className="flex items-center gap-2 flex-wrap">
-                <input className={`${field} !w-24`} dir="ltr" inputMode="decimal" value={f.vatRate} placeholder={t('menuEditor.vatDefault')} onChange={(e) => set('vatRate', e.target.value)} />
-                <button type="button" aria-pressed={f.vatRate !== '' && Number(f.vatRate) === 0} onClick={() => set('vatRate', Number(f.vatRate) === 0 && f.vatRate !== '' ? '' : '0')} title={t('menuEditor.vatExemptHint')}
-                  className={`min-h-[44px] px-4 rounded-xl border text-sm font-semibold ${f.vatRate !== '' && Number(f.vatRate) === 0 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{t('menuEditor.vatExempt')}</button>
-              </div>
-              <p className="text-xs text-gray-400 mt-1">{t('menuEditor.vatHelp')}</p>
-            </div>
+            <div className="col-span-full">{vatField}</div>
           </div>
         ) : (
           <div><span className={label}>{t('menuEditor.color')}</span>
@@ -230,6 +236,18 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
             </div></div>
         )}
 
+        {mode === 'groups' && (
+          <div className="space-y-2">
+            {vatField}
+            {!isNew && f.vatShare !== '' && (
+              <button type="button" disabled={busy} onClick={async () => {
+                if (!window.confirm(t('menuEditor.vatApplyConfirm', { share: f.vatShare }))) return;
+                try { await menuApi.updateGroup(row.id, { ...f, color: f.color || null, icon: f.icon || null, functionIds }); const r = await menuApi.applyGroupVat(row.id); toast.success(t('printers.applied', { n: r.items })); }
+                catch { toast.error(t('menuEditor.err.generic')); }
+              }} className="min-h-[44px] px-4 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 font-semibold disabled:opacity-50">{t('menuEditor.vatApply')}</button>
+            )}
+          </div>
+        )}
         <PrinterPicker value={functionIds} onChange={setFunctionIds} followLabel={mode === 'groups' ? t('printers.groupHint') : undefined} />
         {mode === 'groups' && !isNew && (
           <button type="button" disabled={busy} onClick={async () => {

@@ -182,3 +182,11 @@ Model (same as the old program): **item / add-on / group → print function** (K
 A printer of type "Network printer" prints every ticket it receives (new, change, cancel) on paper, in addition to showing it on its KDS tab. The bon is drawn as a picture (Noto Sans fonts in `backend/assets/fonts`, SIL OFL) and sent as an ESC/POS raster image with a partial cut, so Hebrew, Arabic and Russian are right on any printer. Paper width: 80 mm (576 dots, default), 72 mm, 58 mm. One bon per printer per send (several dishes on one paper); a retry after 1.5 s; a ticket that could not be printed shows "The bon was not printed" with a **Print again** button on the KDS. **The server must be able to reach the printer's IP** (same network): run the server in the restaurant, or use a small print relay if the server is in the cloud (not built yet).
 
 Bon language is a setting of each printer (Back Office → Printers → printer → "Bon language": Hebrew, English, Arabic, Russian, or "Same as the app" = the language of the device that sent the order): dish and add-on names use their Arabic / Russian / second-language name when it exists (otherwise the main name), and the header words are translated. Printing it again later keeps the same language.
+
+
+## VAT: rate history and per-dish share
+
+- **Rate history** (Back Office → Settings → VAT rate): a table of *effective date + percent*. An order/item uses the rate in force on its day (latest row whose date is on or before it). Created automatically: 17% (until 31.12.2024) and 18% from 1.1.2025 – check it. When the law changes just add a row; old orders keep the rate they were sold with.
+- **VAT share per dish**: 100% = the full rate, 50% = half the rate (18% → 9%), 0% = exempt. Set in the dish editor (Full / Half / Exempt buttons or any number).
+- **Groups**: a group has an optional VAT share; new dishes in the group start with it, and **Apply this VAT share to all dishes of this group** sets every dish of the group at once (like the printers button).
+- **Import**: the legacy item VAT column is read as a *share* (0–100); the legacy table with a date and a percent (name containing vat/tva/maam/tax) is read as the rate history. If your table is not recognised the preview shows the columns – send them and the mapping is added.
