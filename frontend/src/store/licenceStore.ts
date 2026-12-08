@@ -12,7 +12,7 @@ const CACHE_KEY = 'imenu.licence';
 const GRACE_MS = 14 * 24 * 3600 * 1000;      // keep working this long when the console can't be reached
 
 export type LicenceStatus = 'allowed' | 'blocked' | 'expired' | 'pending';
-interface Cached { status: LicenceStatus; message: string; contact: 'ok' | 'fail' | null; contactError: string; licenceUntil: string | null; features: Record<string, boolean>; at: number }
+interface Cached { status: LicenceStatus; message: string; licenceUntil: string | null; features: Record<string, boolean>; at: number }
 
 const rd = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const wr = (k: string, v: string) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ignore */ } };
@@ -24,7 +24,7 @@ export const setEnrol = (v: string) => wr(ENROL_KEY, v.trim().toUpperCase());
 
 interface State {
   enabled: boolean; checked: boolean;
-  status: LicenceStatus; message: string; licenceUntil: string | null; features: Record<string, boolean>;
+  status: LicenceStatus; message: string; contact: 'ok' | 'fail' | null; contactError: string; licenceUntil: string | null; features: Record<string, boolean>;
   check: () => Promise<void>;
 }
 
