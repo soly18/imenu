@@ -31,7 +31,7 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 // ── Security & Middleware ─────────────────────────────────────────────────
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));   // pictures (/uploads) are loaded by the APK from another origin
 // Who may call the API from a browser/WebView: the configured front-end(s), the installed Android app
 // (Capacitor serves it from http://localhost) and pages opened from another device on the local network.
 // Auth is by bearer token (no cookies), so this does not widen access to data.
