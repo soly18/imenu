@@ -1,12 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import ServerDialog from './ServerDialog';
 import { useTranslation } from 'react-i18next';
-import { useLicenceStore } from '@/store/licenceStore';
+import { getConsoleUrl, getEnrol, useLicenceStore } from '@/store/licenceStore';
 import { getDeviceId } from '@/api/client';
 
 /** Wraps the whole app. A device the supplier has blocked / not approved / whose licence ended sees only this screen. */
 export default function LicenceGate({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const { enabled, status, message, check } = useLicenceStore();
+  const [serverOpen, setServerOpen] = useState(false);
 
   useEffect(() => {
     check();
@@ -25,6 +27,10 @@ export default function LicenceGate({ children }: { children: React.ReactNode })
         {message && <p className="text-sm text-gray-600 dark:text-gray-300">{message}</p>}
         <p className="text-xs text-gray-400">{t('licence.deviceId')}: <span className="font-mono" dir="ltr">{getDeviceId().slice(0, 8)}</span></p>
         <button onClick={check} className="w-full min-h-[48px] rounded-xl bg-brand-500 text-white font-semibold">{t('licence.retry')}</button>
+        <button onClick={() => setServerOpen(true)} className="w-full min-h-[44px] text-xs text-gray-500 dark:text-gray-400 underline">
+          🌐 {t('server.supplier')}: <bdi dir="ltr">{getConsoleUrl() || '—'}</bdi>{getEnrol() ? <bdi dir="ltr"> · {getEnrol()}</bdi> : null}
+        </button>
+        {serverOpen && <ServerDialog onClose={() => setServerOpen(false)} />}
       </div>
     </div>
   );
