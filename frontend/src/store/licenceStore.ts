@@ -12,7 +12,7 @@ const CACHE_KEY = 'imenu.licence';
 const GRACE_MS = 14 * 24 * 3600 * 1000;      // keep working this long when the console can't be reached
 
 export type LicenceStatus = 'allowed' | 'blocked' | 'expired' | 'pending';
-interface Cached { status: LicenceStatus; message: string; licenceUntil: string | null; features: Record<string, boolean>; at: number }
+interface Cached { status: LicenceStatus; message: string; contact: 'ok' | 'fail' | null; contactError: string; licenceUntil: string | null; features: Record<string, boolean>; at: number }
 
 const rd = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const wr = (k: string, v: string) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ignore */ } };
@@ -44,7 +44,7 @@ async function deviceInfo() {
 
 export const useLicenceStore = create<State>((set, get) => ({
   enabled: !!getConsoleUrl(), checked: false,
-  status: 'allowed', message: '', licenceUntil: null, features: {},
+  status: 'allowed', message: '', contact: null, contactError: '', licenceUntil: null, features: {},
 
   check: async () => {
     const url = getConsoleUrl().replace(/\/+$/, '');
@@ -62,8 +62,9 @@ export const useLicenceStore = create<State>((set, get) => ({
       const j = await r.json();
       const c: Cached = { status: j.status, message: j.message || '', licenceUntil: j.licenceUntil, features: j.features || {}, at: Date.now() };
       wr(CACHE_KEY, JSON.stringify(c));
-      set({ checked: true, status: c.status, message: c.message, licenceUntil: c.licenceUntil, features: c.features });
-    } catch {
+      set({ checked: true, contact: 'ok', contactError: '', status: c.status, message: c.message, licenceUntil: c.licenceUntil, features: c.features });
+    } catch (e: any) {
+      set({ contact: 'fail', contactError: String(e?.name === 'AbortError' ? 'timeout' : e?.message || e).slice(0, 80) });
       // Console unreachable (offline): carry on with the last answer for a while.
       const c = readCache();
       if (c && Date.now() - c.at < GRACE_MS) {

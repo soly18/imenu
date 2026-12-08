@@ -122,6 +122,7 @@ export default function LoginPage() {
         <button onClick={() => setServerOpen(true)} className="mt-4 w-full min-h-[44px] text-xs text-gray-400 dark:text-gray-500 hover:text-gray-600">
           🌐 {t('server.title')}: <bdi dir="ltr">{getServerUrl() || t('server.sameSite')}</bdi>
         </button>
+        <p className="mt-2 text-center text-[11px] text-gray-400" dir="ltr">{__APP_BUILD__}</p>
         {serverOpen && <ServerDialog onClose={() => setServerOpen(false)} />}
       </div>
     </div>

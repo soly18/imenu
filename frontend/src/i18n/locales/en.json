@@ -372,7 +372,10 @@
     "expired": "Licence expired",
     "pending": "Waiting for approval",
     "deviceId": "Device ID",
-    "retry": "Check again"
+    "retry": "Check again",
+    "reached": "Console answered",
+    "notReached": "Console not reachable",
+    "usingCache": "showing the last saved answer"
   },
   "menuEditor": {
     "newGroup": "New group",

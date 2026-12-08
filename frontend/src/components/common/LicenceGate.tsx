@@ -7,7 +7,7 @@ import { getDeviceId } from '@/api/client';
 /** Wraps the whole app. A device the supplier has blocked / not approved / whose licence ended sees only this screen. */
 export default function LicenceGate({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
-  const { enabled, status, message, check } = useLicenceStore();
+  const { enabled, status, message, check, contact, contactError } = useLicenceStore();
   const [serverOpen, setServerOpen] = useState(false);
 
   useEffect(() => {
@@ -30,6 +30,10 @@ export default function LicenceGate({ children }: { children: React.ReactNode })
         <button onClick={() => setServerOpen(true)} className="w-full min-h-[44px] text-xs text-gray-500 dark:text-gray-400 underline">
           🌐 {t('server.supplier')}: <bdi dir="ltr">{getConsoleUrl() || '—'}</bdi>{getEnrol() ? <bdi dir="ltr"> · {getEnrol()}</bdi> : null}
         </button>
+        <p className={`text-xs ${contact === 'ok' ? 'text-green-600' : 'text-red-600'}`}>
+          {contact === 'ok' ? `✅ ${t('licence.reached')}` : contact === 'fail' ? `❌ ${t('licence.notReached')} (${contactError}) — ${t('licence.usingCache')}` : '…'}
+        </p>
+        <p className="text-[11px] text-gray-400" dir="ltr">{__APP_BUILD__}</p>
         {serverOpen && <ServerDialog onClose={() => setServerOpen(false)} />}
       </div>
     </div>
