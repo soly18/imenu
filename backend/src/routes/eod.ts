@@ -4,6 +4,8 @@ import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import {
   buildReport, dbNow, getPeriodStart, round2, DECLARABLE_METHODS,
 } from '../services/eodReport';
+import { printReport } from '../services/reportPrint';
+import { langOf } from '../services/documents';
 import type {
   EodStatus, EodOpenOrder, ZReportListItem, EodReport,
 } from '@imenu25/shared';
@@ -279,6 +281,36 @@ router.get('/z/:id', authenticate, MANAGERS, async (req: AuthRequest, res: Respo
   const data = rows[0].report_data;
   const report: EodReport = typeof data === 'string' ? JSON.parse(data) : data; // MariaDB returns text
   return res.json({ id: rows[0].id, report });
+});
+
+/** Sends a report to the thermal printer chosen for it (Back Office -> Documents). The browser's print dialog does not exist inside the Android app. */
+async function printAndReply(res: Response, branchId: number, report: EodReport, req: AuthRequest) {
+  try {
+    const r = await printReport(branchId, report, langOf(req.body?.lang), Number(req.body?.terminalId) || null);
+    return res.json({ status: 'printed', printerName: r.printerName });
+  } catch (e: any) {
+    const msg = String(e?.message || e);
+    return res.status(msg === 'NO_PRINTER' ? 409 : 502).json({ status: 'error', code: msg === 'NO_PRINTER' ? 'NO_PRINTER' : 'PRINT_FAILED', error: msg });
+  }
+}
+
+// POST /api/eod/x/print  — print the live X report
+router.post('/x/print', authenticate, MANAGERS, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId;
+  const now = await dbNow(pool);
+  const report: EodReport = await buildReport(pool, {
+    kind: 'X', branchId, from: await getPeriodStart(pool, branchId), to: now,
+    generatedBy: await employeeName(pool, req.user!.employeeId), generatedAt: now,
+  });
+  return printAndReply(res, branchId, report, req);
+});
+
+// POST /api/eod/z/:id/print  — print (again) a closed Z report
+router.post('/z/:id/print', authenticate, MANAGERS, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute('SELECT report_data FROM z_reports WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!rows.length) return res.status(404).json({ error: 'Z report not found' });
+  const data = rows[0].report_data;
+  return printAndReply(res, req.user!.branchId, typeof data === 'string' ? JSON.parse(data) : data, req);
 });
 
 export default router;

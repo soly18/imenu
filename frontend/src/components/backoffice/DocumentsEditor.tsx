@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { documentsApi, type DocSettings, type MessagingSettings, type DocType } from '@/api';
+import { documentsApi, type DocSettings, type MessagingSettings, type PrintType } from '@/api';
 
 const card = 'bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 space-y-3 max-w-3xl';
 const inp = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
@@ -34,7 +34,7 @@ function Types({ st }: { st: DocSettings }) {
   const { t } = useTranslation(); const qc = useQueryClient();
   const [rows, setRows] = useState(st.types);
   useEffect(() => setRows(st.types), [st.types]);
-  const set = (type: DocType, patch: any) => setRows((p) => p.map((r) => (r.type === type ? { ...r, ...patch } : r)));
+  const set = (type: PrintType, patch: any) => setRows((p) => p.map((r) => (r.type === type ? { ...r, ...patch } : r)));
   const save = useMutation({ mutationFn: () => documentsApi.saveSettings({ types: rows }), onSuccess: () => { toast.success(t('common.save')); qc.invalidateQueries({ queryKey: ['doc-settings'] }); }, onError: () => toast.error(t('common.error')) });
   return (
     <div className={card}>
@@ -44,7 +44,7 @@ function Types({ st }: { st: DocSettings }) {
         <div key={r.type} className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="font-semibold text-gray-900 dark:text-gray-100">{t(`docs.type.${r.type}`)}</span>
-            <Check on={r.enabled} set={(v) => set(r.type, { enabled: v })} label={t('docs.enabled')} />
+            {r.kind !== 'report' && <Check on={r.enabled} set={(v) => set(r.type, { enabled: v })} label={t('docs.enabled')} />}
           </div>
           <div className="grid sm:grid-cols-4 gap-3 items-end">
             <div className="sm:col-span-2"><span className={lab}>{t('docs.defaultPrinter')}</span>
@@ -53,10 +53,10 @@ function Types({ st }: { st: DocSettings }) {
                 {st.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select></div>
             <div><span className={lab}>{t('docs.copies')}</span><input className={inp} dir="ltr" inputMode="numeric" value={r.copies} onChange={(e) => set(r.type, { copies: Number(e.target.value) || 1 })} /></div>
-            <div><span className={lab}>{t('docs.nextNo')}</span><input className={inp} dir="ltr" inputMode="numeric" value={r.startNo} onChange={(e) => set(r.type, { startNo: Number(e.target.value) || 1 })} /></div>
+            {r.kind !== 'report' && <div><span className={lab}>{t('docs.nextNo')}</span><input className={inp} dir="ltr" inputMode="numeric" value={r.startNo} onChange={(e) => set(r.type, { startNo: Number(e.target.value) || 1 })} /></div>}
           </div>
           {(r.type === 'receipt' || r.type === 'invoice_receipt') && <Check on={r.autoPrint} set={(v) => set(r.type, { autoPrint: v })} label={t('docs.autoPrint')} />}
-          <p className="text-xs text-gray-400">{t('docs.lastNo', { n: r.lastNo })}</p>
+          {r.kind !== 'report' && <p className="text-xs text-gray-400">{t('docs.lastNo', { n: r.lastNo })}</p>}
         </div>
       ))}
       {!st.printers.length && <p className="text-sm text-amber-600">{t('docs.noPrinters')}</p>}
@@ -67,7 +67,7 @@ function Types({ st }: { st: DocSettings }) {
 
 function Devices({ st }: { st: DocSettings }) {
   const { t } = useTranslation(); const qc = useQueryClient();
-  const [map, setMap] = useState<Record<number, Partial<Record<DocType, number>>>>({});
+  const [map, setMap] = useState<Record<number, Partial<Record<PrintType, number>>>>({});
   useEffect(() => setMap(Object.fromEntries(st.terminals.map((x) => [x.id, { ...x.map }]))), [st.terminals]);
   const types = st.types.filter((x) => x.enabled);
   const save = useMutation({

@@ -210,3 +210,9 @@ Bon language is a setting of each printer (Back Office → Printers → printer 
 - Host `https://api.pulseem.com`, header `APIKey`. SMS: `POST /api/v1/SmsApi/SendSms` with body `{sendId, isAsync, smsSendData:{fromNumber, toNumberList, referenceList, textList}}` (the data is nested – a flat body is answered with "Invalid From Number").
 - The sender (name such as *Analyza*, or a number) must be verified in Pulseem → API Settings → *Verification of number to send*.
 - WhatsApp: `POST /api/v1/WhatsappApi/SendWhatsAppChat` with `{sendId, waSendData:{fromNumber, toNumberList, textMessage}}`; `fromNumber` is your verified WhatsApp number in international format (setting *WhatsApp sender number*). Free text works only inside the 24-hour chat window; to start a conversation use `/api/v1/WhatsappApi/SendWhatsAppTemplate` (`waSendData:{templateId, fromNumber, variables, toNumberList}`) with an approved template.
+
+## X / Z reports on the thermal printer
+
+The Print button on the Reports page used the browser's print dialog, which does not exist inside the Android app.
+It now sends the report to the printer chosen in **Back Office → Documents**: **X report** and **Z report** appear next to the
+documents (default printer, copies, and "Where to print — per device"). A closed Z report can be printed again from History.

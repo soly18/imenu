@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import type { PaymentMethod } from '@imenu25/shared';
-import { eodApi, ordersApi } from '@/api';
+import { eodApi, ordersApi, deviceTerminal } from '@/api';
 import ReportView from '@/components/eod/ReportView';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
 
@@ -153,6 +153,12 @@ export default function ReportsPage() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const status = useQuery({ queryKey: ['eod-status'], queryFn: eodApi.status, refetchInterval: 15_000 });
+  // Printed by the server on the thermal printer chosen in Back Office -> Documents (window.print() does nothing inside the Android app)
+  const printNow = useMutation({
+    mutationFn: () => (tab === 'history' && openZ !== null ? eodApi.printZ(openZ, i18n.language, deviceTerminal.get()) : eodApi.printX(i18n.language, deviceTerminal.get())),
+    onSuccess: (r) => toast.success(t('eod.printed', { name: r.printerName || '' })),
+    onError: (e: any) => toast.error(e?.response?.data?.code === 'NO_PRINTER' ? t('eod.noPrinter') : t('eod.printFailed')),
+  });
   const x = useQuery({ queryKey: ['eod-x'], queryFn: eodApi.x, enabled: tab === 'x', refetchInterval: 30_000 });
 
   const runZ = useMutation({
@@ -185,7 +191,7 @@ export default function ReportsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 no-print">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('eod.title')}</h1>
         <div className="flex gap-2">
-          <button onClick={() => window.print()} title={t('hints.print')} className="pos-btn px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">
+          <button onClick={() => printNow.mutate()} disabled={printNow.isPending} title={t('hints.print')} className="pos-btn px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">
             🖨️ {t('eod.print')}
           </button>
           <button onClick={() => { setConfirmZ(true); }} className="pos-btn px-4 bg-red-600 text-white hover:bg-red-700">

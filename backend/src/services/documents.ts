@@ -4,6 +4,9 @@ import { BonLine, renderBon, escposRaster, sendToPrinter } from './bonPrinter';
 
 export const DOC_TYPES = ['receipt', 'invoice_receipt', 'invoice', 'delivery_note'] as const;
 export type DocType = typeof DOC_TYPES[number];
+/** Reports that use the same "where to print" choice (per type default + per device) but are not numbered documents. */
+export const REPORT_TYPES = ['x_report', 'z_report'] as const;
+export const PRINTABLE_TYPES: readonly string[] = [...DOC_TYPES, ...REPORT_TYPES];
 export type Lang = 'he' | 'en' | 'ar' | 'ru';
 export const langOf = (v: any): Lang => (v === 'en' || v === 'ar' || v === 'ru' ? v : 'he');
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -19,6 +22,7 @@ const L: Record<Lang, any> = {
   ar: { types: { receipt: 'إيصال', invoice_receipt: 'فاتورة ضريبية / إيصال', invoice: 'فاتورة ضريبية', delivery_note: 'مستند تسليم' }, no: 'رقم', date: 'التاريخ', order: 'طلب', table: 'طاولة', customer: 'الزبون', taxId: 'رقم ضريبي', taxIdBiz: 'رقم ضريبي', qty: 'الكمية', subtotal: 'المجموع الفرعي', discount: 'خصم', total: 'المجموع', net: 'قبل الضريبة', vat: 'ضريبة القيمة المضافة', paid: 'مدفوع', exempt: 'معفى', alloc: 'رقم التخصيص', received: 'تم استلام', forOrder: 'عن الطلب', methods: { cash: 'نقداً', credit_card: 'بطاقة ائتمان', cheque: 'شيك', voucher: 'قسيمة', tab_client: 'حساب الزبون', member_points: 'نقاط', gift_card: 'بطاقة هدية' }, msg: 'مستندك' },
   ru: { types: { receipt: 'Квитанция', invoice_receipt: 'Налоговый счёт-квитанция', invoice: 'Налоговый счёт', delivery_note: 'Накладная' }, no: '№', date: 'Дата', order: 'Заказ', table: 'Стол', customer: 'Клиент', taxId: 'Налоговый №', taxIdBiz: 'Налоговый №', qty: 'Кол-во', subtotal: 'Подытог', discount: 'Скидка', total: 'Итого', net: 'Без НДС', vat: 'НДС', paid: 'Оплачено', exempt: 'Без НДС', alloc: 'Номер аллокации', received: 'Получено', forOrder: 'За заказ', methods: { cash: 'Наличные', credit_card: 'Карта', cheque: 'Чек', voucher: 'Ваучер', tab_client: 'Счёт клиента', member_points: 'Баллы', gift_card: 'Подарочная карта' }, msg: 'Ваш документ' },
 };
+export const methodName = (lang: Lang, m: string): string => L[lang].methods[m] || m;
 export const docName = (lang: Lang, type: string) => L[lang].types[type] || type;
 const pick = (lang: Lang, p: string, s?: string | null, ar?: string | null, ru?: string | null) => (lang === 'ar' ? ar : lang === 'ru' ? ru : lang === 'en' ? s : null) || p;
 export const money = (n: number) => (Number(n) < 0 ? '-' : '') + Math.abs(Number(n)).toFixed(2);
@@ -161,7 +165,7 @@ export async function printDocument(docId: number, branchId: number, printerId: 
 }
 
 /** The printer for a document type on a device: the device's own choice, else the type's default. */
-export async function resolvePrinter(branchId: number, type: DocType, terminalId?: number | null): Promise<number | null> {
+export async function resolvePrinter(branchId: number, type: string, terminalId?: number | null): Promise<number | null> {
   if (terminalId) {
     const [t]: any = await pool.execute('SELECT printer_id FROM document_terminal_printers WHERE branch_id = ? AND terminal_id = ? AND doc_type = ?', [branchId, terminalId, type]);
     if (t.length) return t[0].printer_id;

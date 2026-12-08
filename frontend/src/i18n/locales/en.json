@@ -217,7 +217,10 @@
     "table": "Table",
     "order": "Order",
     "itemDiscount": "Dish discount",
-    "vatExempt": "Exempt"
+    "vatExempt": "Exempt",
+    "printed": "Sent to printer: {{name}}",
+    "noPrinter": "No printer chosen for this report. Set it in Back Office → Documents.",
+    "printFailed": "The printer did not answer. Check it is on."
   },
   "orders": {
     "title": "Orders",
@@ -661,7 +664,9 @@
       "receipt": "Receipt",
       "invoice_receipt": "Tax invoice / receipt",
       "invoice": "Tax invoice",
-      "delivery_note": "Delivery note"
+      "delivery_note": "Delivery note",
+      "x_report": "X report (shift totals)",
+      "z_report": "Z report (end of day)"
     },
     "business": "Business details on documents",
     "businessHelp": "Printed at the top of every document. The tax ID must be filled in.",

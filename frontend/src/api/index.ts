@@ -139,6 +139,8 @@ export const eodApi = {
     api.post('/eod/declaration', { declarations }).then(r => r.data),
   runZ: () => api.post<{ id: number; report: EodReport }>('/eod/z').then(r => r.data),
   zList: () => api.get<ZReportListItem[]>('/eod/z').then(r => r.data),
+  printX: (lang: string, terminalId?: number | null) => api.post<{ status: string; printerName: string | null }>('/eod/x/print', { lang, terminalId }).then(r => r.data),
+  printZ: (id: number, lang: string, terminalId?: number | null) => api.post<{ status: string; printerName: string | null }>(`/eod/z/${id}/print`, { lang, terminalId }).then(r => r.data),
   zGet: (id: number) => api.get<{ id: number; report: EodReport }>(`/eod/z/${id}`).then(r => r.data),
 };
 
@@ -182,8 +184,10 @@ export const kitchenApi = {
 // ── Documents (receipt, invoice-receipt, tax invoice, delivery note) ──
 export interface AutoDoc { id: number; type: DocType; number: number; printed: boolean; printerName: string | null; error?: string }
 export type DocType = 'receipt' | 'invoice_receipt' | 'invoice' | 'delivery_note';
+/** What can have a chosen printer: the documents plus the X / Z reports. */
+export type PrintType = DocType | 'x_report' | 'z_report';
 export interface DocSettings {
-  types: { type: DocType; enabled: boolean; printerId: number | null; autoPrint: boolean; copies: number; startNo: number; lastNo: number }[];
+  types: { type: PrintType; kind?: 'document' | 'report'; enabled: boolean; printerId: number | null; autoPrint: boolean; copies: number; startNo: number; lastNo: number }[];
   printers: { id: number; name: string }[];
   terminals: { id: number; name: string; map: Partial<Record<DocType, number>> }[];
   business: { name: string; legalName: string; taxId: string; address: string; phone: string; email: string; footer: string };
@@ -191,7 +195,7 @@ export interface DocSettings {
 export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; waFrom: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string }
 export const documentsApi = {
   settings: () => api.get<DocSettings>('/documents/settings').then(r => r.data),
-  saveSettings: (d: { types?: any[]; business?: any; terminalPrinters?: { terminalId: number; type: DocType; printerId: number | null }[] }) => api.put('/documents/settings', d).then(r => r.data),
+  saveSettings: (d: { types?: any[]; business?: any; terminalPrinters?: { terminalId: number; type: PrintType; printerId: number | null }[] }) => api.put('/documents/settings', d).then(r => r.data),
   messaging: () => api.get<MessagingSettings & { defaults: Partial<MessagingSettings> }>('/documents/messaging').then(r => r.data),
   saveMessaging: (d: Partial<MessagingSettings>) => api.put('/documents/messaging', d).then(r => r.data),
   testMessaging: (channel: 'sms' | 'whatsapp', phone: string) => api.post<{ ok: boolean; status: number; response: string }>('/documents/messaging/test', { channel, phone }).then(r => r.data),

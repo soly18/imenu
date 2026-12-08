@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
-import { resolvePrinter, DOC_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money } from '../services/documents';
+import { resolvePrinter, DOC_TYPES, REPORT_TYPES, PRINTABLE_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money } from '../services/documents';
 import { loadSettings, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
 const router = Router();
@@ -19,8 +19,8 @@ router.get('/settings', authenticate, async (req: AuthRequest, res: Response) =>
   const [[br]]: any = await pool.execute('SELECT name, legal_name, tax_id, address, phone, email, doc_footer FROM branches WHERE id = ?', [b]);
   const [last]: any = await pool.execute('SELECT doc_type, MAX(seq) AS m FROM documents WHERE branch_id = ? GROUP BY doc_type', [b]);
   return res.json({
-    types: DOC_TYPES.map((t) => { const r = rows.find((x: any) => x.doc_type === t); const l = last.find((x: any) => x.doc_type === t);
-      return { type: t, enabled: r ? !!r.enabled : true, printerId: r?.printer_id ?? null, autoPrint: r ? !!r.auto_print : t === 'invoice_receipt', copies: r?.copies ?? 1, startNo: r?.start_no ?? 1, lastNo: l ? Number(l.m) : 0 }; }),
+    types: [...DOC_TYPES, ...REPORT_TYPES].map((t) => { const r = rows.find((x: any) => x.doc_type === t); const l = last.find((x: any) => x.doc_type === t);
+      return { type: t, enabled: r ? !!r.enabled : true, printerId: r?.printer_id ?? null, kind: (REPORT_TYPES as readonly string[]).includes(t) ? 'report' : 'document', autoPrint: r ? !!r.auto_print : t === 'invoice_receipt', copies: r?.copies ?? 1, startNo: r?.start_no ?? 1, lastNo: l ? Number(l.m) : 0 }; }),
     printers,
     terminals: terms.map((x: any) => ({ id: x.id, name: x.name, map: Object.fromEntries(tp.filter((m: any) => m.terminal_id === x.id).map((m: any) => [m.doc_type, m.printer_id])) })),
     business: { name: br.name, legalName: br.legal_name || '', taxId: br.tax_id || '', address: br.address || '', phone: br.phone || '', email: br.email || '', footer: br.doc_footer || '' },
@@ -30,7 +30,7 @@ router.get('/settings', authenticate, async (req: AuthRequest, res: Response) =>
 router.put('/settings', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const b = req.user!.branchId, body = req.body || {};
   for (const t of body.types || []) {
-    if (!DOC_TYPES.includes(t.type)) continue;
+    if (!PRINTABLE_TYPES.includes(t.type)) continue;
     const printerId = t.printerId ? Number(t.printerId) : null;
     if (printerId) { const [ok]: any = await pool.execute("SELECT 1 FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network'", [printerId, b]); if (!ok.length) return res.status(400).json({ code: 'BAD_PRINTER' }); }
     await pool.execute(
@@ -39,7 +39,7 @@ router.put('/settings', authenticate, MGR, async (req: AuthRequest, res: Respons
       [b, t.type, t.enabled === false ? 0 : 1, printerId, t.autoPrint ? 1 : 0, Math.max(1, Math.min(5, Number(t.copies) || 1)), Math.max(1, Math.round(Number(t.startNo) || 1))]);
   }
   for (const m of body.terminalPrinters || []) {
-    if (!DOC_TYPES.includes(m.type) || !Number(m.terminalId)) continue;
+    if (!PRINTABLE_TYPES.includes(m.type) || !Number(m.terminalId)) continue;
     const [tk]: any = await pool.execute('SELECT id FROM terminals WHERE id = ? AND branch_id = ?', [m.terminalId, b]); if (!tk.length) continue;
     if (!m.printerId) { await pool.execute('DELETE FROM document_terminal_printers WHERE branch_id = ? AND terminal_id = ? AND doc_type = ?', [b, m.terminalId, m.type]); continue; }
     const [pk]: any = await pool.execute("SELECT id FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network'", [m.printerId, b]); if (!pk.length) return res.status(400).json({ code: 'BAD_PRINTER' });
