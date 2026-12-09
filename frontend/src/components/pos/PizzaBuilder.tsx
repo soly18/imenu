@@ -32,7 +32,7 @@ export default function PizzaBuilder({ item, slices: n, pricing, groups, initial
   const base = Number(item.price ?? item.unitPrice) || 0;
   const extra = Object.entries(applied).reduce((s, [id, sl]) => { const o = optById(Number(id)); return s + (o ? fee(o, sl.length) : 0); }, 0);
 
-  const toggleSlice = (i: number) => setSelected((s) => (s.includes(i) ? (s.length > 1 ? s.filter((x) => x !== i) : s) : [...s, i].sort((a, b) => a - b)));
+  const toggleSlice = (i: number) => setSelected((s) => s.length >= n ? [i] : (s.includes(i) ? (s.length > 1 ? s.filter((x) => x !== i) : s) : [...s, i].sort((a, b) => a - b)));
   const covers = (id: number) => selected.every((i) => applied[id]?.includes(i));
   const touches = (id: number) => selected.some((i) => applied[id]?.includes(i));
 
