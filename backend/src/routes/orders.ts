@@ -1,3 +1,4 @@
+import { sliceFee, normalizeSlices, parseSlices } from '../services/pizza';
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
@@ -166,7 +167,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu,
             oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice,
             oi.discount_type AS discountType, oi.discount_value AS discountValue, oi.discount_amount AS discountAmount, oi.discount_label AS discountLabel,
-            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate,
+            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate, mi.is_pizza AS isPizza, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
             (SELECT MAX(kt.created_at) FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id) AS printedAt,
             (SELECT kt.print_status FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id AND kt.print_status IS NOT NULL ORDER BY kt.id DESC LIMIT 1) AS printStatus,
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = oi.menu_item_id AND cg.is_active = 1) AS hasChoices
@@ -176,14 +177,14 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   );
   const [choiceRows]: any = await pool.execute(
     `SELECT oic.order_item_id AS orderItemId, oic.choice_id AS choiceId,
-            oic.name_primary AS namePrimary, co.name_secondary AS nameSecondary, co.name_ar AS nameAr, co.name_ru AS nameRu, oic.extra_price AS extraPrice
+            oic.name_primary AS namePrimary, co.name_secondary AS nameSecondary, co.name_ar AS nameAr, co.name_ru AS nameRu, oic.extra_price AS extraPrice, oic.slices AS slices, oic.slice_total AS sliceTotal
      FROM order_item_choices oic JOIN order_items oi ON oi.id = oic.order_item_id
      LEFT JOIN choice_options co ON co.id = oic.choice_id
      WHERE oi.order_id = ?`,
     [req.params.id]
   );
-  for (const it of items) it.choices = choiceRows.filter((c: any) => c.orderItemId === it.id);
-  for (const it of items) { it.discountAmount = Number(it.discountAmount || 0); it.discountValue = it.discountValue == null ? null : Number(it.discountValue); it.hasChoices = !!it.hasChoices; it.sentToKitchen = !!it.sentToKitchen; it.kitchenDirty = !!it.kitchenDirty; }
+  for (const it of items) it.choices = choiceRows.filter((c: any) => c.orderItemId === it.id).map((c: any) => ({ ...c, slices: parseSlices(c.slices), sliceTotal: c.sliceTotal == null ? null : Number(c.sliceTotal) }));
+  for (const it of items) { it.discountAmount = Number(it.discountAmount || 0); it.discountValue = it.discountValue == null ? null : Number(it.discountValue); it.hasChoices = !!it.hasChoices; it.isPizza = !!it.isPizza; it.pizzaSlices = it.isPizza ? Number(it.pizzaSlices) || 8 : null; it.sentToKitchen = !!it.sentToKitchen; it.kitchenDirty = !!it.kitchenDirty; }
   // the line price shown includes its paid options (stored total_price stays the base price × quantity; recalcOrder adds the options)
   for (const it of items) it.totalPrice = round2(Number(it.totalPrice) + it.choices.reduce((n: number, c: any) => n + Number(c.extraPrice || 0), 0) * Number(it.quantity));
 
@@ -255,8 +256,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   const m = menu[0];
 
   // Validate the selected options against the item's option groups (mandatory / max rules) before creating the line
-  const picked: number[] = (Array.isArray(choices) ? choices : []).map((c: any) => Number(c.choiceId ?? c)).filter((n: number) => Number.isInteger(n));
-  const chk = await pickOptions(m.id, picked);
+  const chk = await pickOptions(m.id, toPicks(choices));
   if ('error' in chk) return res.status(400).json(chk.error);
   const options = chk.options;
 
@@ -267,11 +267,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
      round2(Number(m.price) * quantity), notes || null, effectiveRate(await vatRateAt(req.user!.branchId), Number(m.vat_share))]
   );
   const orderItemId = itemRes.insertId;
-  for (const o of options) {
-    await pool.execute(
-      `INSERT INTO order_item_choices (order_item_id, choice_id, name_primary, extra_price) VALUES (?, ?, ?, ?)`,
-      [orderItemId, o.id, o.name_primary, o.extra_price]);
-  }
+  for (const o of options) await insertChoice(orderItemId, o);
 
   await recalcOrder(req.params.id);
   return res.status(201).json({ id: orderItemId });
@@ -320,8 +316,7 @@ router.put('/:id/items/:itemId/choices', authenticate, async (req: AuthRequest, 
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const [rows]: any = await pool.execute('SELECT id, menu_item_id AS menuItemId, sent_to_kitchen AS sent FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0', [req.params.itemId, req.params.id]);
   if (!rows.length) return res.status(404).json({ error: 'Item not found' });
-  const picked: number[] = (Array.isArray(req.body?.choices) ? req.body.choices : []).map((c: any) => Number(c.choiceId ?? c)).filter((n: number) => Number.isInteger(n));
-  const chk = await pickOptions(rows[0].menuItemId, picked);
+  const chk = await pickOptions(rows[0].menuItemId, toPicks(req.body?.choices));
   if ('error' in chk) return res.status(400).json(chk.error);
   // a line the kitchen already has: remember what they were told, and flag the line as changed until it is sent again
   if (rows[0].sent) {
@@ -330,7 +325,7 @@ router.put('/:id/items/:itemId/choices', authenticate, async (req: AuthRequest, 
     await pool.execute('UPDATE order_items SET kitchen_qty = quantity WHERE id = ? AND kitchen_qty IS NULL', [rows[0].id]);
   }
   await pool.execute('DELETE FROM order_item_choices WHERE order_item_id = ?', [rows[0].id]);
-  for (const o of chk.options) await pool.execute('INSERT INTO order_item_choices (order_item_id, choice_id, name_primary, extra_price) VALUES (?, ?, ?, ?)', [rows[0].id, o.id, o.name_primary, o.extra_price]);
+  for (const o of chk.options) await insertChoice(rows[0].id, o);
   await refreshDirty(rows[0].id);
   await recalcOrder(req.params.id);
   return res.json({ success: true });
@@ -556,15 +551,16 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
  * Recalculate order totals. Prices include VAT: VAT is extracted per item using that
  * item's own rate, then scaled down by any order-level discount.
  */
-type Snap = { optionId?: number | null; namePrimary: string; nameSecondary: string | null; nameAr: string | null; nameRu: string | null; extraPrice: number }[];
+type Snap = { optionId?: number | null; namePrimary: string; nameSecondary: string | null; nameAr: string | null; nameRu: string | null; extraPrice: number; slices?: number[] | null; sliceTotal?: number | null }[];
 /** Current add-ons of an order line as a small JSON-able list (what the kitchen compares against). */
 async function currentChoices(orderItemId: number): Promise<Snap> {
   const [rows]: any = await pool.execute(
-    `SELECT oic.choice_id AS optionId, oic.name_primary AS namePrimary, co.name_secondary AS nameSecondary, co.name_ar AS nameAr, co.name_ru AS nameRu, oic.extra_price AS extraPrice
+    `SELECT oic.choice_id AS optionId, oic.name_primary AS namePrimary, co.name_secondary AS nameSecondary, co.name_ar AS nameAr, co.name_ru AS nameRu, oic.extra_price AS extraPrice, oic.slices AS slices, oic.slice_total AS sliceTotal
        FROM order_item_choices oic LEFT JOIN choice_options co ON co.id = oic.choice_id WHERE oic.order_item_id = ? ORDER BY oic.id`, [orderItemId]);
-  return rows.map((r: any) => ({ ...r, extraPrice: Number(r.extraPrice) }));
+  return rows.map((r: any) => ({ ...r, extraPrice: Number(r.extraPrice), slices: parseSlices(r.slices), sliceTotal: r.sliceTotal == null ? null : Number(r.sliceTotal) }));
 }
-const sameSnap = (a: Snap, b: Snap) => JSON.stringify(a.map((x) => x.namePrimary).sort()) === JSON.stringify(b.map((x) => x.namePrimary).sort());
+const snapKey = (x: Snap[number]) => x.namePrimary + (x.slices && x.sliceTotal && x.slices.length < x.sliceTotal ? '@' + x.slices.join(',') : '');
+const sameSnap = (a: Snap, b: Snap) => JSON.stringify(a.map(snapKey).sort()) === JSON.stringify(b.map(snapKey).sort());
 
 
 /** Marks a sent line as changed when its quantity or add-ons differ from what the kitchen was last told. */
@@ -575,17 +571,31 @@ async function refreshDirty(orderItemId: number) {
   await pool.execute('UPDATE order_items SET kitchen_dirty = ? WHERE id = ?', [changed ? 1 : 0, orderItemId]);
 }
 
-/** Checks picked option ids against the item's option groups (mandatory / max-allowed) and returns the valid option rows. */
-async function pickOptions(menuItemId: number, picked: number[]): Promise<{ options: any[] } | { error: { code: string; groupId: number } }> {
+type Pick = { choiceId: number; slices?: number[] };
+const toPicks = (v: any): Pick[] => (Array.isArray(v) ? v : []).map((c: any) => ({ choiceId: Number(c?.choiceId ?? c), slices: Array.isArray(c?.slices) ? c.slices.map(Number) : undefined })).filter((p: Pick) => Number.isInteger(p.choiceId));
+
+/** Checks the picked add-ons against the item's option groups (mandatory / max-allowed) and returns the valid option rows.
+ *  On a pizza each add-on also says which slices it covers; its price follows the pizza's pricing mode (the server works it out, never the client). */
+async function pickOptions(menuItemId: number, picks: Pick[]): Promise<{ options: any[] } | { error: { code: string; groupId: number } }> {
   const [groups]: any = await pool.execute(
     `SELECT cg.id, cg.is_mandatory AS mandatory, cg.max_allowed AS maxAllowed
        FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = ? AND cg.is_active = 1`, [menuItemId]);
+  const ids = [...new Set(picks.map((p) => p.choiceId))];
   const options: any[] = [];
-  if (picked.length) {
+  if (ids.length) {
     const [rows]: any = await pool.query(
-      `SELECT co.id, co.group_id AS groupId, co.name_primary, co.extra_price FROM choice_options co
-        JOIN item_choice_groups ig ON ig.group_id = co.group_id AND ig.item_id = ? WHERE co.id IN (?) AND co.is_active = 1`, [menuItemId, picked]);
-    options.push(...rows);
+      `SELECT co.id, co.group_id AS groupId, co.name_primary, co.extra_price, co.price_half AS priceHalf, co.price_quarter AS priceQuarter FROM choice_options co
+        JOIN item_choice_groups ig ON ig.group_id = co.group_id AND ig.item_id = ? WHERE co.id IN (?) AND co.is_active = 1`, [menuItemId, ids]);
+    const [[pz]]: any = await pool.execute('SELECT is_pizza AS isPizza, pizza_slices AS slices, pizza_pricing AS pricing FROM menu_items WHERE id = ?', [menuItemId]);
+    const n = pz?.isPizza ? Math.max(2, Number(pz.slices) || 8) : 0;
+    for (const o of rows) {
+      if (!n) { options.push(o); continue; }
+      // every pick of this add-on adds its slices; the add-on is one line covering the union
+      const set = new Set<number>(); for (const p of picks.filter((x) => x.choiceId === o.id)) for (const i of normalizeSlices(p.slices, n)) set.add(i);
+      const slices = [...set].sort((a, b) => a - b);
+      options.push({ ...o, slices: slices.join(','), slice_total: n,
+        extra_price: sliceFee(pz.pricing || 'proportional', Number(o.extra_price), o.priceHalf == null ? null : Number(o.priceHalf), o.priceQuarter == null ? null : Number(o.priceQuarter), n, slices.length) });
+    }
   }
   for (const g of groups) {
     const n = options.filter((o) => o.groupId === g.id).length;
@@ -594,6 +604,9 @@ async function pickOptions(menuItemId: number, picked: number[]): Promise<{ opti
   }
   return { options };
 }
+const insertChoice = (orderItemId: number, o: any) => pool.execute(
+  'INSERT INTO order_item_choices (order_item_id, choice_id, name_primary, extra_price, slices, slice_total) VALUES (?, ?, ?, ?, ?, ?)',
+  [orderItemId, o.id, o.name_primary, o.extra_price, o.slices ?? null, o.slice_total ?? null]);
 
 async function recalcOrder(orderId: string | number) {
   const [lines]: any = await pool.execute(

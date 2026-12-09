@@ -1,3 +1,4 @@
+import { withPart } from '@/utils/pizza';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -33,7 +34,7 @@ export default function KitchenPage() {
   const stationName = (id: number | null) => printers.find((p) => p.id === id)?.name;
   const openCount = (id: number | null) => tickets.filter((x) => !x.doneAt && x.printerId === id).length;
 
-  const names = (list: Opt[] | null) => (list || []).map((o) => localName(o, lng));
+  const names = (list: Opt[] | null) => (list || []).map((o: any) => withPart(t, localName(o, lng), o));
 
   const Card = ({ k }: { k: any }) => {
     const oldN = names(k.oldChoices), newN = names(k.newChoices);

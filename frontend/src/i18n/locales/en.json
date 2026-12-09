@@ -430,7 +430,21 @@
     "vatHalf": "Half",
     "vatShareHelp": "100% = the full VAT rate (now in force), 50% = half the rate, 0% = no VAT (vegetables, fruit…).",
     "vatApply": "Apply this VAT share to all dishes of this group",
-    "vatApplyConfirm": "Set the VAT share of every dish in this group to {{share}}%?"
+    "vatApplyConfirm": "Set the VAT share of every dish in this group to {{share}}%?",
+    "pizza": "Pizza",
+    "isPizza": "This dish is a pizza",
+    "pizzaSlices": "Slices the pizza is cut into",
+    "pizzaPricing": "Price of an add-on on part of the pizza",
+    "pricing": {
+      "proportional": "Proportional to the part",
+      "per_part": "A price typed for whole / half / quarter",
+      "same": "Same price for any part"
+    },
+    "pricingHelp": {
+      "proportional": "An add-on costing ₪8 costs ₪4 on a half and ₪2 on a quarter.",
+      "per_part": "Type the whole, half and quarter price on each add-on (Back Office → Options). A missing price falls back to half / quarter of the whole price.",
+      "same": "An add-on costs its full price even when it covers only one slice."
+    }
   },
   "choices": {
     "required": "Required",
@@ -451,7 +465,27 @@
     "edit": "Change options",
     "alreadySent": "Already sent to the kitchen — it can't be changed",
     "changedResend": "Changed — send to kitchen",
-    "picture": "Picture / icon of this option"
+    "picture": "Picture / icon of this option",
+    "pizzaFields": "Pizza prices and look",
+    "priceHalf": "Price on a half",
+    "priceQuarter": "Price on a quarter",
+    "topping": "Looks like",
+    "toppingAuto": "Automatic (from the name)",
+    "toppings": {
+      "olives": "Olives",
+      "mushrooms": "Mushrooms",
+      "onion": "Onion",
+      "pepperoni": "Pepperoni / salami",
+      "corn": "Corn",
+      "pepper": "Peppers",
+      "tomato": "Tomato",
+      "pineapple": "Pineapple",
+      "cheese": "Cheese",
+      "basil": "Basil",
+      "anchovy": "Anchovies",
+      "jalapeno": "Jalapeño",
+      "bacon": "Bacon / ham"
+    }
   },
   "kitchen": {
     "new": "New",
@@ -758,5 +792,22 @@
       "delivery": "Delivery",
       "bar": "Bar"
     }
+  },
+  "pizza": {
+    "whole": "Whole pizza",
+    "slices": "Slices",
+    "part": {
+      "right": "Half right",
+      "left": "Half left",
+      "tr": "Quarter top right",
+      "br": "Quarter bottom right",
+      "bl": "Quarter bottom left",
+      "tl": "Quarter top left"
+    },
+    "tapHint": "Tap slices on the pizza, or a part below, then tap the add-ons to put on that part",
+    "editing": "Part",
+    "free": "free",
+    "limit": "At most {{n}} in \"{{name}}\"",
+    "summary": "What is where"
   }
 }

@@ -1,3 +1,4 @@
+import { TOPPINGS } from '@/utils/pizza';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -101,6 +102,15 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
               <input className={field} dir="ltr" placeholder={t('menuEditor.nameRu')} value={o.nameRu || ''} onChange={(e) => setOpt(i, 'nameRu', e.target.value)} />
               <input className={field} dir="ltr" inputMode="decimal" aria-label={t('choices.extraPrice')} placeholder="+₪" value={o.extraPrice} onChange={(e) => setOpt(i, 'extraPrice', e.target.value)} />
               <button type="button" aria-label={t('common.delete')} onClick={() => setOpts((p) => p.filter((_, j) => j !== i))} className="w-11 h-11 flex items-center justify-center text-red-600"><Trash2 className="w-5 h-5" strokeWidth={1.75} /></button>
+              <div className="col-span-full grid grid-cols-2 sm:grid-cols-3 gap-2 items-end rounded-xl border border-dashed border-gray-300 dark:border-gray-600 p-2">
+                <p className="col-span-full text-xs font-semibold text-gray-500 dark:text-gray-400">🍕 {t('choices.pizzaFields')}</p>
+                <div><span className="block text-xs text-gray-500 mb-1">{t('choices.priceHalf')}</span><input className={field} dir="ltr" inputMode="decimal" placeholder="₪" value={o.priceHalf ?? ''} onChange={(e) => setOpt(i, 'priceHalf', e.target.value)} /></div>
+                <div><span className="block text-xs text-gray-500 mb-1">{t('choices.priceQuarter')}</span><input className={field} dir="ltr" inputMode="decimal" placeholder="₪" value={o.priceQuarter ?? ''} onChange={(e) => setOpt(i, 'priceQuarter', e.target.value)} /></div>
+                <div className="col-span-2 sm:col-span-1"><span className="block text-xs text-gray-500 mb-1">{t('choices.topping')}</span>
+                  <select className={field} value={o.topping || ''} onChange={(e) => setOpt(i, 'topping', e.target.value)}>
+                    <option value="">{t('choices.toppingAuto')}</option>{TOPPINGS.map((k) => <option key={k} value={k}>{t(`choices.toppings.${k}`)}</option>)}
+                  </select></div>
+              </div>
               <div className="col-span-full"><PrinterPicker value={parseIds(o.functionIds)} onChange={(v) => setOpt(i, 'functionIds', v)} followLabel={t('printers.followItem')} /></div>
               </div>
             </div>

@@ -77,6 +77,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
     namePrimary: row.namePrimary || '', nameSecondary: row.nameSecondary || '', nameAr: row.nameAr || '', nameRu: row.nameRu || '',
     icon: row.icon || '', color: row.color || '', groupId: row.groupId || groups[0]?.id || 0,
     price: row.price ?? '', vatShare: row.vatShare == null ? (row.id ? '100' : '') : String(Number(row.vatShare)), priceTakeaway: row.priceTakeaway ?? '', barcode: row.barcode || '', isActive: row.isActive !== false && row.isActive !== 0,
+    isPizza: !!row.isPizza, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
   });
   const vatField = (
     <div>
@@ -227,6 +228,26 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
             <div><span className={label}>{t('menuEditor.price')}</span><input className={field} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => set('price', e.target.value)} /></div>
             <div><span className={label}>{t('menuEditor.takeawayPrice')}</span><input className={field} dir="ltr" inputMode="decimal" value={f.priceTakeaway} onChange={(e) => set('priceTakeaway', e.target.value)} /></div>
             <div className="col-span-full">{vatField}</div>
+            <div className="col-span-full rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-3">
+              <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100">
+                <input type="checkbox" className="w-5 h-5" checked={f.isPizza} onChange={(e) => set('isPizza', e.target.checked)} /> 🍕 {t('menuEditor.isPizza')}
+              </label>
+              {f.isPizza && (
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div><span className={label}>{t('menuEditor.pizzaSlices')}</span>
+                    <div className="flex gap-2 flex-wrap">
+                      {[4, 6, 8, 10, 12].map((n) => <button key={n} type="button" aria-pressed={f.pizzaSlices === String(n)} onClick={() => set('pizzaSlices', String(n))}
+                        className={`min-h-[44px] min-w-[44px] px-3 rounded-xl border text-sm font-semibold ${f.pizzaSlices === String(n) ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{n}</button>)}
+                      <input className={`${field} !w-20`} dir="ltr" inputMode="numeric" value={f.pizzaSlices} onChange={(e) => set('pizzaSlices', e.target.value.replace(/\D/g, '').slice(0, 2))} />
+                    </div></div>
+                  <div><span className={label}>{t('menuEditor.pizzaPricing')}</span>
+                    <select className={field} value={f.pizzaPricing} onChange={(e) => set('pizzaPricing', e.target.value)}>
+                      {['proportional', 'per_part', 'same'].map((m) => <option key={m} value={m}>{t(`menuEditor.pricing.${m}`)}</option>)}
+                    </select>
+                    <p className="text-xs text-gray-400 mt-1">{t(`menuEditor.pricingHelp.${f.pizzaPricing}`)}</p></div>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div><span className={label}>{t('menuEditor.color')}</span>

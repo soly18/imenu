@@ -16,6 +16,8 @@ import { localName } from '@/utils/localName';
 import { mediaUrl } from '@/api/client';
 import MenuThumb from '@/components/common/MenuThumb';
 import ChoicePicker from '@/components/common/ChoicePicker';
+import PizzaBuilder, { type PizzaPick } from '@/components/pos/PizzaBuilder';
+import { withPart } from '@/utils/pizza';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
 
 /** whole shekels when the amount is whole, otherwise with agorot */
@@ -57,7 +59,7 @@ function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
       <div className="mt-0.5 space-y-0.5 min-w-0">
         {item.menuItemId == null && item.notes && <p className="text-xs text-gray-500 dark:text-gray-400 break-words italic">“{item.notes}”</p>}
         {item.vatRate != null && Number(item.vatRate) === 0 && <p className="text-xs text-gray-400" title={t('hints.noVat')}>{t('general.noVatShort')}</p>}
-        {item.choices?.length > 0 && <p className="text-xs text-gray-400 break-words">{item.choices.map((c: any) => localName(c, i18n.language)).join(', ')}</p>}
+        {item.choices?.length > 0 && <p className="text-xs text-gray-400 break-words">{item.choices.map((c: any) => withPart(t, localName(c, i18n.language), c)).join(', ')}</p>}
         {item.printedAt && (
           <p className={`text-xs flex flex-wrap items-center gap-x-1 ${item.printStatus === 'failed' ? 'font-semibold text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}
              title={item.printStatus === 'failed' ? t('hints.printFailed') : t('hints.printed')}>
@@ -240,7 +242,7 @@ export default function PosPage() {
   };
   const [picking, setPicking] = useState<{ item: MenuItem; groups: any[] } | null>(null);
 
-  const addToOrder = async (item: MenuItem, choices: number[] = []) => {
+  const addToOrder = async (item: MenuItem, choices: (number | PizzaPick)[] = []) => {
     try {
       let currentOrderId = orderId;
       if (!currentOrderId) {
@@ -248,7 +250,7 @@ export default function PosPage() {
         currentOrderId = res.id as number;
         setOrderId(currentOrderId);
       }
-      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: 1, unitPrice: item.price, choices: choices.map((choiceId) => ({ choiceId })) });
+      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: 1, unitPrice: item.price, choices: choices.map((c) => (typeof c === 'number' ? { choiceId: c } : c)) });
       await refresh(currentOrderId);
     } catch {
       toast.error(t('common.error'));
@@ -345,15 +347,27 @@ export default function PosPage() {
         </DragScroll>
       </div>
 
-      {editing && <ChoicePicker item={editing.line} groups={editing.groups} initial={(editing.line.choices || []).map((c: any) => c.choiceId)} confirmLabel={t('common.save')}
-        onCancel={() => setEditing(null)}
-        onConfirm={async (ids) => {
-          const line = editing.line; setEditing(null);
-          try { await ordersApi.setItemChoices(orderId!, line.id, ids); await refresh(orderId!); }
-          catch { toast.error(t('common.error')); }
-        }} />}
-      {picking && <ChoicePicker item={picking.item} groups={picking.groups} onCancel={() => setPicking(null)}
-        onConfirm={(ids) => { const it = picking.item; setPicking(null); addToOrder(it, ids); }} />}
+      {editing && (editing.line.isPizza
+        ? <PizzaBuilder item={editing.line} slices={editing.line.pizzaSlices || 8} pricing={editing.line.pizzaPricing || 'proportional'} groups={editing.groups}
+            initial={(editing.line.choices || []).map((c: any) => ({ choiceId: c.choiceId, slices: c.slices || [] }))} confirmLabel={t('common.save')}
+            onCancel={() => setEditing(null)}
+            onConfirm={async (picks) => {
+              const line = editing.line; setEditing(null);
+              try { await ordersApi.setItemChoices(orderId!, line.id, picks); await refresh(orderId!); }
+              catch { toast.error(t('common.error')); }
+            }} />
+        : <ChoicePicker item={editing.line} groups={editing.groups} initial={(editing.line.choices || []).map((c: any) => c.choiceId)} confirmLabel={t('common.save')}
+            onCancel={() => setEditing(null)}
+            onConfirm={async (ids) => {
+              const line = editing.line; setEditing(null);
+              try { await ordersApi.setItemChoices(orderId!, line.id, ids); await refresh(orderId!); }
+              catch { toast.error(t('common.error')); }
+            }} />)}
+      {picking && (picking.item.isPizza
+        ? <PizzaBuilder item={picking.item} slices={picking.item.pizzaSlices || 8} pricing={picking.item.pizzaPricing || 'proportional'} groups={picking.groups} onCancel={() => setPicking(null)}
+            onConfirm={(picks) => { const it = picking.item; setPicking(null); addToOrder(it, picks); }} />
+        : <ChoicePicker item={picking.item} groups={picking.groups} onCancel={() => setPicking(null)}
+            onConfirm={(ids) => { const it = picking.item; setPicking(null); addToOrder(it, ids); }} />)}
 
       {!cartOpen && (
         <button onClick={() => setCartOpen(true)}

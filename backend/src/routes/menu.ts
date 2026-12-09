@@ -1,3 +1,4 @@
+import { PIZZA_PRICING } from '../services/pizza';
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { vatRateAt, effectiveRate, shareIn } from '../services/vat';
@@ -37,7 +38,7 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = mi.id AND cg.is_active = 1) AS hasChoices,
             (SELECT GROUP_CONCAT(ig.group_id) FROM item_choice_groups ig WHERE ig.item_id = mi.id) AS choiceGroupIds,
             (SELECT GROUP_CONCAT(ip.function_id) FROM item_print_functions ip WHERE ip.item_id = mi.id) AS functionIds,
-            mi.is_combo AS isCombo, mi.is_pizza AS isPizza,
+            mi.is_combo AS isCombo, mi.is_pizza AS isPizza, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
             mi.weight_item AS weightItem, mi.barcode, mi.image_url AS imageUrl, mi.image_pop AS imagePop, mi.icon, mi.is_active AS isActive, mi.sort_order AS sortOrder
      FROM menu_items mi
      JOIN menu_groups mg ON mg.id = mi.group_id
@@ -46,7 +47,7 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
     params
   );
   const rate = await vatRateAt(req.user!.branchId);
-  return res.json((rows as any[]).map((r) => ({ ...r, vatShare: Number(r.vatShare), vatPercent: effectiveRate(rate, Number(r.vatShare)), hasChoices: !!r.hasChoices, imagePop: !!r.imagePop })));
+  return res.json((rows as any[]).map((r) => ({ ...r, vatShare: Number(r.vatShare), vatPercent: effectiveRate(rate, Number(r.vatShare)), hasChoices: !!r.hasChoices, imagePop: !!r.imagePop, isPizza: !!r.isPizza, pizzaSlices: r.isPizza ? Number(r.pizzaSlices) || 8 : null, pizzaPricing: r.pizzaPricing || 'proportional' })));
 });
 
 // GET /api/menu/items/:id/choices  → option groups of the item, each with its options
@@ -64,10 +65,10 @@ async function withOptions(groups: any[], includeInactive: boolean) {
   if (!groups.length) return groups;
   const [opts]: any = await pool.query(
     `SELECT id, group_id AS groupId, name_primary AS namePrimary, name_secondary AS nameSecondary, name_ar AS nameAr, name_ru AS nameRu,
-            extra_price AS extraPrice, image_url AS imageUrl, icon, is_active AS isActive,
+            extra_price AS extraPrice, price_half AS priceHalf, price_quarter AS priceQuarter, topping, image_url AS imageUrl, icon, is_active AS isActive,
             (SELECT GROUP_CONCAT(cp.function_id) FROM option_print_functions cp WHERE cp.option_id = choice_options.id) AS functionIds
        FROM choice_options WHERE group_id IN (?) ${includeInactive ? '' : 'AND is_active = 1'} ORDER BY sort_order, id`, [groups.map((g) => g.id)]);
-  for (const g of groups) { g.isMandatory = !!g.isMandatory; g.options = opts.filter((o: any) => o.groupId === g.id).map((o: any) => ({ ...o, extraPrice: Number(o.extraPrice), isActive: !!o.isActive })); }
+  for (const g of groups) { g.isMandatory = !!g.isMandatory; g.options = opts.filter((o: any) => o.groupId === g.id).map((o: any) => ({ ...o, extraPrice: Number(o.extraPrice), priceHalf: o.priceHalf == null ? null : Number(o.priceHalf), priceQuarter: o.priceQuarter == null ? null : Number(o.priceQuarter), isActive: !!o.isActive })); }
   return groups;
 }
 
@@ -110,14 +111,14 @@ async function saveChoiceGroup(req: AuthRequest, res: Response, id: number | nul
     const keep: number[] = [];
     let order = 0;
     for (const o of opts) {
-      const vals = [clip(o.namePrimary, 100), clip(o.nameSecondary, 100), clip(o.nameAr, 200), clip(o.nameRu, 200), Number(o.extraPrice) || 0, order++, o.isActive === false ? 0 : 1, iconOf(o.icon)];
+      const vals = [clip(o.namePrimary, 100), clip(o.nameSecondary, 100), clip(o.nameAr, 200), clip(o.nameRu, 200), Number(o.extraPrice) || 0, order++, o.isActive === false ? 0 : 1, iconOf(o.icon), money(o.priceHalf), money(o.priceQuarter), clip(o.topping, 30)];
       let oid: number;
       if (o.id) {
-        const [r]: any = await conn.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, extra_price=?, sort_order=?, is_active=?, icon=? WHERE id=? AND group_id=?', [...vals, o.id, id]);
+        const [r]: any = await conn.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, extra_price=?, sort_order=?, is_active=?, icon=?, price_half=?, price_quarter=?, topping=? WHERE id=? AND group_id=?', [...vals, o.id, id]);
         if (!r.affectedRows) continue;
         oid = Number(o.id);
       } else {
-        const [r]: any = await conn.execute('INSERT INTO choice_options (name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order, is_active, icon, group_id) VALUES (?,?,?,?,?,?,?,?,?)', [...vals, id]);
+        const [r]: any = await conn.execute('INSERT INTO choice_options (name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order, is_active, icon, price_half, price_quarter, topping, group_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [...vals, id]);
         oid = r.insertId;
       }
       keep.push(oid);
@@ -174,6 +175,9 @@ async function setRouting(db: any, table: 'item_print_functions' | 'option_print
   await db.execute(`DELETE FROM ${table} WHERE ${col} = ?`, [id]);
   for (const fid of ok) await db.execute(`INSERT INTO ${table} (${col}, function_id) VALUES (?, ?)`, [id, fid]);
 }
+const money = (v: any) => (v === '' || v == null || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v));
+const pizzaSlicesOf = (v: any) => Math.max(2, Math.min(16, Math.round(Number(v) || 8)));
+const pricingOf = (v: any) => (PIZZA_PRICING.includes(String(v)) ? String(v) : 'proportional');
 const clip = (v: any, n: number) => { const t = String(v ?? '').trim().slice(0, n); return t || null; };
 const ICONS = new Set(['utensils', 'pizza', 'salad', 'soup', 'sandwich', 'fish', 'beef', 'drumstick', 'egg', 'cake', 'ice-cream', 'cookie',
   'coffee', 'cup-soda', 'wine', 'beer', 'glass-water', 'martini', 'baby', 'leaf', 'flame', 'star', 'gift', 'package']);
@@ -239,10 +243,10 @@ router.post('/items', authenticate, requireRole('admin', 'manager'), async (req:
   const share = shareIn(b.vatShare) ?? (gs?.s != null ? Number(gs.s) : 100);       // a new dish starts with its group's VAT share
   const pct = effectiveRate(await vatRateAt(req.user!.branchId), share);
   const [r]: any = await pool.execute(
-    `INSERT INTO menu_items (group_id, code, name_primary, name_secondary, name_ar, name_ru, price, price_takeaway, vat_share, vat_rate, barcode, icon, sort_order)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO menu_items (group_id, code, name_primary, name_secondary, name_ar, name_ru, price, price_takeaway, vat_share, vat_rate, barcode, icon, sort_order, is_pizza, pizza_slices, pizza_pricing)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [b.groupId, code, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
-     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), share, pct, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0]);
+     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), share, pct, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0, b.isPizza ? 1 : 0, b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, pricingOf(b.pizzaPricing)]);
   if (Array.isArray(b.functionIds)) await setRouting(pool, 'item_print_functions', 'item_id', r.insertId, b.functionIds, req.user!.branchId);
   else await pool.execute('INSERT INTO item_print_functions (item_id, function_id) SELECT ?, gp.function_id FROM group_print_functions gp JOIN print_functions p ON p.id = gp.function_id WHERE gp.group_id = ? AND p.is_active = 1', [r.insertId, b.groupId]);   // a new dish starts with its group's stations
   return res.status(201).json({ id: r.insertId });
@@ -256,11 +260,12 @@ router.put('/items/:id', authenticate, requireRole('admin', 'manager'), async (r
   await pool.execute(
     `UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id AND mg.branch_id = ?
         SET mi.group_id = COALESCE(?, mi.group_id), mi.name_primary=?, mi.name_secondary=?, mi.name_ar=?, mi.name_ru=?, mi.price=?, mi.price_takeaway=?,
-            mi.vat_share=COALESCE(?, mi.vat_share), mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.updated_at=NOW()
+            mi.vat_share=COALESCE(?, mi.vat_share), mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.is_pizza=COALESCE(?, mi.is_pizza), mi.pizza_slices=?, mi.pizza_pricing=COALESCE(?, mi.pizza_pricing), mi.updated_at=NOW()
       WHERE mi.id = ?`,
     [req.user!.branchId, b.groupId || null, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
      b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), shareIn(b.vatShare), shareIn(b.vatShare) == null ? null : effectiveRate(await vatRateAt(req.user!.branchId), shareIn(b.vatShare)!),
-     clip(b.barcode, 100), iconOf(b.icon), b.isActive === false ? 0 : 1, Number(b.sortOrder) || 0, req.params.id]);
+     clip(b.barcode, 100), iconOf(b.icon), b.isActive === false ? 0 : 1, Number(b.sortOrder) || 0,
+     b.isPizza === undefined ? null : (b.isPizza ? 1 : 0), b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, b.isPizza ? pricingOf(b.pizzaPricing) : null, req.params.id]);
   const [own]: any = await pool.execute('SELECT 1 FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mi.id = ? AND mg.branch_id = ?', [req.params.id, req.user!.branchId]);
   if (own.length) await setRouting(pool, 'item_print_functions', 'item_id', Number(req.params.id), b.functionIds, req.user!.branchId);
   return res.json({ success: true });

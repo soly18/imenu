@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { partLabel, parseSlices } from './pizza';
 import { pool } from '../db/connection';
 import { BonLine, renderBon, escposRaster, sendToPrinter } from './bonPrinter';
 
@@ -41,7 +42,7 @@ async function snapshotOf(orderId: number, branchId: number, type: DocType, numb
     `SELECT oi.id, oi.name_primary, oi.name_secondary, mi.name_ar, mi.name_ru, oi.quantity, oi.unit_price, oi.total_price, oi.discount_amount, COALESCE(oi.vat_rate, mi.vat_rate, 0) AS rate
        FROM order_items oi LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id WHERE oi.order_id = ? AND oi.is_voided = 0 ORDER BY oi.id`, [orderId]);
   const [chs]: any = await pool.execute(
-    `SELECT oic.order_item_id AS iid, oic.name_primary AS p, co.name_secondary AS s, co.name_ar AS ar, co.name_ru AS ru, oic.extra_price AS extra
+    `SELECT oic.order_item_id AS iid, oic.name_primary AS p, co.name_secondary AS s, co.name_ar AS ar, co.name_ru AS ru, oic.extra_price AS extra, oic.slices AS sl, oic.slice_total AS st
        FROM order_item_choices oic JOIN order_items oi ON oi.id = oic.order_item_id LEFT JOIN choice_options co ON co.id = oic.choice_id WHERE oi.order_id = ?`, [orderId]);
   const [pays]: any = await pool.execute('SELECT method, amount, reference FROM payments WHERE order_id = ? ORDER BY id', [orderId]);
 
@@ -55,7 +56,7 @@ async function snapshotOf(orderId: number, branchId: number, type: DocType, numb
     if (gross > 0) byRate.set(rate, (byRate.get(rate) || 0) + (gross - disc) * ratio);
     else byRate.set(rate, (byRate.get(rate) || 0) + gross * (ratio || 1));
     return { name: pick(lang, it.name_primary, it.name_secondary, it.name_ar, it.name_ru), qty: Number(it.quantity), unit: Number(it.unit_price), total: gross, discount: disc, rate,
-      options: cs.map((c: any) => pick(lang, c.p, c.s, c.ar, c.ru)) };
+      options: cs.map((c: any) => { const sl = parseSlices(c.sl); return pick(lang, c.p, c.s, c.ar, c.ru) + (sl && c.st && sl.length < Number(c.st) ? ` (${partLabel(sl, Number(c.st), lang)})` : ''); }) };
   });
   const vat = [...byRate.entries()].sort((a, b) => b[0] - a[0]).map(([rate, incl]) => { const v = round2(incl * rate / (100 + rate)); return { rate, incl: round2(incl), vat: v, net: round2(incl - v) }; });
   const vatTotal = round2(vat.reduce((n, x) => n + x.vat, 0));

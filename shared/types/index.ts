@@ -66,6 +66,8 @@ export interface MenuItem {
   hasChoices: boolean;
   isCombo: boolean;
   isPizza: boolean;
+  pizzaSlices?: number | null;                         // how many slices a pizza is cut into
+  pizzaPricing?: 'proportional' | 'per_part' | 'same';  // how an add-on on part of the pizza is priced
   imageUrl?: string;
   imagePop?: boolean;          // cut-out picture that rises above the POS button
   icon?: string | null;
@@ -83,6 +85,9 @@ export interface ChoiceOption {
   nameAr?: string | null;
   nameRu?: string | null;
   extraPrice: number;
+  priceHalf?: number | null;     // pizza: price on half the pizza (when the pizza prices "per part")
+  priceQuarter?: number | null;  // pizza: price on a quarter
+  topping?: string | null;       // pizza: how it looks on the pizza (olives, mushrooms…)
 }
 
 export interface ChoiceGroup {

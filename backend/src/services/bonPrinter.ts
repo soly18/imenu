@@ -2,6 +2,7 @@ import net from 'net';
 import path from 'path';
 import { Resvg } from '@resvg/resvg-js';
 import { pool } from '../db/connection';
+import { pizzaParts, partLabel, parseSlices } from './pizza';
 
 /**
  * Bons for network printers (Epson ESC/POS). The bon is drawn as a picture and sent as a raster image, so Hebrew, Arabic and Russian
@@ -10,7 +11,7 @@ import { pool } from '../db/connection';
 const FONT_DIR = path.join(__dirname, '..', '..', 'assets', 'fonts');
 const FONT_FILES = ['NotoSansHebrew_400Regular', 'NotoSansHebrew_700Bold', 'NotoSansArabic_400Regular', 'NotoSansArabic_700Bold', 'NotoSans_400Regular', 'NotoSans_700Bold'].map((f) => path.join(FONT_DIR, f + '.ttf'));
 const HE = /[\u0590-\u05FF\uFB1D-\uFB4F]/, AR = /[\u0600-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
-const familyOf = (t: string) => (HE.test(t) ? "'Noto Sans Hebrew','Noto Sans'" : AR.test(t) ? "'Noto Sans Arabic','Noto Sans'" : "'Noto Sans','Noto Sans Hebrew','Noto Sans Arabic'");
+const familyOf = (t: string) => (HE.test(t) ? "'Noto Sans Hebrew','Noto Sans Arabic','Noto Sans'" : AR.test(t) ? "'Noto Sans Arabic','Noto Sans Hebrew','Noto Sans'" : "'Noto Sans','Noto Sans Hebrew','Noto Sans Arabic'");   // every stack holds all three, so a line mixing scripts still draws
 
 const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]!));
@@ -18,7 +19,7 @@ const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&g
 const NUM = /^-?[\d,]*\.?\d*$/;       // "1234.50", "-69.50", "18"
 const INT_ZONE = 112, FRAC_ZONE = 66;    // px left of the point (up to ~5 digits) and from the point on (".50", even in big type)
 
-export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; tail?: string; rule?: boolean; align?: 'start' | 'center' | 'end' };
+export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; tail?: string; rule?: boolean; pizza?: { n: number; marks: { slices: number[]; no: number }[] }; align?: 'start' | 'center' | 'end' };
 
 /** Greedy word wrap with an estimated glyph width (good enough for a bon). */
 function wrap(text: string, size: number, maxPx: number): string[] {
@@ -42,6 +43,18 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
     const tw = !l.tail ? 0 : numTail ? INT_ZONE + FRAC_ZONE + 16 : Math.round(size * 0.62 * l.tail.length + 16);
     const lw = l.lead ? Math.round(size * 0.62 * l.lead.length + 12) : 0, avail = W - 2 * M - indent - lw - tw - 2 * pad;
     y += l.gapBefore ?? 6;
+    if (l.pizza) {                       // the pizza as a circle: slice cuts, and for every slice the numbers of the parts that cover it
+      const D = Math.min(300, W - 2 * M - 16), R = D / 2, cx = W / 2, cy = y + R + 4, n = l.pizza.n, ang = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      parts.push(`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#000" stroke-width="5"/><circle cx="${cx}" cy="${cy}" r="${R - 12}" fill="none" stroke="#000" stroke-width="1.5" stroke-dasharray="4 5"/>`);
+      for (let i = 0; i < n; i++) parts.push(`<line x1="${cx}" y1="${cy}" x2="${cx + R * Math.cos(ang(i))}" y2="${cy + R * Math.sin(ang(i))}" stroke="#000" stroke-width="3"/>`);
+      for (let i = 0; i < n; i++) {
+        const mid = ang(i + 0.5), nos = l.pizza.marks.filter((m) => m.slices.includes(i)).map((m) => m.no);
+        const fs = n > 10 ? 22 : 28, rx = R * (nos.length > 1 && n > 8 ? 0.62 : 0.58);
+        if (nos.length) parts.push(`<text x="${cx + rx * Math.cos(mid)}" y="${cy + rx * Math.sin(mid) + fs * 0.35}" font-family="'Noto Sans'" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#000">${nos.join('·')}</text>`);
+        parts.push(`<text x="${cx + (R - 26) * Math.cos(mid)}" y="${cy + (R - 26) * Math.sin(mid) + 6}" font-family="'Noto Sans'" font-size="16" text-anchor="middle" fill="#000">${i + 1}</text>`);
+      }
+      y = cy + R + 10; continue;
+    }
     if (l.rule) { parts.push(`<line x1="${M}" y1="${y + 4}" x2="${W - M}" y2="${y + 4}" stroke="#000" stroke-width="2"/>`); y += 10; continue; }
     const rows = wrap(l.text, size, avail), lh = Math.round(size * 1.3);
     const top = y, h = rows.length * lh + (l.box || l.invert ? 12 : 0);
@@ -121,6 +134,16 @@ type Row = any;
 const shortNo = (n: any) => { const t = String(n); return t.length > 6 ? t.slice(-4) : t; };
 type OptNames = Map<number, { primary: string; secondary: string | null; ar: string | null; ru: string | null }>;
 
+const PZ: Record<Lang, { whole: string; slices: string }> = { he: { whole: 'כל הפיצה', slices: 'פרוסות' }, en: { whole: 'WHOLE PIZZA', slices: 'slices' }, ar: { whole: 'البيتزا كاملة', slices: 'شرائح' }, ru: { whole: 'ВСЯ ПИЦЦА', slices: 'куски' } };
+/** A pizza's add-ons for the kitchen: what goes on the whole pizza, then every other part as a numbered line, and a drawing of the cut pizza with the same numbers. */
+function pizzaLines(L: BonLine[], choices: any[], n: number, lang: Lang, name: (c: any) => string, strike: boolean) {
+  const cs = choices.map((c) => ({ ...c, slices: Array.isArray(c.slices) ? c.slices : parseSlices(c.slices) }));
+  const { whole, parts } = pizzaParts(cs, n, lang, name);
+  if (whole.length) L.push({ text: `${PZ[lang].whole}: ${whole.join(', ')}`, size: 28, bold: true, indent: 12, gapBefore: 6, strike });
+  for (const p of parts) L.push({ lead: `${p.no}`, text: `${p.label}: ${p.names.join(', ')}`, size: 28, bold: true, indent: 12, gapBefore: 6, strike, box: false });
+  if (parts.length) L.push({ text: '', pizza: { n, marks: parts.map((p) => ({ slices: p.slices, no: p.no })) }, gapBefore: 8 });
+}
+
 export function bonLines(printerName: string, rows: Row[], opts: OptNames = new Map()): BonLine[] {
   const first = rows[0], lang = langOf(first.lang), T = LBL[lang], kinds = new Set(rows.map((r) => r.kind)), kind = (kinds.size === 1 ? first.kind : 'change') as 'new' | 'change' | 'cancel';
   const when = new Date(first.createdAt);
@@ -138,10 +161,13 @@ export function bonLines(printerName: string, rows: Row[], opts: OptNames = new 
     const cancel = r.kind === 'cancel', ch = names(parse(cancel ? r.oldChoices : r.newChoices)), oldCh = names(parse(r.oldChoices));
     const name = pick(lang, r.namePrimary, r.nameSecondary, r.nameAr, r.nameRu), al = RTL.test(name) ? 'end' : 'start';
     L.push({ lead: `${r.quantity}×`, text: name, size: 34, bold: true, strike: cancel, gapBefore: 14 });
-    for (const c of ch) L.push({ lead: '+', text: c, size: 26, indent: 22, gapBefore: 2, strike: cancel });
+    const rawCh: any[] = parse(cancel ? r.oldChoices : r.newChoices), pn = Number(rawCh.find((c: any) => c.sliceTotal)?.sliceTotal) || 0;
+    if (pn) pizzaLines(L, rawCh, pn, lang, cname, cancel);
+    else for (const c of ch) L.push({ lead: '+', text: c, size: 26, indent: 22, gapBefore: 2, strike: cancel });
     if (r.kind === 'change') {
       if (r.oldQuantity && r.oldQuantity !== r.quantity) L.push({ text: `${T.was} ${r.oldQuantity}, ${T.now} ${r.quantity}`, size: 24, bold: true, indent: 22, gapBefore: 4, align: al });
-      const gone = oldCh.filter((n) => !ch.includes(n));
+      const label = (c: any) => cname(c) + (c.sliceTotal && Array.isArray(c.slices) && c.slices.length < c.sliceTotal ? ` (${partLabel(c.slices, c.sliceTotal, lang)})` : '');
+      const nowL = parse(r.newChoices).map(label), gone = parse(r.oldChoices).map(label).filter((n: string) => !nowL.includes(n));
       for (const c of gone) L.push({ lead: '-', text: c, size: 24, indent: 22, strike: true, gapBefore: 2 });
     }
     if (r.notes) L.push({ lead: '!', text: r.notes, size: 26, bold: true, box: true, gapBefore: 6 });

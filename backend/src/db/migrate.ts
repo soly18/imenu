@@ -441,6 +441,14 @@ const DEMO_GROUPS: Record<string, [string, string]> = {   // English name -> [Ar
 };
 
 async function upgrades(conn: any) {
+  // Pizza: how many slices a pizza is cut into, how an add-on on part of it is priced, and what each add-on covers on an order line
+  for (const [t, col, def] of [
+    ['menu_items', 'pizza_slices', 'INT NULL'], ['menu_items', 'pizza_pricing', "VARCHAR(12) NOT NULL DEFAULT 'proportional'"],
+    ['choice_options', 'price_half', 'DECIMAL(8,2) NULL'], ['choice_options', 'price_quarter', 'DECIMAL(8,2) NULL'], ['choice_options', 'topping', 'VARCHAR(30) NULL'],
+    ['order_item_choices', 'slices', 'VARCHAR(80) NULL'], ['order_item_choices', 'slice_total', 'INT NULL'],
+  ] as [string, string, string][]) {
+    if (!(await columnExists(conn, t, col))) { await conn.execute(`ALTER TABLE ${t} ADD COLUMN ${col} ${def}`); console.log(`  ↑ ${t}.${col} added`); }
+  }
   // Bon printers / KDS stations. An item (or add-on) can be sent to one or more of them; each one is a tab on the KDS screen.
   await conn.execute(`CREATE TABLE IF NOT EXISTS printers (
     id          INT AUTO_INCREMENT PRIMARY KEY,
