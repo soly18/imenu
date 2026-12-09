@@ -148,7 +148,7 @@ export default function OrdersPage() {
   );
 }
 
-function OrderDetail({ id, onClose }: { id: number; onClose: () => void }) {
+export function OrderDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const { data } = useQuery<any>({ queryKey: ['order', id], queryFn: () => ordersApi.get(id) });
   return (
@@ -167,7 +167,11 @@ function OrderDetail({ id, onClose }: { id: number; onClose: () => void }) {
             <DragScroll className="flex-1 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700 border border-gray-100 dark:border-gray-700 rounded-xl">
               {data.items.map((it: any) => (
                 <div key={it.id} className="px-3 py-2 flex justify-between gap-3 text-sm">
-                  <span>{it.quantity} × {localName(it, i18n.language)}</span>
+                  <span>
+                    {it.quantity} × {localName(it, i18n.language)}
+                    {(it.choices || []).map((c: any, k: number) => <span key={k} className="block text-xs text-gray-500 dark:text-gray-400">+ {localName(c, i18n.language)}{c.slices ? ` (${c.slices})` : ''}</span>)}
+                    {it.notes && <span className="block text-xs text-gray-500 dark:text-gray-400">“{it.notes}”</span>}
+                  </span>
                   <span dir="ltr" className="tabular-nums">{fmtMoney(it.totalPrice, i18n.language, t('common.currency'))}</span>
                 </div>
               ))}

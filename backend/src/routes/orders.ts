@@ -47,6 +47,85 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 
+// GET /api/orders/search/options — what the search page offers in its pick-lists
+router.get('/search/options', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId;
+  const [employees]: any = await pool.execute(`SELECT DISTINCT e.id, CONCAT(e.first_name, ' ', e.last_name) AS name FROM orders o JOIN employees e ON e.id = o.employee_id WHERE o.branch_id = ? ORDER BY name`, [b]);
+  const [tables]: any = await pool.execute(`SELECT t.id, t.label FROM tables t JOIN floor_plans f ON f.id = t.floor_plan_id WHERE f.branch_id = ? ORDER BY t.label`, [b]);
+  const [zs]: any = await pool.execute(`SELECT id, report_number AS number, period_start AS periodStart, period_end AS periodEnd FROM z_reports WHERE branch_id = ? ORDER BY report_number DESC LIMIT 500`, [b]);
+  return res.json({ employees, tables, zReports: zs });
+});
+
+// GET /api/orders/search — any order of the branch, filtered on any of its fields (all filters are optional and combine with AND)
+router.get('/search', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, q = req.query as Record<string, string>;
+  const where: string[] = ['o.branch_id = ?']; const p: any[] = [b];
+  const has = (k: string) => q[k] !== undefined && String(q[k]).trim() !== '';
+  const isNum = (k: string) => has(k) && Number.isFinite(Number(q[k]));
+  const dt = (v: string) => String(v).replace('T', ' ').slice(0, 19);
+  const dateCol = q.dateField === 'closed' ? 'o.closed_at' : 'o.opened_at';
+
+  if (has('from')) { where.push(`${dateCol} >= ?`); p.push(dt(q.from)); }
+  if (has('to')) { where.push(`${dateCol} <= ?`); p.push(dt(q.to).length === 16 ? dt(q.to) + ':59' : dt(q.to)); }
+  if (isNum('minTotal')) { where.push('o.total >= ?'); p.push(Number(q.minTotal)); }
+  if (isNum('maxTotal')) { where.push('o.total <= ?'); p.push(Number(q.maxTotal)); }
+  if (has('status')) { const st = q.status.split(',').filter((x) => ['open', 'sent', 'paid', 'cancelled', 'void'].includes(x)); if (st.length) { where.push(`o.status IN (${st.map(() => '?').join(',')})`); p.push(...st); } }
+  if (isNum('employeeId')) { where.push('o.employee_id = ?'); p.push(Number(q.employeeId)); }
+  if (isNum('tableId')) { where.push('o.table_id = ?'); p.push(Number(q.tableId)); }
+  if (has('type') && ['dine_in', 'takeaway', 'delivery', 'bar'].includes(q.type)) { where.push('o.order_type = ?'); p.push(q.type); }
+  if (has('method')) { where.push('EXISTS (SELECT 1 FROM payments pm WHERE pm.order_id = o.id AND pm.method = ?)'); p.push(q.method); }
+  if (isNum('orderNo')) { where.push('(o.seq = ? OR o.order_number = ?)'); p.push(Number(q.orderNo), String(q.orderNo)); }
+  if (isNum('docNo') || has('docType')) {
+    let c = 'EXISTS (SELECT 1 FROM documents d WHERE d.order_id = o.id'; const dp: any[] = [];
+    if (isNum('docNo')) { c += ' AND d.seq = ?'; dp.push(Number(q.docNo)); }
+    if (has('docType')) { c += ' AND d.doc_type = ?'; dp.push(q.docType); }
+    where.push(c + ')'); p.push(...dp);
+  }
+  if (has('customer')) { const l = `%${q.customer}%`; where.push('EXISTS (SELECT 1 FROM documents d WHERE d.order_id = o.id AND (d.customer_name LIKE ? OR d.customer_tax_id LIKE ? OR d.customer_phone LIKE ?))'); p.push(l, l, l); }
+  if (has('item')) { const l = `%${q.item}%`; where.push('EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND (oi.name_primary LIKE ? OR oi.name_secondary LIKE ? OR oi.notes LIKE ?))'); p.push(l, l, l); }
+  if (has('notes')) { where.push('o.notes LIKE ?'); p.push(`%${q.notes}%`); }
+  // Z reports: one report, a range of reports, or "not in any Z yet"
+  if (q.noZ === '1') where.push('o.z_report_id IS NULL');
+  else if (isNum('zFrom') || isNum('zTo')) {
+    if (isNum('zFrom')) { where.push('z.report_number >= ?'); p.push(Number(q.zFrom)); }
+    if (isNum('zTo')) { where.push('z.report_number <= ?'); p.push(Number(q.zTo)); }
+  }
+  // free text: matches any of the visible fields
+  if (has('q')) {
+    const t = String(q.q).trim(), l = `%${t}%`, or: string[] = [
+      'CAST(o.seq AS CHAR) LIKE ?', 'o.order_number LIKE ?', 't.label LIKE ?', "CONCAT(e.first_name, ' ', e.last_name) LIKE ?", 'o.notes LIKE ?',
+      'EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND (oi.name_primary LIKE ? OR oi.name_secondary LIKE ? OR oi.notes LIKE ?))',
+      'EXISTS (SELECT 1 FROM documents d WHERE d.order_id = o.id AND (d.customer_name LIKE ? OR d.customer_tax_id LIKE ? OR d.customer_phone LIKE ? OR CAST(d.seq AS CHAR) = ?))',
+      'EXISTS (SELECT 1 FROM order_item_choices oc JOIN order_items oi2 ON oi2.id = oc.order_item_id WHERE oi2.order_id = o.id AND oc.name_primary LIKE ?)',
+    ];
+    const qp: any[] = [l, l, l, l, l, l, l, l, l, l, l, t, l];
+    if (Number.isFinite(Number(t)) && t !== '') { or.push('o.total = ?'); qp.push(Number(t)); }
+    where.push('(' + or.join(' OR ') + ')'); p.push(...qp);
+  }
+
+  const from = `FROM orders o LEFT JOIN tables t ON t.id = o.table_id JOIN employees e ON e.id = o.employee_id LEFT JOIN z_reports z ON z.id = o.z_report_id WHERE ${where.join(' AND ')}`;
+  const [[sum]]: any = await pool.execute(`SELECT COUNT(*) AS n, COALESCE(SUM(o.total), 0) AS total ${from}`, p);
+  const limit = Math.max(1, Math.min(200, Number(q.limit) || 50)), offset = Math.max(0, (Number(q.page) || 0)) * limit;
+  const sorts: Record<string, string> = { date: 'o.opened_at', total: 'o.total', number: 'o.seq', waiter: 'e.first_name', z: 'z.report_number' };
+  const order = `${sorts[q.sort] || 'o.opened_at'} ${q.dir === 'asc' ? 'ASC' : 'DESC'}, o.id DESC`;
+  const [rows]: any = await pool.execute(
+    `SELECT o.id, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNumber, t.label AS tableLabel, o.status, o.order_type AS orderType,
+            CONCAT(e.first_name, ' ', e.last_name) AS employeeName, o.guest_count AS guestCount, o.subtotal, o.discount_total AS discountTotal, o.line_discount_total AS lineDiscountTotal,
+            o.vat_total AS vatTotal, o.total, o.tip_total AS tipTotal, o.notes, o.opened_at AS openedAt, o.closed_at AS closedAt, z.report_number AS zNumber,
+            (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id AND oi.is_voided = 0) AS itemCount,
+            (SELECT GROUP_CONCAT(DISTINCT pm.method ORDER BY pm.id) FROM payments pm WHERE pm.order_id = o.id) AS methods,
+            (SELECT GROUP_CONCAT(CONCAT(d.doc_type, ':', d.seq) ORDER BY d.id) FROM documents d WHERE d.order_id = o.id) AS docs,
+            (SELECT d.customer_name FROM documents d WHERE d.order_id = o.id AND d.customer_name IS NOT NULL ORDER BY d.id DESC LIMIT 1) AS customer
+     ${from} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, p);
+  return res.json({
+    total: Number(sum.n), sum: round2(Number(sum.total)), page: Math.floor(offset / limit), limit,
+    rows: rows.map((r: any) => ({
+      ...r, subtotal: Number(r.subtotal), discountTotal: Number(r.discountTotal), lineDiscountTotal: Number(r.lineDiscountTotal || 0), vatTotal: Number(r.vatTotal), total: Number(r.total), tipTotal: Number(r.tipTotal || 0), itemCount: Number(r.itemCount),
+      methods: r.methods ? String(r.methods).split(',') : [], docs: r.docs ? String(r.docs).split(',').map((x: string) => { const [type, no] = x.split(':'); return { type, number: Number(no) }; }) : [],
+    })),
+  });
+});
+
 // GET /api/orders/board — every order of the current period for the whole branch, with employee name.
 // Period = open/sent orders + paid orders not yet in a Z + orders cancelled since the last Z.
 router.get('/board', authenticate, async (req: AuthRequest, res: Response) => {

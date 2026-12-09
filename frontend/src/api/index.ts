@@ -44,10 +44,19 @@ export const menuApi = {
 };
 
 // ── Orders ────────────────────────────────────────────────────
+export interface OrderSearchRow {
+  id: number; orderNumber: string; tableLabel: string | null; status: string; orderType: string; employeeName: string; guestCount: number;
+  subtotal: number; discountTotal: number; lineDiscountTotal: number; vatTotal: number; total: number; tipTotal: number; notes: string | null;
+  openedAt: string; closedAt: string | null; zNumber: number | null; itemCount: number; methods: string[]; docs: { type: string; number: number }[]; customer: string | null;
+}
+export interface OrderSearchResult { total: number; sum: number; page: number; limit: number; rows: OrderSearchRow[] }
+export interface OrderSearchOptions { employees: { id: number; name: string }[]; tables: { id: number; label: string }[]; zReports: { id: number; number: number; periodStart: string; periodEnd: string }[] }
 export const ordersApi = {
   list: (params?: { status?: string; tableId?: number }) =>
     api.get<Order[]>('/orders', { params }).then(r => r.data),
   board: () => api.get<OrderBoardItem[]>('/orders/board').then(r => r.data),
+  search: (params: Record<string, string | number>) => api.get<OrderSearchResult>('/orders/search', { params }).then(r => r.data),
+  searchOptions: () => api.get<OrderSearchOptions>('/orders/search/options').then(r => r.data),
   get: (id: number) => api.get<Order>(`/orders/${id}`).then(r => r.data),
   create: (data: { tableId?: number; orderType?: string; guestCount?: number }) =>
     api.post('/orders', data).then(r => r.data),

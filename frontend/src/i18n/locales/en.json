@@ -12,7 +12,8 @@
     "tables": "Tables",
     "migration": "Migration",
     "admin": "Admin",
-    "kitchen": "KDS"
+    "kitchen": "KDS",
+    "search": "Search"
   },
   "auth": {
     "enterPin": "Enter PIN",
@@ -714,5 +715,48 @@
     "noPrint": "— do not print —",
     "gwWaFrom": "WhatsApp sender number (international)",
     "resetPulseem": "Reset to the Pulseem defaults (address, paths and bodies)"
+  },
+  "search": {
+    "title": "Search orders",
+    "anything": "Search anything: number, table, waiter, item, customer, amount…",
+    "go": "Search",
+    "filters": "Filters",
+    "clear": "Clear",
+    "from": "From (date & time)",
+    "to": "To (date & time)",
+    "dateOf": "Date refers to",
+    "opened": "Opened",
+    "closed": "Closed",
+    "waiter": "Waiter",
+    "any": "Any",
+    "minTotal": "Amount from",
+    "maxTotal": "Amount to",
+    "orderNo": "Order number",
+    "table": "Table",
+    "docNo": "Document number",
+    "docType": "Document type",
+    "customer": "Customer / tax ID / phone",
+    "item": "Item or add-on",
+    "method": "Payment method",
+    "type": "Order type",
+    "notes": "Notes",
+    "noZ": "Not in any Z report yet",
+    "zFrom": "From Z report",
+    "zTo": "To Z report",
+    "status": "Status",
+    "found": "{{n}} orders found",
+    "sum": "Total of the results",
+    "when": "Opened",
+    "docs": "Documents",
+    "amount": "Amount",
+    "none": "No orders match these filters",
+    "prev": "Previous",
+    "next": "Next",
+    "types": {
+      "dine_in": "Dine in",
+      "takeaway": "Takeaway",
+      "delivery": "Delivery",
+      "bar": "Bar"
+    }
   }
 }
