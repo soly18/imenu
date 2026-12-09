@@ -817,7 +817,8 @@
   "keypad": {
     "ok": "OK",
     "title": "Number",
-    "backspace": "Delete last digit"
+    "backspace": "Delete last digit",
+    "toggle": "On-screen number keypad (on/off)"
   },
   "picker": {
     "pick": "Pick date",

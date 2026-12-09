@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Delete } from 'lucide-react';
 
-/** True on a touch screen (the primary pointer is a finger): there the app brings its own keypad instead of relying on the OS keyboard. */
-export const isTouch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+/** The app's own keypad is on everywhere (touch screens, POS terminals, desktops — a physical keyboard still works inside it); it can be switched off from the header. */
+export const keypadOn = () => { try { return localStorage.getItem('imenu.keypad') !== 'off'; } catch { return true; } };
+export const setKeypad = (on: boolean) => { try { localStorage.setItem('imenu.keypad', on ? 'on' : 'off'); } catch { /* ignore */ } };
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | 'value'> & {
   value: string | number;
@@ -20,7 +21,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | '
  */
 export default function NumInput({ value, onChange, integer, label, inputMode, min, max, className, placeholder, ...rest }: Props) {
   const [open, setOpen] = useState(false);
-  const touch = isTouch();
+  const touch = keypadOn();
   const int = integer || inputMode === 'numeric';
   const commit = (v: string) => {
     let out = v;
