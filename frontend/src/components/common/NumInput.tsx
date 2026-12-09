@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState, type ChangeEvent, type InputHTMLAttributes } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import { Delete } from 'lucide-react';
+
+/** True on a touch screen (the primary pointer is a finger): there the app brings its own keypad instead of relying on the OS keyboard. */
+export const isTouch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
+type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | 'value'> & {
+  value: string | number;
+  onChange: (e: ChangeEvent<HTMLInputElement>) => void;   // same shape as a normal input, so call sites keep using e.target.value
+  /** digits only (counts, numbers) — no decimal point */
+  integer?: boolean;
+  label?: string;
+};
+
+/**
+ * A number field. With a mouse/keyboard it is a plain input; on a touch screen tapping it opens a big on-screen keypad made for
+ * this field (decimal point only when the field takes decimals) and the OS keyboard is not used at all.
+ */
+export default function NumInput({ value, onChange, integer, label, inputMode, min, max, className, placeholder, ...rest }: Props) {
+  const [open, setOpen] = useState(false);
+  const touch = isTouch();
+  const int = integer || inputMode === 'numeric';
+  const commit = (v: string) => {
+    let out = v;
+    if (out !== '' && min !== undefined && Number(out) < Number(min)) out = String(min);
+    if (out !== '' && max !== undefined && Number(out) > Number(max)) out = String(max);
+    onChange({ target: { value: out }, currentTarget: { value: out } } as unknown as ChangeEvent<HTMLInputElement>);
+  };
+  if (!touch) return <input {...rest} className={className} placeholder={placeholder} inputMode={int ? 'numeric' : 'decimal'} value={value} onChange={onChange} />;
+  return (
+    <>
+      <input {...rest} readOnly inputMode="none" className={`${className || ''} cursor-pointer`} placeholder={placeholder} value={value}
+        onClick={() => setOpen(true)} onFocus={(e) => { rest.onFocus?.(e); setOpen(true); }} />
+      {open && <NumPad initial={String(value ?? '')} integer={int} title={label || rest['aria-label'] || placeholder || ''} onCancel={() => setOpen(false)} onOk={(v) => { commit(v); setOpen(false); }} />}
+    </>
+  );
+}
+
+/** The keypad itself (also usable on its own). */
+export function NumPad({ initial, integer, title, onOk, onCancel }: { initial: string; integer?: boolean; title?: string; onOk: (v: string) => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const [v, setV] = useState(initial);
+  const fresh = useRef(true);                      // the first key replaces the old value (like a calculator)
+  const press = (k: string) => {
+    setV((d) => {
+      const base = fresh.current && k !== '⌫' ? '' : d;
+      fresh.current = false;
+      if (k === '⌫') return d.slice(0, -1);
+      if (k === 'C') return '';
+      if (k === '.') return integer || base.includes('.') ? base : (base || '0') + '.';
+      const next = (base === '0' ? '' : base) + k;
+      if (next.replace('.', '').length > 9) return base;
+      if (next.includes('.') && next.split('.')[1].length > 2) return base;
+      return next;
+    });
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === '.' || e.key === ',') press('.'); else if (e.key === 'Backspace') press('⌫');
+      else if (e.key === 'Enter') onOk(v); else if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
+  });
+  const key = 'min-h-[64px] rounded-2xl bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-2xl font-semibold active:bg-gray-200 dark:active:bg-gray-600 touch-manipulation select-none';
+  return createPortal(
+    <div className="fixed inset-0 z-[90] bg-black/50 flex items-end md:items-center justify-center p-3" onClick={onCancel}>
+      <div className="bg-white dark:bg-gray-800 w-full max-w-sm rounded-3xl p-4 space-y-3" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title || t('keypad.title')}>
+        {title && <div className="text-sm font-semibold text-gray-500 dark:text-gray-400">{title}</div>}
+        <div className="rounded-2xl px-4 py-3 text-end text-4xl font-bold tabular-nums bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 min-h-[64px]" dir="ltr" aria-live="polite">{v || '0'}</div>
+        <div className="grid grid-cols-3 gap-2" dir="ltr">
+          {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map((k) => <button key={k} type="button" className={key} onClick={() => press(k)}>{k}</button>)}
+          {integer ? <button type="button" className={key} onClick={() => press('C')}>C</button> : <button type="button" className={key} onClick={() => press('.')}>.</button>}
+          <button type="button" className={key} onClick={() => press('0')}>0</button>
+          <button type="button" className={key} onClick={() => press('⌫')} aria-label={t('keypad.backspace')}><Delete className="w-7 h-7 mx-auto" /></button>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <button type="button" onClick={onCancel} className="min-h-[60px] rounded-2xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-semibold text-lg">{t('common.cancel')}</button>
+          {!integer ? <button type="button" onClick={() => setV('')} className="min-h-[60px] rounded-2xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-semibold text-lg">C</button> : <span />}
+          <button type="button" onClick={() => onOk(v)} className="min-h-[60px] rounded-2xl bg-brand-500 text-white font-bold text-lg">{t('keypad.ok')}</button>
+        </div>
+      </div>
+    </div>, document.body);
+}

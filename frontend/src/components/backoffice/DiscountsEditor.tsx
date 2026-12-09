@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { Plus } from 'lucide-react';
 import { discountsApi, type DiscountPreset } from '@/api';
 import { localName } from '@/utils/localName';
+import NumInput from '@/components/common/NumInput';
 
 const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
 const label = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
@@ -54,7 +55,7 @@ export default function DiscountsEditor() {
                   <button key={k} type="button" onClick={() => setEdit({ ...edit, type: k })} className={`w-12 min-h-[44px] font-bold ${edit.type === k ? 'bg-brand-500 text-white' : 'text-gray-800 dark:text-gray-100'}`}>{k === 'percent' ? '%' : '₪'}</button>
                 ))}
               </div>
-              <div className="flex-1"><label className={label}>{t('discount.value')}</label><input type="number" inputMode="decimal" className={field} value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} /></div>
+              <div className="flex-1"><label className={label}>{t('discount.value')}</label><NumInput inputMode="decimal" className={field} value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} /></div>
             </div>
             <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={!!edit.requiresManager} onChange={(e) => setEdit({ ...edit, requiresManager: e.target.checked })} /> {t('discount.managerOnlyTag')}</label>
             <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={edit.isActive !== false} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> {t('menuEditor.visible')}</label>

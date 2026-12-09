@@ -791,7 +791,11 @@
       "takeaway": "Takeaway",
       "delivery": "Delivery",
       "bar": "Bar"
-    }
+    },
+    "sinceZ": "Since last Z (#{{n}})",
+    "sinceZnone": "Since the start",
+    "today": "Today",
+    "all": "All orders"
   },
   "pizza": {
     "whole": "Whole pizza",
@@ -809,5 +813,17 @@
     "free": "free",
     "limit": "At most {{n}} in \"{{name}}\"",
     "summary": "What is where"
+  },
+  "keypad": {
+    "ok": "OK",
+    "title": "Number",
+    "backspace": "Delete last digit"
+  },
+  "picker": {
+    "pick": "Pick date",
+    "clear": "Clear",
+    "prev": "Previous month",
+    "next": "Next month",
+    "now": "Now"
   }
 }

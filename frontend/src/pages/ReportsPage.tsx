@@ -7,6 +7,7 @@ import type { PaymentMethod } from '@imenu25/shared';
 import { eodApi, ordersApi, deviceTerminal } from '@/api';
 import ReportView from '@/components/eod/ReportView';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
+import NumInput from '@/components/common/NumInput';
 
 type Tab = 'x' | 'declaration' | 'history';
 
@@ -50,8 +51,8 @@ function DeclarationTab() {
         {data.methods.map((m: PaymentMethod) => (
           <label key={m} className="flex items-center gap-3">
             <span className="w-40 text-sm font-medium text-gray-700 dark:text-gray-200">{t(`payments.${m}`)}</span>
-            <input
-              type="number" min="0" step="0.01" inputMode="decimal" dir="ltr"
+            <NumInput
+              min="0" step="0.01" inputMode="decimal" dir="ltr"
               value={values[m] ?? ''}
               onChange={(e) => setValues((v) => ({ ...v, [m]: e.target.value }))}
               placeholder="0.00"

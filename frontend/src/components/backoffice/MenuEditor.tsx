@@ -11,6 +11,7 @@ import WebImagePicker from './WebImagePicker';
 import PrinterPicker, { parseIds } from './PrinterPicker';
 import { cutOutBackground } from '@/utils/cutout';
 import MenuThumb, { MENU_ICONS } from '@/components/common/MenuThumb';
+import NumInput from '@/components/common/NumInput';
 
 type Mode = 'groups' | 'items';
 const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
@@ -83,7 +84,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
     <div>
       <span className={label}>{t('menuEditor.vatShare')}</span>
       <div className="flex items-center gap-2 flex-wrap">
-        <input className={`${field} !w-24`} dir="ltr" inputMode="decimal" value={f.vatShare} placeholder={mode === 'groups' ? '—' : '100'} onChange={(e) => set('vatShare', e.target.value)} />
+        <NumInput className={`${field} !w-24`} dir="ltr" inputMode="decimal" value={f.vatShare} placeholder={mode === 'groups' ? '—' : '100'} onChange={(e) => set('vatShare', e.target.value)} />
         <span className="text-gray-500">%</span>
         {[['100', 'menuEditor.vatFull'], ['50', 'menuEditor.vatHalf'], ['0', 'menuEditor.vatExempt']].map(([v, k]) => (
           <button key={v} type="button" aria-pressed={f.vatShare === v} onClick={() => set('vatShare', v)} title={t('menuEditor.vatExemptHint')}
@@ -225,8 +226,8 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
                 {groups.map((g: any) => <option key={g.id} value={g.id}>{g.namePrimary}</option>)}
               </select></div>
             <div><span className={label}>{t('menuEditor.barcode')}</span><input className={field} dir="ltr" value={f.barcode} onChange={(e) => set('barcode', e.target.value)} /></div>
-            <div><span className={label}>{t('menuEditor.price')}</span><input className={field} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => set('price', e.target.value)} /></div>
-            <div><span className={label}>{t('menuEditor.takeawayPrice')}</span><input className={field} dir="ltr" inputMode="decimal" value={f.priceTakeaway} onChange={(e) => set('priceTakeaway', e.target.value)} /></div>
+            <div><span className={label}>{t('menuEditor.price')}</span><NumInput className={field} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => set('price', e.target.value)} /></div>
+            <div><span className={label}>{t('menuEditor.takeawayPrice')}</span><NumInput className={field} dir="ltr" inputMode="decimal" value={f.priceTakeaway} onChange={(e) => set('priceTakeaway', e.target.value)} /></div>
             <div className="col-span-full">{vatField}</div>
             <div className="col-span-full rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-3">
               <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100">
@@ -238,7 +239,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
                     <div className="flex gap-2 flex-wrap">
                       {[4, 6, 8, 10, 12].map((n) => <button key={n} type="button" aria-pressed={f.pizzaSlices === String(n)} onClick={() => set('pizzaSlices', String(n))}
                         className={`min-h-[44px] min-w-[44px] px-3 rounded-xl border text-sm font-semibold ${f.pizzaSlices === String(n) ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{n}</button>)}
-                      <input className={`${field} !w-20`} dir="ltr" inputMode="numeric" value={f.pizzaSlices} onChange={(e) => set('pizzaSlices', e.target.value.replace(/\D/g, '').slice(0, 2))} />
+                      <NumInput className={`${field} !w-20`} dir="ltr" integer value={f.pizzaSlices} onChange={(e) => set('pizzaSlices', e.target.value.replace(/\D/g, '').slice(0, 2))} />
                     </div></div>
                   <div><span className={label}>{t('menuEditor.pizzaPricing')}</span>
                     <select className={field} value={f.pizzaPricing} onChange={(e) => set('pizzaPricing', e.target.value)}>

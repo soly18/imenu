@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { documentsApi, type DocSettings, type MessagingSettings, type PrintType } from '@/api';
+import NumInput from '@/components/common/NumInput';
 
 const card = 'bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 space-y-3 max-w-3xl';
 const inp = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
@@ -52,8 +53,8 @@ function Types({ st }: { st: DocSettings }) {
                 <option value="">{t('docs.askEachTime')}</option>
                 {st.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select></div>
-            <div><span className={lab}>{t('docs.copies')}</span><input className={inp} dir="ltr" inputMode="numeric" value={r.copies} onChange={(e) => set(r.type, { copies: Number(e.target.value) || 1 })} /></div>
-            {r.kind !== 'report' && <div><span className={lab}>{t('docs.nextNo')}</span><input className={inp} dir="ltr" inputMode="numeric" value={r.startNo} onChange={(e) => set(r.type, { startNo: Number(e.target.value) || 1 })} /></div>}
+            <div><span className={lab}>{t('docs.copies')}</span><NumInput className={inp} dir="ltr" integer value={r.copies} onChange={(e) => set(r.type, { copies: Number(e.target.value) || 1 })} /></div>
+            {r.kind !== 'report' && <div><span className={lab}>{t('docs.nextNo')}</span><NumInput className={inp} dir="ltr" integer value={r.startNo} onChange={(e) => set(r.type, { startNo: Number(e.target.value) || 1 })} /></div>}
           </div>
           {(r.type === 'receipt' || r.type === 'invoice_receipt') && <Check on={r.autoPrint} set={(v) => set(r.type, { autoPrint: v })} label={t('docs.autoPrint')} />}
           {r.kind !== 'report' && <p className="text-xs text-gray-400">{t('docs.lastNo', { n: r.lastNo })}</p>}

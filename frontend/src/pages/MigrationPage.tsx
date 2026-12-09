@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { migrationApi } from '@/api';
 import { fmtDateTime } from '@/utils/format';
+import NumInput from '@/components/common/NumInput';
 
 const BADGE: Record<string, string> = {
   idle: 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200', offline: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200', error: 'bg-red-100 dark:bg-red-900/40 text-red-800 dark:text-red-200',
@@ -103,7 +104,7 @@ export default function MigrationPage() {
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-sm">{t('migration.host')}<input dir="ltr" className={input} value={f.host} onChange={(e) => set('host', e.target.value)} placeholder="192.168.1.20" /></label>
-          <label className="text-sm">{t('migration.port')}<input dir="ltr" type="number" className={input} value={f.port} onChange={(e) => set('port', Number(e.target.value))} /></label>
+          <label className="text-sm">{t('migration.port')}<NumInput dir="ltr" className={input} value={f.port} onChange={(e) => set('port', Number(e.target.value))} /></label>
           <label className="text-sm">{t('migration.user')}<input dir="ltr" className={input} value={f.user} onChange={(e) => set('user', e.target.value)} placeholder="imenu_reader" autoComplete="off" /></label>
           <label className="text-sm">{t('migration.password')}<input dir="ltr" type="password" className={input} value={f.password} onChange={(e) => set('password', e.target.value)} placeholder={cfg?.hasPassword ? t('migration.passwordSaved') : ''} autoComplete="new-password" /></label>
           <label className="text-sm">{t('migration.database')}<input dir="ltr" className={input} value={f.database} onChange={(e) => set('database', e.target.value)} /></label>

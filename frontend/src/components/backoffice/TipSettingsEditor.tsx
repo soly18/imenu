@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { settingsApi, vatApi } from '@/api';
 import type { TipSettings, UserRole } from '@imenu25/shared';
+import NumInput from '@/components/common/NumInput';
+import TouchDateTime from '@/components/common/TouchDateTime';
 
 const ROLES: UserRole[] = ['waiter', 'cashier', 'kitchen', 'manager', 'admin'];
 
@@ -31,8 +33,8 @@ function VatRates() {
         </div>
       ))}
       <div className="flex gap-2 items-center flex-wrap">
-        <input type="date" dir="ltr" className={inp} value={from} onChange={(e) => setFrom(e.target.value)} />
-        <input className={`${inp} w-24`} dir="ltr" inputMode="decimal" placeholder="%" value={pct} onChange={(e) => setPct(e.target.value)} />
+        <TouchDateTime withTime={false} className={inp} value={from} onChange={setFrom} />
+        <NumInput className={`${inp} w-24`} dir="ltr" inputMode="decimal" placeholder="%" value={pct} onChange={(e) => setPct(e.target.value)} />
         <button type="button" disabled={!from || pct === '' || add.isPending} onClick={() => add.mutate()} className="min-h-[44px] px-4 rounded-xl bg-brand-600 text-white font-semibold disabled:opacity-50">{t('vatRates.add')}</button>
       </div>
     </div>
@@ -61,7 +63,7 @@ function TipButtons() {
           <div className="flex rounded-xl overflow-hidden border border-gray-300 dark:border-gray-600">
             {(['percent', 'fixed'] as const).map((k) => <button key={k} type="button" onClick={() => set(i, { type: k })} className={`w-12 min-h-[44px] font-bold ${v.type === k ? 'bg-brand-500 text-white' : 'text-gray-800 dark:text-gray-100'}`}>{k === 'percent' ? '%' : '₪'}</button>)}
           </div>
-          <input type="number" inputMode="decimal" value={v.value} onChange={(e) => set(i, { value: e.target.value })} className="w-28 min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 text-lg" />
+          <NumInput inputMode="decimal" value={v.value} onChange={(e) => set(i, { value: e.target.value })} className="w-28 min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 text-lg" />
           <button type="button" onClick={() => setList((p) => p.filter((_, j) => j !== i))} aria-label={t('common.delete')} className="w-11 h-11 text-red-600 text-xl">✕</button>
         </div>
       ))}
@@ -97,7 +99,7 @@ export default function TipSettingsEditor() {
       <div>
         <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('tipSplit.serverPercent')}</label>
         <div className="flex items-center gap-3">
-          <input type="number" inputMode="decimal" min="0" max="100" value={f.serverPercent} onChange={(e) => setF({ ...f, serverPercent: Math.min(100, Math.max(0, Number(e.target.value))) })}
+          <NumInput inputMode="decimal" min="0" max="100" value={f.serverPercent} onChange={(e) => setF({ ...f, serverPercent: Math.min(100, Math.max(0, Number(e.target.value))) })}
             className="w-28 min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 text-lg" />
           <span className="text-gray-700 dark:text-gray-200">% · {t('tipSplit.poolShare')}: <strong>{pool}%</strong></span>
         </div>

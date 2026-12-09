@@ -19,6 +19,7 @@ import ChoicePicker from '@/components/common/ChoicePicker';
 import PizzaBuilder, { type PizzaPick } from '@/components/pos/PizzaBuilder';
 import { withPart } from '@/utils/pizza';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
+import NumInput from '@/components/common/NumInput';
 
 /** whole shekels when the amount is whole, otherwise with agorot */
 const money = (n: number) => (Math.abs(n % 1) > 0.004 ? n.toFixed(2) : n.toFixed(0));
@@ -101,7 +102,7 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
                 {c.label}
               </button>
             ))}
-            <input type="number" inputMode="decimal" min="0" placeholder={t('pos.tipAmount')} value={tipCustom}
+            <NumInput inputMode="decimal" min="0" placeholder={t('pos.tipAmount')} value={tipCustom}
               onFocus={() => setTipSel(null)} onChange={(e) => { setTipSel(null); setTipCustom(e.target.value); }}
               className={`w-28 min-h-[44px] rounded-xl border px-3 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 ${tipSel === null ? 'border-brand-500' : 'border-gray-300 dark:border-gray-600'}`} />
           </div>
@@ -118,8 +119,8 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
           >💳 {t('pos.card')}</button>
         </div>
         <div className="flex gap-2 mb-4">
-          <input
-            type="number"
+          <NumInput
+           
             placeholder={t('pos.cash')}
             value={cash}
             onChange={(e) => setCash(e.target.value)}

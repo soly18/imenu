@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { discountsApi, ordersApi } from '@/api';
 import { useAuthStore } from '@/store/authStore';
 import { localName } from '@/utils/localName';
+import NumInput from '@/components/common/NumInput';
 
 /** Discount on the whole order: ready-made discounts for everyone, any percentage / amount for managers. */
 export default function DiscountModal({ orderId, itemId, itemName, hasDiscount, onClose, onDone }: { orderId: number; itemId?: number; itemName?: string; hasDiscount: boolean; onClose: () => void; onDone: () => void }) {
@@ -54,7 +55,7 @@ export default function DiscountModal({ orderId, itemId, itemName, hasDiscount, 
               ))}
             </div>
             <div className="flex gap-2">
-              <input type="number" inputMode="decimal" min="0" value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('discount.value')}
+              <NumInput inputMode="decimal" min="0" value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('discount.value')}
                 className="flex-1 min-w-0 min-h-[60px] rounded-2xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-4 text-2xl" />
               <button disabled={!ok || busy} onClick={() => run(() => (itemId ? ordersApi.setItemDiscount(orderId, itemId, { type, value: v }) : ordersApi.setDiscount(orderId, { type, value: v })))} className="min-h-[60px] px-6 rounded-2xl bg-brand-500 text-white text-lg font-semibold disabled:opacity-40">{t('discount.apply')}</button>
             </div>
