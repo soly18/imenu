@@ -3,6 +3,7 @@ import path from 'path';
 import { Resvg } from '@resvg/resvg-js';
 import { pool } from '../db/connection';
 import { pizzaParts, partLabel, parseSlices } from './pizza';
+import { getMode, capture } from './printPreview';
 
 /**
  * Bons for network printers (Epson ESC/POS). The bon is drawn as a picture and sent as a raster image, so Hebrew, Arabic and Russian
@@ -103,7 +104,14 @@ export function escposRaster(img: { width: number; height: number; bits: Buffer 
   return Buffer.concat(out);
 }
 
-export function sendToPrinter(address: string, data: Buffer, timeoutMs = 5000): Promise<void> {
+export async function sendToPrinter(address: string, data: Buffer, timeoutMs = 5000): Promise<void> {
+  const mode = await getMode();                                  // dev preview: keep the bitmap for the on-screen view
+  if (mode !== 'off') capture(address, data);
+  if (mode === 'only') return;                                   // no printer needed
+  return sendRaw(address, data, timeoutMs);
+}
+
+function sendRaw(address: string, data: Buffer, timeoutMs: number): Promise<void> {
   const m = /^\[?([A-Za-z0-9._-]+)\]?(?::(\d{2,5}))?$/.exec(address.trim());
   if (!m) return Promise.reject(new Error('Bad printer address (use IP:port, e.g. 192.168.1.50:9100)'));
   const host = m[1], port = Number(m[2] || 9100);

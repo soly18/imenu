@@ -441,6 +441,7 @@ const DEMO_GROUPS: Record<string, [string, string]> = {   // English name -> [Ar
 };
 
 async function upgrades(conn: any) {
+  await conn.execute(`CREATE TABLE IF NOT EXISTS app_flags (name VARCHAR(40) PRIMARY KEY, value VARCHAR(40) NOT NULL) ENGINE=InnoDB`);
   // Pizza: how many slices a pizza is cut into, how an add-on on part of it is priced, and what each add-on covers on an order line
   for (const [t, col, def] of [
     ['menu_items', 'pizza_slices', 'INT NULL'], ['menu_items', 'pizza_pricing', "VARCHAR(12) NOT NULL DEFAULT 'proportional'"],

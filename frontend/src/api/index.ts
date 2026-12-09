@@ -106,6 +106,13 @@ export const deviceTerminal = {
   get: (): number | null => { try { const v = Number(localStorage.getItem('imenu.terminal')); return v > 0 ? v : null; } catch { return null; } },
   set: (id: number | null) => { try { id ? localStorage.setItem('imenu.terminal', String(id)) : localStorage.removeItem('imenu.terminal'); } catch { /* private mode */ } },
 };
+export type PreviewMode = 'off' | 'also' | 'only';
+export const printPreviewApi = {
+  status: () => api.get<{ mode: PreviewMode; lastId: number }>('/print-preview').then(r => r.data),
+  setMode: (mode: PreviewMode) => api.put('/print-preview', { mode }).then(r => r.data),
+  list: () => api.get<{ id: number; at: string; address: string; width: number; height: number }[]>('/print-preview/list').then(r => r.data),
+  get: (id: number) => api.get<{ id: number; at: string; address: string; width: number; height: number; png: string }>(`/print-preview/${id}`).then(r => r.data),
+};
 export const printersApi = {
   functions: (all = false) => api.get<PrintFunction[]>('/printers/functions', { params: all ? { all: 1 } : {} }).then(r => r.data),
   saveFunction: (id: number | null, d: Partial<PrintFunction>) => (id ? api.put(`/printers/functions/${id}`, d) : api.post('/printers/functions', d)).then(r => r.data),

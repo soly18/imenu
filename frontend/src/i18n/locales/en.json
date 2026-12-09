@@ -826,5 +826,20 @@
     "prev": "Previous month",
     "next": "Next month",
     "now": "Now"
+  },
+  "preview": {
+    "title": "Bon preview (dev)",
+    "off": "Off",
+    "offHelp": "Print on the real printers only.",
+    "also": "Print and show",
+    "alsoHelp": "Print on the printers and also show every bon here.",
+    "only": "Show only (no printer needed)",
+    "onlyHelp": "Nothing is sent to a printer — the bon is shown on screen exactly as it would print.",
+    "recent": "Recent bons",
+    "none": "Nothing printed yet",
+    "bon": "Bon",
+    "older": "Older",
+    "newer": "Newer",
+    "close": "Close"
   }
 }
