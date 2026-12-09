@@ -22,6 +22,10 @@ const L: Record<Lang, any> = {
   ar: { types: { receipt: 'إيصال', invoice_receipt: 'فاتورة ضريبية / إيصال', invoice: 'فاتورة ضريبية', delivery_note: 'مستند تسليم' }, no: 'رقم', date: 'التاريخ', order: 'طلب', table: 'طاولة', customer: 'الزبون', taxId: 'رقم ضريبي', taxIdBiz: 'رقم ضريبي', qty: 'الكمية', subtotal: 'المجموع الفرعي', discount: 'خصم', total: 'المجموع', net: 'قبل الضريبة', vat: 'ضريبة القيمة المضافة', paid: 'مدفوع', exempt: 'معفى', alloc: 'رقم التخصيص', received: 'تم استلام', forOrder: 'عن الطلب', methods: { cash: 'نقداً', credit_card: 'بطاقة ائتمان', cheque: 'شيك', voucher: 'قسيمة', tab_client: 'حساب الزبون', member_points: 'نقاط', gift_card: 'بطاقة هدية' }, msg: 'مستندك' },
   ru: { types: { receipt: 'Квитанция', invoice_receipt: 'Налоговый счёт-квитанция', invoice: 'Налоговый счёт', delivery_note: 'Накладная' }, no: '№', date: 'Дата', order: 'Заказ', table: 'Стол', customer: 'Клиент', taxId: 'Налоговый №', taxIdBiz: 'Налоговый №', qty: 'Кол-во', subtotal: 'Подытог', discount: 'Скидка', total: 'Итого', net: 'Без НДС', vat: 'НДС', paid: 'Оплачено', exempt: 'Без НДС', alloc: 'Номер аллокации', received: 'Получено', forOrder: 'За заказ', methods: { cash: 'Наличные', credit_card: 'Карта', cheque: 'Чек', voucher: 'Ваучер', tab_client: 'Счёт клиента', member_points: 'Баллы', gift_card: 'Подарочная карта' }, msg: 'Ваш документ' },
 };
+const MARK: Record<Lang, { original: string; copy: string }> = {
+  he: { original: 'מקור', copy: 'העתק' }, en: { original: 'ORIGINAL', copy: 'COPY' }, ar: { original: 'أصل', copy: 'نسخة' }, ru: { original: 'ОРИГИНАЛ', copy: 'КОПИЯ' },
+};
+export type PrintMark = 'original' | 'copy';
 export const methodName = (lang: Lang, m: string): string => L[lang].methods[m] || m;
 export const docName = (lang: Lang, type: string) => L[lang].types[type] || type;
 const pick = (lang: Lang, p: string, s?: string | null, ar?: string | null, ru?: string | null) => (lang === 'ar' ? ar : lang === 'ru' ? ru : lang === 'en' ? s : null) || p;
@@ -87,7 +91,7 @@ export async function issueDocument(a: { branchId: number; orderId: number; type
 const dateText = (iso: string, lang: Lang) => new Date(iso).toLocaleString(lang === 'he' ? 'he-IL' : lang === 'ar' ? 'ar-EG-u-nu-latn' : lang === 'ru' ? 'ru-RU' : 'en-GB', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' });
 
 /** The document as bon lines for a 80 mm receipt printer. */
-export function docLines(s: any): BonLine[] {
+export function docLines(s: any, mark?: PrintMark): BonLine[] {
   const lang: Lang = langOf(s.lang), T = L[lang], rtl = lang === 'he' || lang === 'ar', al: 'end' | 'start' = rtl ? 'end' : 'start';
   const out: BonLine[] = []; const type: DocType = s.type;
   const line = (text: string, o: Partial<BonLine> = {}) => out.push({ text, align: al, ...o });
@@ -97,6 +101,7 @@ export function docLines(s: any): BonLine[] {
   const meta = [s.business.taxId && `${T.taxIdBiz}: ${s.business.taxId}`, s.business.address, s.business.phone].filter(Boolean).join(' · ');
   if (meta) out.push({ text: meta, size: 22, align: 'center', gapBefore: 2 });
   out.push({ text: `${T.types[type]}  ${T.no} ${s.number}`, size: 30, bold: true, align: 'center', invert: true, gapBefore: 10 });
+  if (mark) out.push({ text: MARK[lang][mark], size: 32, bold: true, align: 'center', box: mark === 'original', gapBefore: 6 });
   line(`${T.date}: ${dateText(s.issuedAt, lang)}`, { size: 22, gapBefore: 8 });
   line(`${T.order} ${s.order.number}${s.order.table ? ` · ${T.table} ${s.order.table}` : ''}`, { size: 22, gapBefore: 2 });
   if (s.customer.name) line(`${T.customer}: ${s.customer.name}${s.customer.taxId ? ` · ${T.taxId} ${s.customer.taxId}` : ''}`, { size: 24, bold: true, gapBefore: 4 });
@@ -155,13 +160,31 @@ ${s.allocationNumber ? `<div class="m">${e(T.alloc)}: ${e(s.allocationNumber)}</
 <button onclick="print()">🖨</button></div></body></html>`;
 }
 
-export async function printDocument(docId: number, branchId: number, printerId: number, copies = 1): Promise<void> {
+/**
+ * Prints a document. The very first successful print of a document is the ORIGINAL (מקור) and is marked so — once in the document's whole life.
+ * Every later print (reprint, extra copies) is marked COPY (העתק). A failed print does not use up the original.
+ */
+export async function printDocument(docId: number, branchId: number, printerId: number, copies = 1): Promise<{ original: boolean }> {
   const [[d]]: any = await pool.execute('SELECT snapshot FROM documents WHERE id = ? AND branch_id = ?', [docId, branchId]);
   if (!d) throw new Error('Document not found');
   const [[p]]: any = await pool.execute("SELECT address, paper_dots FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network' AND is_active = 1", [printerId, branchId]);
   if (!p?.address) throw new Error('Choose a network printer');
-  const data = escposRaster(renderBon(docLines(JSON.parse(d.snapshot)), p.paper_dots || 576));
-  for (let i = 0; i < Math.max(1, Math.min(5, copies)); i++) await sendToPrinter(p.address, data);
+  const snap = JSON.parse(d.snapshot), width = p.paper_dots || 576;
+  // Claim the original first, so two prints at the same moment cannot both be the original; give it back if nothing came out.
+  const [claim]: any = await pool.execute('UPDATE documents SET original_printed_at = NOW() WHERE id = ? AND original_printed_at IS NULL', [docId]);
+  const claimed = claim.affectedRows === 1;
+  let sent = 0;
+  try {
+    const n = Math.max(1, Math.min(5, copies));
+    for (let i = 0; i < n; i++) {
+      await sendToPrinter(p.address, escposRaster(renderBon(docLines(snap, claimed && i === 0 ? 'original' : 'copy'), width)));
+      sent++;
+    }
+  } catch (e) {
+    if (claimed && sent === 0) await pool.execute('UPDATE documents SET original_printed_at = NULL WHERE id = ?', [docId]);
+    throw e;
+  }
+  return { original: claimed };
 }
 
 /** The printer for a document type on a device: the device's own choice, else the type's default. */

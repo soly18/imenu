@@ -137,7 +137,7 @@ export const eodApi = {
       '/eod/declaration').then(r => r.data),
   saveDeclaration: (declarations: { method: PaymentMethod; amount: number | null }[]) =>
     api.post('/eod/declaration', { declarations }).then(r => r.data),
-  runZ: () => api.post<{ id: number; report: EodReport }>('/eod/z').then(r => r.data),
+  runZ: (lang: string, terminalId?: number | null) => api.post<{ id: number; report: EodReport; print?: { status: 'printed' | 'error'; printerName?: string | null; code?: string } }>('/eod/z', { lang, terminalId }).then(r => r.data),
   zList: () => api.get<ZReportListItem[]>('/eod/z').then(r => r.data),
   printX: (lang: string, terminalId?: number | null) => api.post<{ status: string; printerName: string | null }>('/eod/x/print', { lang, terminalId }).then(r => r.data),
   printZ: (id: number, lang: string, terminalId?: number | null) => api.post<{ status: string; printerName: string | null }>(`/eod/z/${id}/print`, { lang, terminalId }).then(r => r.data),

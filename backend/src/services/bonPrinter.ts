@@ -15,6 +15,9 @@ const familyOf = (t: string) => (HE.test(t) ? "'Noto Sans Hebrew','Noto Sans'" :
 const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]!));
 
+const NUM = /^-?[\d,]*\.?\d*$/;       // "1234.50", "-69.50", "18"
+const INT_ZONE = 112, FRAC_ZONE = 66;    // px left of the point (up to ~5 digits) and from the point on (".50", even in big type)
+
 export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; tail?: string; rule?: boolean; align?: 'start' | 'center' | 'end' };
 
 /** Greedy word wrap with an estimated glyph width (good enough for a bon). */
@@ -35,7 +38,8 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
   let y = 8; const parts: string[] = [];
   for (const l of lines) {
     const size = l.size || 26, bold = l.bold ? 700 : 400, indent = l.indent || 0, pad = l.box ? 12 : 0;
-    const tw = l.tail ? Math.round(size * 0.62 * l.tail.length + 16) : 0;
+    const numTail = !!l.tail && NUM.test(l.tail);                     // amounts / counts share one column, the decimal points line up
+    const tw = !l.tail ? 0 : numTail ? INT_ZONE + FRAC_ZONE + 16 : Math.round(size * 0.62 * l.tail.length + 16);
     const lw = l.lead ? Math.round(size * 0.62 * l.lead.length + 12) : 0, avail = W - 2 * M - indent - lw - tw - 2 * pad;
     y += l.gapBefore ?? 6;
     if (l.rule) { parts.push(`<line x1="${M}" y1="${y + 4}" x2="${W - M}" y2="${y + 4}" stroke="#000" stroke-width="2"/>`); y += 10; continue; }
@@ -48,7 +52,14 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
     const el = (x: number, ty: number, anchor: string, txt: string, isRtl: boolean) => `<text x="${x}" y="${ty}" font-family="${familyOf(txt)}" font-size="${size}" font-weight="${bold}" fill="${col}" text-anchor="${anchor}"${isRtl ? ' direction="rtl" unicode-bidi="embed"' : ''}${deco}>${esc(txt)}</text>`;
     rows.forEach((r, i) => {
       const ty = top + (l.box || l.invert ? 6 : 0) + (i + 1) * lh - Math.round(size * 0.28);
-      if (l.tail && i === 0) parts.push(el(align === 'end' ? M + pad : W - M - pad, ty, align === 'end' ? 'start' : 'end', l.tail, false));
+      if (l.tail && i === 0) {
+        if (numTail) {
+          // The point sits at a fixed x: the whole part ends there, the decimals start there, so 123.45 / 43.21 stack digit under digit.
+          const [whole, frac = ''] = l.tail.split('.'), dotX = align === 'end' ? M + pad + INT_ZONE : W - M - pad - FRAC_ZONE;
+          parts.push(el(dotX, ty, 'end', whole, false));
+          if (l.tail.includes('.')) parts.push(el(dotX, ty, 'start', '.' + frac, false));
+        } else parts.push(el(align === 'end' ? M + pad : W - M - pad, ty, align === 'end' ? 'start' : 'end', l.tail, false));
+      }
       if (align === 'center') { parts.push(el(W / 2, ty, 'middle', r, rtl)); return; }
       const edge = align === 'end' ? W - M - indent - pad : M + indent + pad, dir = align === 'end' ? -1 : 1;
       if (l.lead && i === 0) parts.push(el(edge, ty, align === 'end' ? 'end' : 'start', l.lead, false));

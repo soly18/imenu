@@ -216,3 +216,9 @@ Bon language is a setting of each printer (Back Office → Printers → printer 
 The Print button on the Reports page used the browser's print dialog, which does not exist inside the Android app.
 It now sends the report to the printer chosen in **Back Office → Documents**: **X report** and **Z report** appear next to the
 documents (default printer, copies, and "Where to print — per device"). A closed Z report can be printed again from History.
+
+## Original / copy, aligned amounts, automatic Z
+
+- Every document (receipt, invoice-receipt, tax invoice, delivery note) prints **מקור** (boxed) the first time it comes out of a printer — once in the document's whole life — and **העתק** on every later print. A print that fails (printer off) does not use up the original. Documents that existed before this change count as already printed.
+- Amounts on every printed slip stand in one column with the decimal points on one vertical line (123.45 above 43.21 digit under digit).
+- Closing the day (Z) prints the Z report by itself on the device's Z printer; a printer problem never undoes the Z (it is shown as a warning, and the report can be printed again from History).

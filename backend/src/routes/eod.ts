@@ -240,7 +240,16 @@ router.post('/z', authenticate, MANAGERS, async (req: AuthRequest, res: Response
     );
 
     await conn.commit();
-    return res.status(201).json({ id: ins.insertId, report });
+    // The Z report prints by itself on this device's Z printer (Back Office -> Documents). A printer problem never undoes the Z.
+    let print: { status: 'printed' | 'error'; printerName?: string | null; code?: string } = { status: 'error', code: 'NO_PRINTER' };
+    try {
+      const r = await printReport(branchId, report, langOf(req.body?.lang), Number(req.body?.terminalId) || null);
+      print = { status: 'printed', printerName: r.printerName };
+    } catch (e: any) {
+      const m = String(e?.message || e); print = { status: 'error', code: m === 'NO_PRINTER' ? 'NO_PRINTER' : 'PRINT_FAILED' };
+      console.warn('Z report print failed: ' + m);
+    }
+    return res.status(201).json({ id: ins.insertId, report, print });
   } catch (err) {
     await conn.rollback();
     console.error('Z report failed:', err);

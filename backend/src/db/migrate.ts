@@ -479,6 +479,12 @@ async function upgrades(conn: any) {
     KEY ix_doc_order (order_id),
     FOREIGN KEY (branch_id) REFERENCES branches(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  // Documents: the original (מקור) goes out once in the document's life; every later print is a copy (העתק)
+  if (!(await columnExists(conn, 'documents', 'original_printed_at'))) {
+    await conn.execute('ALTER TABLE documents ADD COLUMN original_printed_at DATETIME NULL');
+    await conn.execute('UPDATE documents SET original_printed_at = created_at');   // documents from before this change already went out once
+    console.log('  ↑ documents.original_printed_at added');
+  }
   await conn.execute(`CREATE TABLE IF NOT EXISTS document_settings (
     branch_id  INT NOT NULL,
     doc_type   VARCHAR(20) NOT NULL,

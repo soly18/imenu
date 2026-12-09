@@ -162,9 +162,11 @@ export default function ReportsPage() {
   const x = useQuery({ queryKey: ['eod-x'], queryFn: eodApi.x, enabled: tab === 'x', refetchInterval: 30_000 });
 
   const runZ = useMutation({
-    mutationFn: eodApi.runZ,
+    mutationFn: () => eodApi.runZ(i18n.language, deviceTerminal.get()),
     onSuccess: (res) => {
       toast.success(t('eod.zSuccess', { number: res.report.reportNumber }));
+      if (res.print?.status === 'printed') toast.success(t('eod.printed', { name: res.print.printerName || '' }));
+      else toast.error(res.print?.code === 'PRINT_FAILED' ? t('eod.printFailed') : t('eod.noPrinter'), { duration: 8000 });
       setConfirmZ(false);
       setTab('history');
       setOpenZ(res.id);
