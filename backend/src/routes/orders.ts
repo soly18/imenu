@@ -7,7 +7,7 @@ import { autoDocuments, langOf as docLang } from '../services/documents';
 import { vatRateAt, effectiveRate } from '../services/vat';
 import { printTickets } from '../services/bonPrinter';
 import { getMode } from '../services/printPreview';
-import { itemFunctions, optionFunctions, splitByFunction, toPrinters, optionIdsOf } from '../services/printRouting';
+import { itemFunctions, optionFunctions, splitByFunction, toPrinters, optionIdsOf, wholePizza } from '../services/printRouting';
 
 const router = Router();
 
@@ -341,7 +341,7 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
   if (was.length && was[0].sent && was[0].itemId) {
     // the cancel goes to every station that got the dish (or one of its add-ons)
     const snap: Snap = was[0].kc ? JSON.parse(was[0].kc) : await currentChoices(was[0].id);
-    const split = await toPrinters(splitByFunction(await itemFunctions(req.user!.branchId, was[0].itemId), snap, await optionFunctions(optionIdsOf(snap))), await orderTerminal(req.params.id, req.user!.branchId, null));
+    const split = wholePizza(await toPrinters(splitByFunction(await itemFunctions(req.user!.branchId, was[0].itemId), snap, await optionFunctions(optionIdsOf(snap))), await orderTerminal(req.params.id, req.user!.branchId, null)), snap);
     const made: number[] = [];
     for (const [p, part] of split) {
       const [r]: any = await pool.execute(`INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_choices, created_by, lang) VALUES (?, ?, ?, ?, 'cancel', ?, ?, ?, ?)`,
@@ -391,7 +391,7 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
     // each station (printer / KDS tab) gets its own ticket: the dish and add-ons routed to it
     const itemF = await itemFunctions(branchId, l.itemId);
     const opt = await optionFunctions(optionIdsOf(now, oldC));
-    const newSplit = await toPrinters(splitByFunction(itemF, now, opt), terminalId), oldSplit = await toPrinters(splitByFunction(itemF, oldC, opt), terminalId);
+    const newSplit = wholePizza(await toPrinters(splitByFunction(itemF, now, opt), terminalId), now), oldSplit = wholePizza(await toPrinters(splitByFunction(itemF, oldC, opt), terminalId), oldC);
     const ins = async (printer: number | null, kind: string, oldCh: Snap | null, newCh: Snap, oldQty: number | null) => {
       tickets++;
       const [r]: any = await pool.execute(

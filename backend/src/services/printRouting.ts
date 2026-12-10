@@ -72,3 +72,12 @@ export async function toPrinters<T extends RSnap>(split: Map<number | null, Part
 }
 
 export const optionIdsOf = (...lists: RSnap[][]) => [...new Set(lists.flat().map((c) => c.optionId).filter((x): x is number => !!x))];
+
+/**
+ * A pizza is one picture: every station that gets the pizza itself prints the WHOLE pizza with all its add-ons, wherever the add-ons are
+ * routed. (A station that only has an add-on routed to it still gets just that add-on on the pizza.)
+ */
+export function wholePizza<T extends RSnap>(split: Map<number | null, Part<T>>, snap: T[]): Map<number | null, Part<T>> {
+  if (snap.some((c) => c.sliceTotal)) for (const part of split.values()) if (part.item) part.choices = [...snap];
+  return split;
+}
