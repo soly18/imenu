@@ -17,7 +17,7 @@ import { mediaUrl } from '@/api/client';
 import MenuThumb from '@/components/common/MenuThumb';
 import ChoicePicker from '@/components/common/ChoicePicker';
 import PizzaBuilder, { type PizzaPick } from '@/components/pos/PizzaBuilder';
-import { withPart } from '@/utils/pizza';
+import { groupedChoices } from '@/utils/pizza';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
 import NumInput from '@/components/common/NumInput';
 
@@ -60,7 +60,7 @@ function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
       <div className="mt-0.5 space-y-0.5 min-w-0">
         {item.menuItemId == null && item.notes && <p className="text-xs text-gray-500 dark:text-gray-400 break-words italic">“{item.notes}”</p>}
         {item.vatRate != null && Number(item.vatRate) === 0 && <p className="text-xs text-gray-400" title={t('hints.noVat')}>{t('general.noVatShort')}</p>}
-        {item.choices?.length > 0 && <p className="text-xs text-gray-400 break-words">{item.choices.map((c: any) => withPart(t, localName(c, i18n.language), c)).join(', ')}</p>}
+        {item.choices?.length > 0 && groupedChoices(t, item.choices, (c: any) => localName(c, i18n.language)).map((ln, k) => <p key={k} className="text-xs text-gray-400 break-words">{ln}</p>)}
         {item.printedAt && (
           <p className={`text-xs flex flex-wrap items-center gap-x-1 ${item.printStatus === 'failed' ? 'font-semibold text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}
              title={item.printStatus === 'failed' ? t('hints.printFailed') : t('hints.printed')}>

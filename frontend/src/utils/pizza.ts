@@ -38,6 +38,25 @@ export function withPart(t: (k: string, o?: any) => string, name: string, c: { s
   return c.slices && c.sliceTotal && c.slices.length < c.sliceTotal ? `${name} (${partName(t, c.slices, c.sliceTotal)})` : name;
 }
 
+/**
+ * An order line's add-ons as display lines. On a pizza they are grouped by part ("Right half: olives, mushrooms"), the whole pizza first,
+ * then the parts in slice order; anything that is not a pizza add-on stays a plain list.
+ */
+export function groupedChoices(t: (k: string, o?: any) => string, list: any[], name: (c: any) => string): string[] {
+  const plain = list.filter((c) => !(c.slices && c.sliceTotal));
+  const pz = list.filter((c) => c.slices && c.sliceTotal);
+  const out: string[] = plain.length ? [plain.map(name).join(', ')] : [];
+  if (!pz.length) return out;
+  const groups = new Map<string, { first: number; label: string; names: string[] }>();
+  for (const c of pz) {
+    const whole = c.slices.length >= c.sliceTotal, key = whole ? 'all' : [...c.slices].sort((a: number, b: number) => a - b).join(',');
+    if (!groups.has(key)) groups.set(key, { first: whole ? -1 : Math.min(...c.slices), label: partName(t, c.slices, c.sliceTotal), names: [] });
+    groups.get(key)!.names.push(name(c));
+  }
+  for (const g of [...groups.values()].sort((a, b) => a.first - b.first)) out.push(`${g.label}: ${g.names.join(', ')}`);
+  return out;
+}
+
 /* ---------- what an add-on looks like ---------- */
 export const TOPPINGS = ['olives', 'mushrooms', 'onion', 'pepperoni', 'corn', 'pepper', 'tomato', 'pineapple', 'cheese', 'basil', 'anchovy', 'jalapeno', 'bacon'] as const;
 const WORDS: Record<string, RegExp> = {

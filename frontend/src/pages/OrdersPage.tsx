@@ -1,4 +1,4 @@
-import { withPart } from '@/utils/pizza';
+import { groupedChoices } from '@/utils/pizza';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -170,7 +170,7 @@ export function OrderDetail({ id, onClose }: { id: number; onClose: () => void }
                 <div key={it.id} className="px-3 py-2 flex justify-between gap-3 text-sm">
                   <span>
                     {it.quantity} × {localName(it, i18n.language)}
-                    {(it.choices || []).map((c: any, k: number) => <span key={k} className="block text-xs text-gray-500 dark:text-gray-400">+ {withPart(t, localName(c, i18n.language), c)}</span>)}
+                    {groupedChoices(t, it.choices || [], (c: any) => localName(c, i18n.language)).map((ln, k) => <span key={k} className="block text-xs text-gray-500 dark:text-gray-400">+ {ln}</span>)}
                     {it.notes && <span className="block text-xs text-gray-500 dark:text-gray-400">“{it.notes}”</span>}
                   </span>
                   <span dir="ltr" className="tabular-nums">{fmtMoney(it.totalPrice, i18n.language, t('common.currency'))}</span>
