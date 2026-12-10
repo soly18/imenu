@@ -56,7 +56,7 @@ async function snapshotOf(orderId: number, branchId: number, type: DocType, numb
     if (gross > 0) byRate.set(rate, (byRate.get(rate) || 0) + (gross - disc) * ratio);
     else byRate.set(rate, (byRate.get(rate) || 0) + gross * (ratio || 1));
     return { name: pick(lang, it.name_primary, it.name_secondary, it.name_ar, it.name_ru), qty: Number(it.quantity), unit: Number(it.unit_price), total: gross, discount: disc, rate,
-      options: cs.map((c: any) => { const sl = parseSlices(c.sl); return pick(lang, c.p, c.s, c.ar, c.ru) + (sl && c.st && sl.length < Number(c.st) ? ` (${partLabel(sl, Number(c.st), lang)})` : ''); }) };
+      options: optionLines(cs, lang) };
   });
   const vat = [...byRate.entries()].sort((a, b) => b[0] - a[0]).map(([rate, incl]) => { const v = round2(incl * rate / (100 + rate)); return { rate, incl: round2(incl), vat: v, net: round2(incl - v) }; });
   const vatTotal = round2(vat.reduce((n, x) => n + x.vat, 0));
@@ -72,6 +72,21 @@ async function snapshotOf(orderId: number, branchId: number, type: DocType, numb
 }
 
 /** Issues a document with the next number of its type (continuous per branch and type). */
+/** An item's add-ons as lines: plain ones one by one; a pizza's grouped by part ("Right half: olives, mushrooms"), the whole pizza first, then the parts in slice order. */
+function optionLines(cs: any[], lang: Lang): string[] {
+  const nm = (c: any) => pick(lang, c.p, c.s, c.ar, c.ru);
+  const out: string[] = []; const groups = new Map<string, { first: number; label: string; names: string[] }>();
+  for (const c of cs) {
+    const sl = parseSlices(c.sl), n = Number(c.st);
+    if (!sl || !n) { out.push(nm(c)); continue; }
+    const whole = sl.length >= n, key = whole ? 'all' : [...sl].sort((x, y) => x - y).join(',');
+    if (!groups.has(key)) groups.set(key, { first: whole ? -1 : Math.min(...sl), label: partLabel(sl, n, lang), names: [] });
+    groups.get(key)!.names.push(nm(c));
+  }
+  for (const g of [...groups.values()].sort((x, y) => x.first - y.first)) out.push(`${g.label}: ${g.names.join(', ')}`);
+  return out;
+}
+
 export async function issueDocument(a: { branchId: number; orderId: number; type: DocType; lang: Lang; customer: Customer; employeeId?: number }) {
   const [[st]]: any = await pool.execute('SELECT start_no FROM document_settings WHERE branch_id = ? AND doc_type = ?', [a.branchId, a.type]);
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -110,7 +125,7 @@ export function docLines(s: any, mark?: PrintMark): BonLine[] {
   if (hasItems) {
     for (const it of s.items) {
       line(it.name, { lead: `${it.qty}×`, size: 26, bold: true, gapBefore: 6, ...(priced ? { tail: money(it.total) } : {}) });
-      for (const o of it.options) line('+ ' + o, { size: 20, indent: 24, gapBefore: 0 });
+      for (const o of it.options) line(o, { lead: '+', size: 20, indent: 24, gapBefore: 0 });
       if (priced && it.discount > 0) line(`${T.discount}`, { size: 20, indent: 24, gapBefore: 0, tail: '-' + money(it.discount) });
     }
     out.push({ text: '', rule: true, gapBefore: 8 });
