@@ -83,20 +83,25 @@ export default function PizzaBuilder({ item, slices: n, pricing, groups, initial
           <span className="font-bold text-brand-600 dark:text-brand-400" dir="ltr">{cur}{(base + extra).toFixed(2)}</span>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-3 grid md:grid-cols-[minmax(250px,360px)_1fr] gap-5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-3">
+          {/* narrow screens (handhelds): the pizza stays on screen while the add-ons scroll underneath */}
+          <div className="md:hidden sticky top-0 z-10 bg-white dark:bg-gray-800 py-1">
+            <PizzaPicture n={n} layers={layers} selected={new Set(selected)} onToggle={toggleSlice} mediaUrl={mediaUrl} className="h-[30dvh] w-auto mx-auto touch-manipulation select-none" />
+          </div>
+          <div className="grid md:grid-cols-[minmax(250px,360px)_1fr] gap-5">
           <div className="space-y-3">
-            <PizzaPicture n={n} layers={layers} selected={new Set(selected)} onToggle={toggleSlice} mediaUrl={mediaUrl} className="w-full max-w-[360px] mx-auto touch-manipulation select-none" />
-            <p className="text-xs text-center text-gray-500 dark:text-gray-400">{t('pizza.tapHint')}</p>
+            <div className="hidden md:block"><PizzaPicture n={n} layers={layers} selected={new Set(selected)} onToggle={toggleSlice} mediaUrl={mediaUrl} className="w-full max-w-[360px] mx-auto touch-manipulation select-none" /></div>
+            <p className="hidden md:block text-xs text-center text-gray-500 dark:text-gray-400">{t('pizza.tapHint')}</p>
             <div className="flex flex-wrap gap-2 justify-center">
               {presets(n).map((p) => <button key={p.key} type="button" onClick={() => setSelected(p.slices)} aria-pressed={sameSel(p.slices)} className={chip(sameSel(p.slices))}>{p.key === 'whole' ? t('pizza.whole') : t(`pizza.part.${p.key}`)}</button>)}
             </div>
             <p className="text-sm text-center font-semibold text-gray-800 dark:text-gray-100">{t('pizza.editing')}: {partName(t, selected, n)}</p>
             <div className="flex gap-2 justify-center">
               <button type="button" disabled={!Object.keys(applied).length} onClick={() => { setApplied({}); setSelected(all); }}
-                className="min-h-[52px] px-5 rounded-2xl border-2 border-red-300 dark:border-red-700 text-red-600 dark:text-red-300 font-semibold disabled:opacity-30 touch-manipulation">🧹 {t('pizza.clearAll')}</button>
+                className="min-h-[52px] px-3 sm:px-5 text-sm sm:text-base rounded-2xl border-2 border-red-300 dark:border-red-700 text-red-600 dark:text-red-300 font-semibold disabled:opacity-30 touch-manipulation">🧹 {t('pizza.clearAll')}</button>
               {selected.length < n && <button type="button" disabled={!touchesAny}
                 onClick={() => setApplied((a) => { const next: Record<number, number[]> = {}; for (const [id, sl] of Object.entries(a)) { const left = sl.filter((i) => !selected.includes(i)); if (left.length) next[Number(id)] = left; } return next; })}
-                className="min-h-[52px] px-5 rounded-2xl border-2 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-semibold disabled:opacity-30 touch-manipulation">{t('pizza.clearPart')}</button>}
+                className="min-h-[52px] px-3 sm:px-5 text-sm sm:text-base rounded-2xl border-2 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-semibold disabled:opacity-30 touch-manipulation">{t('pizza.clearPart')}</button>}
             </div>
           </div>
 
@@ -134,6 +139,7 @@ export default function PizzaBuilder({ item, slices: n, pricing, groups, initial
                 ))}
               </section>
             )}
+          </div>
           </div>
         </div>
 

@@ -13,7 +13,9 @@
     "migration": "الترحيل",
     "admin": "الإدارة",
     "kitchen": "KDS",
-    "search": "بحث"
+    "search": "بحث",
+    "more": "المزيد",
+    "menu": "القائمة"
   },
   "auth": {
     "enterPin": "أدخل الرمز السري",

@@ -13,7 +13,9 @@
     "migration": "Migration",
     "admin": "Admin",
     "kitchen": "KDS",
-    "search": "Search"
+    "search": "Search",
+    "more": "More",
+    "menu": "Menu"
   },
   "auth": {
     "enterPin": "Enter PIN",

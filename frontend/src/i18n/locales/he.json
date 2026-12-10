@@ -13,7 +13,9 @@
     "migration": "הגירה",
     "admin": "ניהול",
     "kitchen": "KDS",
-    "search": "חיפוש"
+    "search": "חיפוש",
+    "more": "עוד",
+    "menu": "תפריט"
   },
   "auth": {
     "enterPin": "הכנס PIN",

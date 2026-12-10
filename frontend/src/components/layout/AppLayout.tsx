@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { LayoutDashboard, Calculator, Armchair, ShoppingCart, ClipboardList, Search, Receipt, ShieldCheck, DatabaseZap, Settings, CookingPot, Power, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Calculator, Armchair, ShoppingCart, ClipboardList, Search, Receipt, ShieldCheck, DatabaseZap, Settings, CookingPot, Power, Ellipsis, X, type LucideIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
@@ -40,21 +41,27 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     { to: '/backoffice', label: t('nav.backoffice'), icon: Settings },
   ];
   const navItems = allNav.filter((i) => feats[i.to.slice(1)] !== false);   // modules the supplier switched off disappear
+  // narrow screens (handhelds): four everyday tabs + "More", and the top bar's controls move into a profile sheet
+  const [more, setMore] = useState(false), [me, setMe] = useState(false);
+  const MAIN = ['/tables', '/pos', '/orders', '/search'];
+  const mainItems = navItems.filter((i) => MAIN.includes(i.to)), moreItems = navItems.filter((i) => !MAIN.includes(i.to));
+  const moreBadge = moreItems.reduce((n, i) => n + (i.badge || 0), 0), moreActive = moreItems.some((i) => location.pathname.startsWith(i.to));
+  const tab = (active: boolean) => `px-1 py-1 rounded-xl font-medium transition-colors flex flex-col items-center justify-center whitespace-nowrap flex-1 min-w-0 min-h-[52px] ${active ? 'bg-brand-500 text-white' : 'text-gray-300'}`;
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col overflow-x-hidden">
       {/* Top nav */}
       <header className="h-14 bg-gray-900 dark:bg-gray-950 dark:border-b dark:border-gray-800 text-white flex items-center px-3 md:px-4 gap-2 md:gap-4 shadow-lg z-40">
         <div className="font-bold text-brand-400 text-lg md:me-4">
           iMenu<span className="text-white">25</span>
         </div>
 
-        <nav className="fixed bottom-0 inset-x-0 z-40 h-14 pb-[env(safe-area-inset-bottom)] box-content bg-gray-900 dark:bg-gray-950 border-t border-gray-800 flex gap-1 px-1 overflow-x-auto md:static md:h-auto md:pb-0 md:box-border md:bg-transparent md:dark:bg-transparent md:border-0 md:px-0 md:flex-1 md:min-w-0">
+        <nav className="hidden md:flex gap-1 overflow-x-auto md:flex-1 md:min-w-0">
           {navItems.map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              className={`px-2 2xl:px-3 py-1 rounded-lg font-medium transition-colors flex flex-col 2xl:flex-row items-center justify-center gap-0 2xl:gap-2 whitespace-nowrap flex-shrink-0 min-w-[56px] max-md:flex-1 max-md:min-w-[52px] ${
+              className={`px-2 2xl:px-3 py-1 rounded-lg font-medium transition-colors flex flex-col 2xl:flex-row items-center justify-center gap-0 2xl:gap-2 whitespace-nowrap flex-shrink-0 min-w-[56px] ${
                 location.pathname.startsWith(item.to)
                   ? 'bg-brand-500 text-white'
                   : 'text-gray-300 hover:bg-gray-800'
@@ -66,7 +73,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 md:gap-3 ms-auto flex-shrink-0">
+        <div className="hidden md:flex items-center gap-2 md:gap-3 ms-auto flex-shrink-0">
           <ThemeSwitcher compact />
           <PrintPreview />
           <button type="button" onClick={() => { setKeypad(!keypadOn()); window.location.reload(); }} title={t('keypad.toggle')} aria-label={t('keypad.toggle')} aria-pressed={keypadOn()}
@@ -105,10 +112,64 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Power className="md:hidden w-5 h-5" strokeWidth={1.75} aria-label={t('nav.logout')} /><span className="hidden md:inline">{t('nav.logout')}</span>
           </button>
         </div>
+        {employee && (
+          <button type="button" onClick={() => setMe(true)} aria-label={t('nav.menu')} className="md:hidden ms-auto flex items-center gap-2 bg-gray-800 rounded-full ps-1 pe-3 py-1 min-h-[44px]">
+            <span className="w-8 h-8 rounded-full bg-brand-500 text-white text-xs font-bold flex items-center justify-center">{(employee.firstName[0] || '') + (employee.lastName?.[0] || '')}</span>
+            <Ellipsis className="w-5 h-5 text-gray-300" />
+          </button>
+        )}
       </header>
 
+      {/* Bottom bar on narrow screens */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 pb-[env(safe-area-inset-bottom)] box-content bg-gray-900 dark:bg-gray-950 border-t border-gray-800 flex gap-1 px-1 items-center">
+        {mainItems.map((item) => (
+          <Link key={item.to} to={item.to} className={tab(location.pathname.startsWith(item.to))}>
+            <item.icon className="w-6 h-6" strokeWidth={1.75} aria-hidden="true" /><span className="text-[11px] leading-tight truncate max-w-full">{item.label}</span>
+          </Link>
+        ))}
+        <button type="button" onClick={() => setMore(true)} className={tab(moreActive)}>
+          <span className="relative"><Ellipsis className="w-6 h-6" strokeWidth={1.75} />{moreBadge > 0 && <span className="absolute -top-1 -end-2 bg-red-600 text-white text-[9px] font-bold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">{moreBadge}</span>}</span>
+          <span className="text-[11px] leading-tight">{t('nav.more')}</span>
+        </button>
+      </nav>
+
+      {more && (
+        <div className="md:hidden fixed inset-0 z-50 bg-black/50 flex items-end" onClick={() => setMore(false)}>
+          <div className="bg-white dark:bg-gray-800 w-full rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-2" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center"><h3 className="font-bold text-gray-900 dark:text-gray-100">{t('nav.more')}</h3><button type="button" onClick={() => setMore(false)} className="w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center" aria-label={t('common.cancel')}><X className="w-5 h-5" /></button></div>
+            <div className="grid grid-cols-3 gap-2">
+              {moreItems.map((item) => (
+                <Link key={item.to} to={item.to} onClick={() => setMore(false)} className={`relative min-h-[84px] rounded-2xl flex flex-col items-center justify-center gap-1 text-sm font-medium ${location.pathname.startsWith(item.to) ? 'bg-brand-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100'}`}>
+                  <item.icon className="w-7 h-7" strokeWidth={1.75} />{item.label}
+                  {!!item.badge && <span className="absolute top-1 end-2 bg-red-600 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">{item.badge}</span>}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {me && employee && (
+        <div className="md:hidden fixed inset-0 z-50 bg-black/50 flex items-end" onClick={() => setMe(false)}>
+          <div className="bg-white dark:bg-gray-800 w-full rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center"><div><div className="font-bold text-gray-900 dark:text-gray-100">{employee.firstName} {employee.lastName}</div><div className="text-xs text-gray-500">{t(`roles.${employee.role}`)}</div></div>
+              <button type="button" onClick={() => setMe(false)} className="w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center" aria-label={t('common.cancel')}><X className="w-5 h-5" /></button></div>
+            <div className="grid grid-cols-4 gap-2">
+              {[['he', 'עברית'], ['en', 'English'], ['ar', 'العربية'], ['ru', 'Русский']].map(([c, n]) => (
+                <button key={c} type="button" onClick={() => i18n.changeLanguage(c)} aria-pressed={i18n.language.startsWith(c)}
+                  className={`min-h-[48px] rounded-xl text-sm font-semibold ${i18n.language.startsWith(c) ? 'bg-brand-500 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100'}`}>{n}</button>
+              ))}
+            </div>
+            <div className="flex items-center gap-3 bg-gray-900 rounded-2xl p-2 justify-center"><ThemeSwitcher compact /><PrintPreview />
+              <button type="button" onClick={() => { setKeypad(!keypadOn()); window.location.reload(); }} aria-label={t('keypad.toggle')} aria-pressed={keypadOn()}
+                className={`w-9 h-9 rounded-lg flex items-center justify-center border ${keypadOn() ? 'bg-brand-500 border-brand-500 text-white' : 'bg-gray-800 border-gray-700 text-gray-400'}`}><Calculator className="w-5 h-5" /></button></div>
+            <button type="button" onClick={handleLogout} className="w-full min-h-[52px] rounded-2xl bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 font-semibold flex items-center justify-center gap-2"><Power className="w-5 h-5" />{t('nav.logout')}</button>
+          </div>
+        </div>
+      )}
+
       {/* Page content */}
-      <main className="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">{children}</main>
+      <main className="flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">{children}</main>
     </div>
   );
 }

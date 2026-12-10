@@ -48,6 +48,21 @@ export default function TablesPage() {
     finally { setBusy(false); }
   };
 
+  // handhelds (3" wide): the room map would need sideways scrolling, so the tables are shown as a plain grid instead
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 639px)').matches);
+  useEffect(() => { const m = window.matchMedia('(max-width: 639px)'); const f = () => setNarrow(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  const cell = (tb: FloorTable & { order?: any }) => { const o = (tb as any).order; return (<>
+                  <span className="text-xl font-extrabold leading-none">{tb.label}</span>
+                  {o ? (
+                    <>
+                      <span className="text-[11px] leading-tight truncate max-w-full mt-1">{o.employeeName}</span>
+                      <span className="text-xs font-bold tabular-nums">{fmtMoney(o.total, lng, t('common.currency'))}</span>
+                      <span className="text-[10px] opacity-70">{time(o.openedAt)}{o.orderCount > 1 ? ` · ×${o.orderCount}` : ''}</span>
+                    </>
+                  ) : (
+                    <span className="text-[11px] text-gray-400 mt-1" title={t('hints.seats')}>👤 {tb.capacity}</span>
+                  )}
+</>); };
   // canvas size = furthest table edge + margin
   const w = Math.max(600, ...(plan?.tables.map((x) => x.x + x.width) ?? [0])) + 60;
   const h = Math.max(400, ...(plan?.tables.map((x) => x.y + x.height) ?? [0])) + 60;
@@ -77,7 +92,20 @@ export default function TablesPage() {
       <DragScroll dir="ltr" className="flex-1 min-h-0 overflow-auto bg-gray-50 dark:bg-gray-900">
         {isLoading && <p className="p-6 text-gray-400">{t('common.loading')}</p>}
         {!isLoading && !plan && <p className="p-6 text-gray-400">{t('tables.empty')}</p>}
-        {plan && (
+        {plan && narrow && (
+          <div className="grid grid-cols-3 gap-2 p-3" dir={undefined}>
+            {[...plan.tables].sort((x, y) => String(x.label).localeCompare(String(y.label), undefined, { numeric: true })).map((tb) => {
+              const o = tb.order, mine = o && o.employeeId === me?.id;
+              return (
+                <button key={tb.id} onClick={() => pick(tb)} disabled={busy}
+                  className={`min-h-[104px] border-4 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform rounded-2xl ${LOOK[o ? o.status : 'free']} ${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}>
+                  {cell(tb)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {plan && !narrow && (
           // The plan is drawn left-to-right in every language: it mirrors the real room, not the text.
           <div className="relative" style={{ width: w, height: h }}>
             {plan.tables.map((tb) => {
@@ -93,16 +121,7 @@ export default function TablesPage() {
                     ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'}
                     ${LOOK[o ? o.status : 'free']} ${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}
                 >
-                  <span className="text-xl font-extrabold leading-none">{tb.label}</span>
-                  {o ? (
-                    <>
-                      <span className="text-[11px] leading-tight truncate max-w-full mt-1">{o.employeeName}</span>
-                      <span className="text-xs font-bold tabular-nums">{fmtMoney(o.total, lng, t('common.currency'))}</span>
-                      <span className="text-[10px] opacity-70">{time(o.openedAt)}{o.orderCount > 1 ? ` · ×${o.orderCount}` : ''}</span>
-                    </>
-                  ) : (
-                    <span className="text-[11px] text-gray-400 mt-1" title={t('hints.seats')}>👤 {tb.capacity}</span>
-                  )}
+                  {cell(tb)}
                 </button>
               );
             })}

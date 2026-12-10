@@ -158,21 +158,21 @@ export default function SearchPage() {
           <thead className="bg-gray-50 dark:bg-gray-900/40">
             <tr>
               <th className={th}><Sort k="number">#</Sort></th><th className={th}><Sort k="date">{t('search.when')}</Sort></th><th className={th}>{t('search.table')}</th>
-              <th className={th}><Sort k="waiter">{t('search.waiter')}</Sort></th><th className={th}>{t('search.status')}</th><th className={th}>{t('search.docs')}</th>
-              <th className={th}>{t('search.method')}</th><th className={th}><Sort k="z">Z</Sort></th><th className={`${th} text-end`}><Sort k="total">{t('search.amount')}</Sort></th>
+              <th className={`${th} hidden md:table-cell`}><Sort k="waiter">{t('search.waiter')}</Sort></th><th className={`${th} hidden sm:table-cell`}>{t('search.status')}</th><th className={`${th} hidden md:table-cell`}>{t('search.docs')}</th>
+              <th className={`${th} hidden md:table-cell`}>{t('search.method')}</th><th className={`${th} hidden md:table-cell`}><Sort k="z">Z</Sort></th><th className={`${th} text-end`}><Sort k="total">{t('search.amount')}</Sort></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
             {(res.data?.rows || []).map((o: OrderSearchRow) => (
               <tr key={o.id} onClick={() => setDetailId(o.id)} className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/40 text-gray-900 dark:text-gray-100">
                 <td className="px-3 py-3 font-semibold tabular-nums" dir="ltr">{o.orderNumber}</td>
-                <td className="px-3 py-3 whitespace-nowrap"><bdi>{fmtDateTime(o.openedAt, lng)}</bdi></td>
+                <td className="px-2 sm:px-3 py-3 text-xs sm:text-sm"><bdi>{fmtDateTime(o.openedAt, lng)}</bdi></td>
                 <td className="px-3 py-3">{o.tableLabel || t(`search.types.${o.orderType}`)}</td>
-                <td className="px-3 py-3 whitespace-nowrap">{o.employeeName}</td>
-                <td className="px-3 py-3"><span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STATUS_BADGE[o.status] || ''}`}>{t(`orders.status.${o.status}`, { defaultValue: o.status })}</span></td>
-                <td className="px-3 py-3 text-xs">{o.docs.map((d, i) => <div key={i} dir="ltr" className="whitespace-nowrap">{t(`docs.type.${d.type}`, { defaultValue: d.type })} {d.number}</div>)}{o.customer && <div className="text-gray-500">{o.customer}</div>}</td>
-                <td className="px-3 py-3 text-xs">{o.methods.map((m) => t(`payments.${m}`, { defaultValue: m })).join(', ')}</td>
-                <td className="px-3 py-3 tabular-nums" dir="ltr">{o.zNumber ?? '—'}</td>
+                <td className="hidden md:table-cell px-3 py-3 whitespace-nowrap">{o.employeeName}</td>
+                <td className="hidden sm:table-cell px-3 py-3"><span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STATUS_BADGE[o.status] || ''}`}>{t(`orders.status.${o.status}`, { defaultValue: o.status })}</span></td>
+                <td className="hidden md:table-cell px-3 py-3 text-xs">{o.docs.map((d, i) => <div key={i} dir="ltr" className="whitespace-nowrap">{t(`docs.type.${d.type}`, { defaultValue: d.type })} {d.number}</div>)}{o.customer && <div className="text-gray-500">{o.customer}</div>}</td>
+                <td className="hidden md:table-cell px-3 py-3 text-xs">{o.methods.map((m) => t(`payments.${m}`, { defaultValue: m })).join(', ')}</td>
+                <td className="hidden md:table-cell px-3 py-3 tabular-nums" dir="ltr">{o.zNumber ?? '—'}</td>
                 <td className="px-3 py-3 text-end font-bold tabular-nums" dir="ltr">{money(o.total)}</td>
               </tr>
             ))}

@@ -13,7 +13,9 @@
     "migration": "Миграция",
     "admin": "Админ",
     "kitchen": "KDS",
-    "search": "Поиск"
+    "search": "Поиск",
+    "more": "Ещё",
+    "menu": "Меню"
   },
   "auth": {
     "enterPin": "Введите PIN",
