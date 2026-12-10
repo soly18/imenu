@@ -6,6 +6,7 @@ import { getPeriodStart } from '../services/eodReport';
 import { autoDocuments, langOf as docLang } from '../services/documents';
 import { vatRateAt, effectiveRate } from '../services/vat';
 import { printTickets } from '../services/bonPrinter';
+import { getMode } from '../services/printPreview';
 import { itemFunctions, optionFunctions, splitByFunction, toPrinters, optionIdsOf } from '../services/printRouting';
 
 const router = Router();
@@ -378,9 +379,11 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
   const branchId = req.user!.branchId;
   const terminalId = await orderTerminal(req.params.id, branchId, req.body?.terminalId);
+  // dev preview mode: "reprint" sends every line again as a new bon without touching what the kitchen is recorded as having
+  const reprint = req.body?.reprint === true && (await getMode()) !== 'off';
   const [lines]: any = await pool.execute(
-    `SELECT id, menu_item_id AS itemId, quantity, sent_to_kitchen AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items
-      WHERE order_id = ? AND is_voided = 0 AND (sent_to_kitchen = 0 OR kitchen_dirty = 1)`, [req.params.id]);
+    `SELECT id, menu_item_id AS itemId, quantity, ${reprint ? '0' : 'sent_to_kitchen'} AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items
+      WHERE order_id = ? AND is_voided = 0${reprint ? '' : ' AND (sent_to_kitchen = 0 OR kitchen_dirty = 1)'}`, [req.params.id]);
   let tickets = 0; const madeIds: number[] = []; const sendLang = langOf(req.body?.lang);
   for (const l of lines) {
     const now = await currentChoices(l.id);
@@ -405,9 +408,9 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
         if (qtyHere || !sameSnap(o?.choices || [], n?.choices || [])) await ins(p, 'change', o?.choices || [], n?.choices || [], qtyHere ? Number(l.kq) : null);
       }
     }
-    await pool.execute('UPDATE order_items SET sent_to_kitchen = 1, sent_at = COALESCE(sent_at, NOW()), kitchen_choices = ?, kitchen_qty = quantity, kitchen_dirty = 0 WHERE id = ?', [JSON.stringify(now), l.id]);
+    if (!reprint) await pool.execute('UPDATE order_items SET sent_to_kitchen = 1, sent_at = COALESCE(sent_at, NOW()), kitchen_choices = ?, kitchen_qty = quantity, kitchen_dirty = 0 WHERE id = ?', [JSON.stringify(now), l.id]);
   }
-  await pool.execute(`UPDATE orders SET status = 'sent', sent_at = NOW() WHERE id = ?`, [req.params.id]);
+  if (!reprint) await pool.execute(`UPDATE orders SET status = 'sent', sent_at = NOW() WHERE id = ?`, [req.params.id]);
   void printTickets(madeIds);      // paper bons for network printers (KDS tabs need nothing); never blocks or fails the send
   return res.json({ success: true, tickets });
 });

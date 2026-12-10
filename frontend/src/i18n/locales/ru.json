@@ -71,7 +71,9 @@
     "printed": "Напечатано",
     "printFailed": "Не напечатано",
     "newOrderBtn": "Новый заказ",
-    "generalBtn": "Произв. позиция"
+    "generalBtn": "Произв. позиция",
+    "searchItems": "Поиск по всему меню…",
+    "noItemsFound": "Ничего не найдено"
   },
   "backoffice": {
     "title": "Бэк-офис",

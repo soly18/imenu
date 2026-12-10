@@ -71,7 +71,9 @@
     "printed": "طُبع",
     "printFailed": "لم يُطبع",
     "newOrderBtn": "طلب جديد",
-    "generalBtn": "بند عام"
+    "generalBtn": "بند عام",
+    "searchItems": "بحث في كل القائمة…",
+    "noItemsFound": "لم يتم العثور على صنف"
   },
   "backoffice": {
     "title": "الإدارة الخلفية",

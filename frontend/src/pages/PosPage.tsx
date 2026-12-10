@@ -3,10 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, Search as SearchIcon, X as XIcon } from 'lucide-react';
 import DocumentsModal from '@/components/pos/DocumentsModal';
 import type { AutoDoc } from '@/api';
-import { menuApi, ordersApi, settingsApi, deviceTerminal } from '@/api';
+import { menuApi, ordersApi, settingsApi, deviceTerminal, printPreviewApi } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
 import GeneralItemModal from '@/components/pos/GeneralItemModal';
@@ -141,6 +141,7 @@ export default function PosPage() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [activeGroup, setActiveGroup] = useState<number | null>(null);
+  const [q, setQ] = useState('');                                   // quick search over the whole menu
   const [showPay, setShowPay] = useState(false);
   const [showDiscount, setShowDiscount] = useState(false);
   const [showGeneral, setShowGeneral] = useState(false);
@@ -199,8 +200,19 @@ export default function PosPage() {
     enabled: !!activeGroup,
   });
 
+  const { data: allItems = [] } = useQuery<MenuItem[]>({ queryKey: ['menu-items', 'all-active'], queryFn: () => menuApi.items(), enabled: q.trim() !== '', staleTime: 60_000 });
+  const needle = q.trim().toLowerCase();
+  const searched = needle ? allItems.filter((it: any) => {
+    const hay = [it.namePrimary, it.nameSecondary, it.nameAr, it.nameRu, it.code, it.barcode].filter(Boolean).join(' ').toLowerCase();
+    return needle.split(/\s+/).every((w) => hay.includes(w));
+  }) : [];
+  const shown: MenuItem[] = needle ? searched : menuItems;
+  // dev preview: the send button stays usable (it prints the whole order again) so bons can be checked without a printer
+  const previewStatus = useQuery({ queryKey: ['print-preview'], queryFn: printPreviewApi.status, refetchInterval: 2500, retry: false });
+  const previewOn = !!previewStatus.data && previewStatus.data.mode !== 'off';
+
   const sendToKitchen = useMutation({
-    mutationFn: () => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2)),
+    mutationFn: () => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2), previewOn && !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty)),
     onSuccess: () => { toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (usePosStore.getState().orderId === id) refresh(id); }, 3500); },    // the 2nd refresh picks up a failed print
   });
 
@@ -296,6 +308,15 @@ export default function PosPage() {
     <div className="flex h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)] overflow-hidden">
       {/* ── Left: Menu ─────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0 bg-gray-50 dark:bg-gray-900">
+        {/* Quick search */}
+        <div className="p-3 pb-0 bg-white dark:bg-gray-800">
+          <div className="relative">
+            <SearchIcon className="w-5 h-5 absolute top-1/2 -translate-y-1/2 start-4 text-gray-400 pointer-events-none" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('pos.searchItems')} aria-label={t('pos.searchItems')}
+              className="w-full min-h-[52px] ps-12 pe-12 rounded-2xl border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-base" />
+            {q && <button type="button" onClick={() => setQ('')} aria-label={t('picker.clear')} className="absolute top-1/2 -translate-y-1/2 end-1 w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center"><XIcon className="w-5 h-5" /></button>}
+          </div>
+        </div>
         {/* Group bar */}
         <DragScroll className="flex gap-2 p-3 overflow-x-auto bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
           {groups.map((g) => (
@@ -317,7 +338,9 @@ export default function PosPage() {
 
         {/* Items grid */}
         <DragScroll className="flex-1 overflow-y-auto p-3">
-          {!activeGroup ? (
+          {needle && shown.length === 0 ? (
+            <div className="flex items-center justify-center h-full text-gray-400">{t('pos.noItemsFound')}</div>
+          ) : !activeGroup && !needle ? (
             <div className="flex items-center justify-center h-full text-gray-400">
               <div className="text-center">
                 <div className="text-5xl mb-3">☝️</div>
@@ -326,7 +349,7 @@ export default function PosPage() {
             </div>
           ) : (
             <div className="grid grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2">
-              {menuItems.map((item) => (
+              {shown.map((item) => (
                 <button
                   key={item.id}
                   onClick={() => handleAddItem(item)}
@@ -464,7 +487,7 @@ export default function PosPage() {
           </div>
           <button title={t('hints.send')}
             onClick={() => orderId && sendToKitchen.mutate()}
-            disabled={!orderId || !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty) || sendToKitchen.isPending}
+            disabled={!orderId || items.length === 0 || (!previewOn && !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty)) || sendToKitchen.isPending}
             className="w-full pos-btn bg-orange-500 text-white h-12 hover:bg-orange-600 disabled:opacity-40"
           >
             🍽️ {t('pos.sendToKitchen')}

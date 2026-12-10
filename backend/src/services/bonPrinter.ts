@@ -2,7 +2,7 @@ import net from 'net';
 import path from 'path';
 import { Resvg } from '@resvg/resvg-js';
 import { pool } from '../db/connection';
-import { pizzaParts, partLabel, parseSlices } from './pizza';
+import { partLabel, parseSlices, isWhole } from './pizza';
 import { getMode, capture } from './printPreview';
 
 /**
@@ -20,7 +20,7 @@ const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&g
 const NUM = /^-?[\d,]*\.?\d*$/;       // "1234.50", "-69.50", "18"
 const INT_ZONE = 112, FRAC_ZONE = 66;    // px left of the point (up to ~5 digits) and from the point on (".50", even in big type)
 
-export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; tail?: string; rule?: boolean; pizza?: { n: number; marks: { slices: number[]; no: number }[] }; align?: 'start' | 'center' | 'end' };
+export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; tail?: string; rule?: boolean; pizza?: { n: number; marks: { slices: number[]; glyph: number }[] }; glyph?: number; align?: 'start' | 'center' | 'end' };
 
 /** Greedy word wrap with an estimated glyph width (good enough for a bon). */
 function wrap(text: string, size: number, maxPx: number): string[] {
@@ -34,6 +34,23 @@ function wrap(text: string, size: number, maxPx: number): string[] {
   return out.length ? out : [''];
 }
 
+/** The little picture that stands for one add-on on the pizza drawing and in the list below it (black and white, so every add-on of a pizza gets a different shape). */
+function glyphSvg(i: number, x: number, y: number, r: number): string {
+  const f = `fill="#000"`, st = `fill="none" stroke="#000" stroke-width="${Math.max(2, r * 0.28)}"`, tri = `${x},${y - r} ${x + r * 0.95},${y + r * 0.8} ${x - r * 0.95},${y + r * 0.8}`;
+  switch (i % 9) {
+    case 0: return `<circle cx="${x}" cy="${y}" r="${r}" ${f}/>`;
+    case 1: return `<circle cx="${x}" cy="${y}" r="${r * 0.85}" ${st}/>`;
+    case 2: return `<polygon points="${tri}" ${f}/>`;
+    case 3: return `<rect x="${x - r * 0.85}" y="${y - r * 0.85}" width="${r * 1.7}" height="${r * 1.7}" ${f}/>`;
+    case 4: return `<polygon points="${x},${y - r * 1.1} ${x + r * 1.1},${y} ${x},${y + r * 1.1} ${x - r * 1.1},${y}" ${f}/>`;
+    case 5: return `<path d="M${x - r},${y} H${x + r} M${x},${y - r} V${y + r}" stroke="#000" stroke-width="${Math.max(3, r * 0.45)}" fill="none"/>`;
+    case 6: return `<polygon points="${tri}" ${st}/>`;
+    case 7: return `<rect x="${x - r * 0.8}" y="${y - r * 0.8}" width="${r * 1.6}" height="${r * 1.6}" ${st}/>`;
+    default: return `<path d="M${x - r * 0.85},${y - r * 0.85} L${x + r * 0.85},${y + r * 0.85} M${x + r * 0.85},${y - r * 0.85} L${x - r * 0.85},${y + r * 0.85}" stroke="#000" stroke-width="${Math.max(3, r * 0.45)}" fill="none"/>`;
+  }
+}
+const SPOTS: [number, number][] = [[0.34, 0.3], [0.34, 0.72], [0.56, 0.5], [0.74, 0.22], [0.74, 0.78], [0.9, 0.5]];   // where toppings sit in a slice: (radius share, share across the wedge)
+
 /** Draws the lines (top to bottom) and returns 1-bit raster rows. */
 export function renderBon(lines: BonLine[], widthDots = 576): { width: number; height: number; bits: Buffer } {
   const W = Math.max(256, Math.min(832, Math.round(widthDots / 8) * 8)), M = 12;
@@ -42,19 +59,25 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
     const size = l.size || 26, bold = l.bold ? 700 : 400, indent = l.indent || 0, pad = l.box ? 12 : 0;
     const numTail = !!l.tail && NUM.test(l.tail);                     // amounts / counts share one column, the decimal points line up
     const tw = !l.tail ? 0 : numTail ? INT_ZONE + FRAC_ZONE + 16 : Math.round(size * 0.62 * l.tail.length + 16);
-    const lw = l.lead ? Math.round(size * 0.62 * l.lead.length + 12) : 0, avail = W - 2 * M - indent - lw - tw - 2 * pad;
+    const lw = l.glyph !== undefined ? 40 : l.lead ? Math.round(size * 0.62 * l.lead.length + 12) : 0, avail = W - 2 * M - indent - lw - tw - 2 * pad;
     y += l.gapBefore ?? 6;
-    if (l.pizza) {                       // the pizza as a circle: slice cuts, and for every slice the numbers of the parts that cover it
-      const D = Math.min(300, W - 2 * M - 16), R = D / 2, cx = W / 2, cy = y + R + 4, n = l.pizza.n, ang = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / n;
-      parts.push(`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#000" stroke-width="5"/><circle cx="${cx}" cy="${cy}" r="${R - 12}" fill="none" stroke="#000" stroke-width="1.5" stroke-dasharray="4 5"/>`);
+    if (l.pizza) {                       // the pizza as a circle, cut into its slices, with every add-on drawn on the slices it covers
+      const D = Math.min(330, W - 2 * M - 16), R = D / 2, cx = W / 2, cy = y + R + 24, n = l.pizza.n, ang = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      parts.push(`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#000" stroke-width="5"/><circle cx="${cx}" cy="${cy}" r="${R - 10}" fill="none" stroke="#000" stroke-width="1.5" stroke-dasharray="4 5"/>`);
       for (let i = 0; i < n; i++) parts.push(`<line x1="${cx}" y1="${cy}" x2="${cx + R * Math.cos(ang(i))}" y2="${cy + R * Math.sin(ang(i))}" stroke="#000" stroke-width="3"/>`);
       for (let i = 0; i < n; i++) {
-        const mid = ang(i + 0.5), nos = l.pizza.marks.filter((m) => m.slices.includes(i)).map((m) => m.no);
-        const fs = n > 10 ? 22 : 28, rx = R * (nos.length > 1 && n > 8 ? 0.62 : 0.58);
-        if (nos.length) parts.push(`<text x="${cx + rx * Math.cos(mid)}" y="${cy + rx * Math.sin(mid) + fs * 0.35}" font-family="'Noto Sans'" font-size="${fs}" font-weight="700" text-anchor="middle" fill="#000">${nos.join('·')}</text>`);
-        parts.push(`<text x="${cx + (R - 26) * Math.cos(mid)}" y="${cy + (R - 26) * Math.sin(mid) + 6}" font-family="'Noto Sans'" font-size="16" text-anchor="middle" fill="#000">${i + 1}</text>`);
+        const here = l.pizza.marks.filter((m) => m.slices.includes(i)), wedge = (2 * Math.PI) / n;
+        here.forEach((m, j) => {
+          SPOTS.forEach(([rs, as], k) => {
+            if (k % here.length !== j && !(here.length === 1)) return;            // alone in the slice: every spot; sharing: take turns
+            const rr = R * (rs * 0.86 + 0.04), a = ang(i) + wedge * (0.18 + 0.64 * as), arc = rr * wedge * 0.5;
+            const gr = Math.max(4.5, Math.min(12, arc * 0.5, R * 0.075)) * (here.length > 2 ? 0.72 : here.length > 1 ? 0.85 : 1);
+            parts.push(glyphSvg(m.glyph, cx + rr * Math.cos(a), cy + rr * Math.sin(a), gr));
+          });
+        });
       }
-      y = cy + R + 10; continue;
+      for (let i = 0; i < n; i++) { const mid = ang(i + 0.5); parts.push(`<text x="${cx + (R + 15) * Math.cos(mid)}" y="${cy + (R + 15) * Math.sin(mid) + 5}" font-family="'Noto Sans'" font-size="15" font-weight="700" text-anchor="middle" fill="#000" >${i + 1}</text>`); }
+      y = cy + R + 26; continue;
     }
     if (l.rule) { parts.push(`<line x1="${M}" y1="${y + 4}" x2="${W - M}" y2="${y + 4}" stroke="#000" stroke-width="2"/>`); y += 10; continue; }
     const rows = wrap(l.text, size, avail), lh = Math.round(size * 1.3);
@@ -77,6 +100,7 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
       if (align === 'center') { parts.push(el(W / 2, ty, 'middle', r, rtl)); return; }
       const edge = align === 'end' ? W - M - indent - pad : M + indent + pad, dir = align === 'end' ? -1 : 1;
       if (l.lead && i === 0) parts.push(el(edge, ty, align === 'end' ? 'end' : 'start', l.lead, false));
+      if (l.glyph !== undefined && i === 0) parts.push(glyphSvg(l.glyph, edge + dir * 14, ty - size * 0.3, 11));
       parts.push(el(edge + dir * lw, ty, align === 'end' ? 'end' : 'start', r, rtl));
     });
     y = top + h;
@@ -143,13 +167,17 @@ const shortNo = (n: any) => { const t = String(n); return t.length > 6 ? t.slice
 type OptNames = Map<number, { primary: string; secondary: string | null; ar: string | null; ru: string | null }>;
 
 const PZ: Record<Lang, { whole: string; slices: string }> = { he: { whole: 'כל הפיצה', slices: 'פרוסות' }, en: { whole: 'WHOLE PIZZA', slices: 'slices' }, ar: { whole: 'البيتزا كاملة', slices: 'شرائح' }, ru: { whole: 'ВСЯ ПИЦЦА', slices: 'куски' } };
-/** A pizza's add-ons for the kitchen: what goes on the whole pizza, then every other part as a numbered line, and a drawing of the cut pizza with the same numbers. */
+/** A pizza's add-ons for the kitchen: a drawing of the cut pizza with every add-on shown on the slices it covers, then one line per add-on (same little picture, the part, the name). */
 function pizzaLines(L: BonLine[], choices: any[], n: number, lang: Lang, name: (c: any) => string, strike: boolean) {
-  const cs = choices.map((c) => ({ ...c, slices: Array.isArray(c.slices) ? c.slices : parseSlices(c.slices) }));
-  const { whole, parts } = pizzaParts(cs, n, lang, name);
-  if (whole.length) L.push({ text: `${PZ[lang].whole}: ${whole.join(', ')}`, size: 28, bold: true, indent: 12, gapBefore: 6, strike });
-  for (const p of parts) L.push({ lead: `${p.no}`, text: `${p.label}: ${p.names.join(', ')}`, size: 28, bold: true, indent: 12, gapBefore: 6, strike, box: false });
-  if (parts.length) L.push({ text: '', pizza: { n, marks: parts.map((p) => ({ slices: p.slices, no: p.no })) }, gapBefore: 8 });
+  const cs = choices.map((c) => ({ ...c, slices: Array.isArray(c.slices) ? c.slices : parseSlices(c.slices), nm: name(c) })).filter((c) => c.nm);
+  if (!cs.length) return;
+  const all = Array.from({ length: n }, (_, i) => i);
+  const marks = cs.map((c, i) => ({ slices: isWhole(c.slices, n) ? all : (c.slices as number[]), glyph: i }));
+  L.push({ text: '', pizza: { n, marks }, gapBefore: 8 });
+  cs.forEach((c, i) => {
+    const label = isWhole(c.slices, n) ? PZ[lang].whole : partLabel(c.slices as number[], n, lang);
+    L.push({ glyph: i, text: `${label}: ${c.nm}`, size: 28, bold: true, indent: 12, gapBefore: 6, strike });
+  });
 }
 
 export function bonLines(printerName: string, rows: Row[], opts: OptNames = new Map()): BonLine[] {

@@ -71,7 +71,7 @@ export const ordersApi = {
   voidItem: (orderId: number, itemId: number, reason?: string, lang?: string) =>
     api.delete(`/orders/${orderId}/items/${itemId}`, { data: { reason, lang } }).then(r => r.data),
   cancel: (orderId: number) => api.post(`/orders/${orderId}/cancel`).then(r => r.data),
-  sendToKitchen: (orderId: number, terminalId?: number | null, lang?: string) => api.post(`/orders/${orderId}/send`, { ...(terminalId ? { terminalId } : {}), ...(lang ? { lang } : {}) }).then(r => r.data),
+  sendToKitchen: (orderId: number, terminalId?: number | null, lang?: string, reprint = false) => api.post(`/orders/${orderId}/send`, { ...(terminalId ? { terminalId } : {}), ...(lang ? { lang } : {}), ...(reprint ? { reprint: true } : {}) }).then(r => r.data),
   setDiscount: (orderId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>
     api.post(`/orders/${orderId}/discount`, body).then(r => r.data),
   setItemDiscount: (orderId: number, itemId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>

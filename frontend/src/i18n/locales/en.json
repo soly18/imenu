@@ -71,7 +71,9 @@
     "printed": "Printed",
     "printFailed": "Not printed",
     "newOrderBtn": "New order",
-    "generalBtn": "General item"
+    "generalBtn": "General item",
+    "searchItems": "Search the whole menu…",
+    "noItemsFound": "No item found"
   },
   "backoffice": {
     "title": "Back Office",

@@ -71,7 +71,9 @@
     "printed": "הודפס",
     "printFailed": "לא הודפס",
     "newOrderBtn": "הזמנה חדשה",
-    "generalBtn": "פריט כללי"
+    "generalBtn": "פריט כללי",
+    "searchItems": "חיפוש בכל התפריט…",
+    "noItemsFound": "לא נמצאה מנה"
   },
   "backoffice": {
     "title": "משרד אחורי",

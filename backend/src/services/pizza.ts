@@ -30,10 +30,10 @@ export function normalizeSlices(v: any, n: number): number[] {
 }
 
 const W: Record<Lang, any> = {
-  he: { whole: 'כל הפיצה', half: 'חצי', right: 'ימין', left: 'שמאל', tr: 'רבע ימין עליון', br: 'רבע ימין תחתון', bl: 'רבע שמאל תחתון', tl: 'רבע שמאל עליון', slices: 'פרוסות' },
-  en: { whole: 'Whole pizza', half: 'Half', right: 'right', left: 'left', tr: 'Quarter top right', br: 'Quarter bottom right', bl: 'Quarter bottom left', tl: 'Quarter top left', slices: 'Slices' },
-  ar: { whole: 'البيتزا كاملة', half: 'نصف', right: 'يمين', left: 'يسار', tr: 'ربع أعلى اليمين', br: 'ربع أسفل اليمين', bl: 'ربع أسفل اليسار', tl: 'ربع أعلى اليسار', slices: 'شرائح' },
-  ru: { whole: 'Вся пицца', half: 'Половина', right: 'правая', left: 'левая', tr: 'Четверть справа сверху', br: 'Четверть справа снизу', bl: 'Четверть слева снизу', tl: 'Четверть слева сверху', slices: 'Куски' },
+  he: { whole: 'כל הפיצה', half: 'חצי', right: 'ימין', left: 'שמאל', tr: 'רבע ימין עליון', br: 'רבע ימין תחתון', bl: 'רבע שמאל תחתון', tl: 'רבע שמאל עליון', slices: 'פרוסות', one: 'פרוסה' },
+  en: { whole: 'Whole pizza', half: 'Half', right: 'right', left: 'left', tr: 'Quarter top right', br: 'Quarter bottom right', bl: 'Quarter bottom left', tl: 'Quarter top left', slices: 'Slices', one: 'Slice' },
+  ar: { whole: 'البيتزا كاملة', half: 'نصف', right: 'يمين', left: 'يسار', tr: 'ربع أعلى اليمين', br: 'ربع أسفل اليمين', bl: 'ربع أسفل اليسار', tl: 'ربع أعلى اليسار', slices: 'شرائح', one: 'شريحة' },
+  ru: { whole: 'Вся пицца', half: 'Половина', right: 'правая', left: 'левая', tr: 'Четверть справа сверху', br: 'Четверть справа снизу', bl: 'Четверть слева снизу', tl: 'Четверть слева сверху', slices: 'Куски', one: 'Кусок' },
 };
 
 const contiguous = (s: number[], from: number, count: number) => s.length === count && s.every((x, i) => x === from + i);
@@ -49,7 +49,7 @@ export function partLabel(slices: number[], n: number, lang: Lang): string {
   if (n % 4 === 0 && k === n / 4) {
     for (let q = 0; q < 4; q++) if (contiguous(s, q * k, k)) return T[['tr', 'br', 'bl', 'tl'][q]];
   }
-  return `${T.slices} ${s.map((i) => i + 1).join(',')}`;
+  return `${k === 1 ? T.one : T.slices} ${s.map((i) => i + 1).join(',')}`;
 }
 
 export const isWhole = (slices: number[] | null | undefined, n: number | null | undefined) => !slices || !n || slices.length >= n;
