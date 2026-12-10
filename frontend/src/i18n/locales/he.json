@@ -814,7 +814,9 @@
     "editing": "חלק",
     "free": "חינם",
     "limit": "מקסימום {{n}} ב\"{{name}}\"",
-    "summary": "מה איפה"
+    "summary": "מה איפה",
+    "clearAll": "נקה את כל התוספות",
+    "clearPart": "נקה חלק זה"
   },
   "keypad": {
     "ok": "אישור",

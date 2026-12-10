@@ -33,6 +33,7 @@ export default function PizzaBuilder({ item, slices: n, pricing, groups, initial
   const extra = Object.entries(applied).reduce((s, [id, sl]) => { const o = optById(Number(id)); return s + (o ? fee(o, sl.length) : 0); }, 0);
 
   const toggleSlice = (i: number) => setSelected((s) => s.length >= n ? [i] : (s.includes(i) ? (s.length > 1 ? s.filter((x) => x !== i) : s) : [...s, i].sort((a, b) => a - b)));
+  const touchesAny = Object.values(applied).some((sl) => sl.some((i) => selected.includes(i)));
   const covers = (id: number) => selected.every((i) => applied[id]?.includes(i));
   const touches = (id: number) => selected.some((i) => applied[id]?.includes(i));
 
@@ -90,6 +91,13 @@ export default function PizzaBuilder({ item, slices: n, pricing, groups, initial
               {presets(n).map((p) => <button key={p.key} type="button" onClick={() => setSelected(p.slices)} aria-pressed={sameSel(p.slices)} className={chip(sameSel(p.slices))}>{p.key === 'whole' ? t('pizza.whole') : t(`pizza.part.${p.key}`)}</button>)}
             </div>
             <p className="text-sm text-center font-semibold text-gray-800 dark:text-gray-100">{t('pizza.editing')}: {partName(t, selected, n)}</p>
+            <div className="flex gap-2 justify-center">
+              <button type="button" disabled={!Object.keys(applied).length} onClick={() => { setApplied({}); setSelected(all); }}
+                className="min-h-[52px] px-5 rounded-2xl border-2 border-red-300 dark:border-red-700 text-red-600 dark:text-red-300 font-semibold disabled:opacity-30 touch-manipulation">🧹 {t('pizza.clearAll')}</button>
+              {selected.length < n && <button type="button" disabled={!touchesAny}
+                onClick={() => setApplied((a) => { const next: Record<number, number[]> = {}; for (const [id, sl] of Object.entries(a)) { const left = sl.filter((i) => !selected.includes(i)); if (left.length) next[Number(id)] = left; } return next; })}
+                className="min-h-[52px] px-5 rounded-2xl border-2 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-semibold disabled:opacity-30 touch-manipulation">{t('pizza.clearPart')}</button>}
+            </div>
           </div>
 
           <div className="space-y-4 min-w-0">

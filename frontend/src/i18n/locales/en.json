@@ -814,7 +814,9 @@
     "editing": "Part",
     "free": "free",
     "limit": "At most {{n}} in \"{{name}}\"",
-    "summary": "What is where"
+    "summary": "What is where",
+    "clearAll": "Clear all add-ons",
+    "clearPart": "Clear this part"
   },
   "keypad": {
     "ok": "OK",
