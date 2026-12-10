@@ -27,28 +27,28 @@ export default function BackOfficePage() {
   const [active, setActive] = useState<string>('items');
 
   return (
-    <div className="flex h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)]">
+    <div className="flex flex-col md:flex-row h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)]">
       {/* Sidebar */}
-      <nav className="w-14 md:w-52 flex-shrink-0 bg-gray-900 text-white flex flex-col py-4 gap-1 overflow-y-auto">
+      <nav className="md:w-52 flex-shrink-0 bg-gray-900 text-white flex flex-row md:flex-col py-2 md:py-4 gap-1 overflow-x-auto md:overflow-x-visible md:overflow-y-auto">
         {SECTIONS.map((s) => (
           <button
             key={s.key}
             onClick={() => setActive(s.key)}
-            className={`flex items-center gap-3 px-4 py-3 text-sm font-medium transition-colors rounded-lg mx-2 ${
+            className={`flex items-center gap-2 md:gap-3 px-3 md:px-4 py-3 text-sm font-medium transition-colors rounded-lg mx-1 md:mx-2 flex-shrink-0 whitespace-nowrap ${
               active === s.key
                 ? 'bg-brand-500 text-white'
                 : 'text-gray-300 hover:bg-gray-800'
             }`}
           >
             <s.icon className="w-5 h-5 flex-shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <span className="hidden md:inline">{t(`backoffice.${s.key}`)}</span>
+            <span>{t(`backoffice.${s.key}`)}</span>
           </button>
         ))}
       </nav>
 
       {/* Content area */}
       <div className="flex-1 min-w-0 p-3 md:p-6 overflow-y-auto bg-gray-50 dark:bg-gray-900">
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-6">
+        <h1 className="text-xl md:text-2xl font-bold text-gray-900 dark:text-gray-100 mb-3 md:mb-6">
           {t(`backoffice.${active}`)}
         </h1>
         {(active === 'items' || active === 'groups') ? <MenuEditor key={active} mode={active} /> :

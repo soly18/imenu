@@ -75,7 +75,7 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
-      <div className="bg-white dark:bg-gray-800 w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-white dark:bg-gray-800 w-full sm:max-w-2xl max-h-[100dvh] sm:max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-3 sm:p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{row.id ? f.namePrimary : t('choices.newGroup')}</h2>
         <div className="grid sm:grid-cols-2 gap-3">
           <div><span className={label}>{t('menuEditor.nameHe')}</span><input className={field} dir="rtl" value={f.namePrimary} onChange={(e) => set('namePrimary', e.target.value)} /></div>
@@ -94,15 +94,15 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
         <div className="space-y-2">
           <span className={label}>{t('choices.options')}</span>
           {opts.map((o, i) => (
-            <div key={o.id ?? `n${i}`} className="flex gap-2 items-start p-2 rounded-xl bg-gray-50 dark:bg-gray-900/40">
+            <div key={o.id ?? `n${i}`} className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-start p-2 rounded-xl bg-gray-50 dark:bg-gray-900/40">
               <OptionPicture query={o.nameSecondary || o.namePrimary} value={o} onChange={(v) => setOpts((p) => p.map((x, j) => (j === i ? { ...x, ...v } : x)))} />
               <div className="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_1fr_5rem_auto] gap-2 items-center">
-              <input className={field} dir="rtl" placeholder={t('menuEditor.nameHe')} value={o.namePrimary} onChange={(e) => setOpt(i, 'namePrimary', e.target.value)} />
-              <input className={field} dir="ltr" placeholder={t('menuEditor.nameEn')} value={o.nameSecondary || ''} onChange={(e) => setOpt(i, 'nameSecondary', e.target.value)} />
-              <input className={field} dir="rtl" placeholder={t('menuEditor.nameAr')} value={o.nameAr || ''} onChange={(e) => setOpt(i, 'nameAr', e.target.value)} />
-              <input className={field} dir="ltr" placeholder={t('menuEditor.nameRu')} value={o.nameRu || ''} onChange={(e) => setOpt(i, 'nameRu', e.target.value)} />
+              <input className={`${field} col-span-2 sm:col-span-1`} dir="rtl" placeholder={t('menuEditor.nameHe')} value={o.namePrimary} onChange={(e) => setOpt(i, 'namePrimary', e.target.value)} />
+              <input className={`${field} col-span-2 sm:col-span-1`} dir="ltr" placeholder={t('menuEditor.nameEn')} value={o.nameSecondary || ''} onChange={(e) => setOpt(i, 'nameSecondary', e.target.value)} />
+              <input className={`${field} col-span-2 sm:col-span-1`} dir="rtl" placeholder={t('menuEditor.nameAr')} value={o.nameAr || ''} onChange={(e) => setOpt(i, 'nameAr', e.target.value)} />
+              <input className={`${field} col-span-2 sm:col-span-1`} dir="ltr" placeholder={t('menuEditor.nameRu')} value={o.nameRu || ''} onChange={(e) => setOpt(i, 'nameRu', e.target.value)} />
               <NumInput className={field} dir="ltr" inputMode="decimal" aria-label={t('choices.extraPrice')} placeholder="+₪" value={o.extraPrice} onChange={(e) => setOpt(i, 'extraPrice', e.target.value)} />
-              <button type="button" aria-label={t('common.delete')} onClick={() => setOpts((p) => p.filter((_, j) => j !== i))} className="w-11 h-11 flex items-center justify-center text-red-600"><Trash2 className="w-5 h-5" strokeWidth={1.75} /></button>
+              <button type="button" aria-label={t('common.delete')} onClick={() => setOpts((p) => p.filter((_, j) => j !== i))} className="w-11 h-11 justify-self-end flex items-center justify-center text-red-600"><Trash2 className="w-5 h-5" strokeWidth={1.75} /></button>
               <div className="col-span-full grid grid-cols-2 sm:grid-cols-3 gap-2 items-end rounded-xl border border-dashed border-gray-300 dark:border-gray-600 p-2">
                 <p className="col-span-full text-xs font-semibold text-gray-500 dark:text-gray-400">🍕 {t('choices.pizzaFields')}</p>
                 <div><span className="block text-xs text-gray-500 mb-1">{t('choices.priceHalf')}</span><NumInput className={field} dir="ltr" inputMode="decimal" placeholder="₪" value={o.priceHalf ?? ''} onChange={(e) => setOpt(i, 'priceHalf', e.target.value)} /></div>
@@ -141,7 +141,7 @@ function GroupDialog({ row, onClose, onSaved }: { row: any; onClose: () => void;
           <input type="checkbox" className="w-5 h-5" checked={f.isActive} onChange={(e) => set('isActive', e.target.checked)} /> {t('menuEditor.visible')}
         </label>}
 
-        <div className="flex gap-2 pt-1">
+        <div className="flex gap-2 pt-1 sticky bottom-0 bg-white dark:bg-gray-800 py-2 -mb-2">
           <button onClick={onClose} className="flex-1 min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 font-semibold">{t('common.cancel')}</button>
           <button onClick={() => save.mutate()} disabled={save.isPending} className="flex-1 min-h-[48px] rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-50">{t('common.save')}</button>
         </div>
