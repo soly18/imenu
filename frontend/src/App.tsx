@@ -13,6 +13,7 @@ import AdminPage from '@/pages/AdminPage';
 import MigrationPage from '@/pages/MigrationPage';
 import OrdersPage from '@/pages/OrdersPage';
 import SearchPage from '@/pages/SearchPage';
+import SimulatorPage from '@/pages/SimulatorPage';
 import KitchenPage from '@/pages/KitchenPage';
 import { useAuthStore } from '@/store/authStore';
 import LicenceGate from '@/components/common/LicenceGate';
@@ -42,6 +43,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/simulator" element={<ProtectedRoute roles={['admin', 'manager']}><SimulatorPage /></ProtectedRoute>} />
           <Route
             path="/*"
             element={

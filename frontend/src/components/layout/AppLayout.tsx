@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { LayoutDashboard, Calculator, Armchair, ShoppingCart, ClipboardList, Search, Receipt, ShieldCheck, DatabaseZap, Settings, CookingPot, Power, Ellipsis, X, type LucideIcon } from 'lucide-react';
+import { LayoutDashboard, Calculator, Smartphone, Armchair, ShoppingCart, ClipboardList, Search, Receipt, ShieldCheck, DatabaseZap, Settings, CookingPot, Power, Ellipsis, X, type LucideIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
@@ -76,6 +76,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <div className="hidden md:flex items-center gap-2 md:gap-3 ms-auto flex-shrink-0">
           <ThemeSwitcher compact />
           <PrintPreview />
+          {window.self === window.top && <Link to="/simulator" title="Device simulator" aria-label="Device simulator" className="w-9 h-9 rounded-lg flex items-center justify-center border bg-gray-800 border-gray-700 text-gray-400"><Smartphone className="w-5 h-5" /></Link>}
           <button type="button" onClick={() => { setKeypad(!keypadOn()); window.location.reload(); }} title={t('keypad.toggle')} aria-label={t('keypad.toggle')} aria-pressed={keypadOn()}
             className={`w-9 h-9 rounded-lg flex items-center justify-center border ${keypadOn() ? 'bg-brand-500 border-brand-500 text-white' : 'bg-gray-800 border-gray-700 text-gray-400'}`}><Calculator className="w-5 h-5" /></button>
           {/* Language picker */}
