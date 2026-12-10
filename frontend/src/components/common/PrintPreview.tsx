@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, ReceiptText, X } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -15,18 +15,23 @@ export default function PrintPreview() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [menu, setMenu] = useState(false);
-  const [viewId, setViewId] = useState<number | null>(null);
+  const [viewIds, setViewIds] = useState<number[] | null>(null);   // the bon(s) on screen: everything one send printed (several printers = several bons)
+  const viewId = viewIds ? viewIds[0] : null;
+  const setViewId = (id: number | null) => setViewIds(id === null ? null : [id]);
   const seen = useRef<number | null>(null);
   const status = useQuery({ queryKey: ['print-preview'], queryFn: printPreviewApi.status, refetchInterval: 2500, retry: false });
   const mode = status.data?.mode || 'off';
   const list = useQuery({ queryKey: ['print-preview-list'], queryFn: printPreviewApi.list, enabled: menu || viewId !== null, refetchInterval: viewId !== null ? 2500 : false });
-  const one = useQuery({ queryKey: ['print-preview-one', viewId], queryFn: () => printPreviewApi.get(viewId!), enabled: viewId !== null });
+  const shown = useQueries({ queries: (viewIds || []).map((id) => ({ queryKey: ['print-preview-one', id], queryFn: () => printPreviewApi.get(id), staleTime: Infinity })) });
 
   // a new bon appeared → show it (the first poll only remembers where we are)
   useEffect(() => {
     const id = status.data?.lastId; if (id === undefined) return;
     if (seen.current === null) { seen.current = id; return; }
-    if (id > seen.current && mode !== 'off') { seen.current = id; setViewId(id); qc.invalidateQueries({ queryKey: ['print-preview-list'] }); }
+    if (id > seen.current && mode !== 'off') {
+      const prev = seen.current; seen.current = id;
+      printPreviewApi.list().then((l) => { const ids = l.filter((b) => b.id > prev).map((b) => b.id).reverse(); setViewIds(ids.length ? ids : [id]); qc.setQueryData(['print-preview-list'], l); }).catch(() => setViewId(id));
+    }
     else seen.current = Math.max(seen.current, id);
   }, [status.data?.lastId, mode, qc]);
 
@@ -77,17 +82,21 @@ export default function PrintPreview() {
 
       {viewId !== null && createPortal(
         <div className="fixed inset-0 z-[88] bg-black/70 flex items-center justify-center p-3" onClick={() => setViewId(null)}>
-          <div className="bg-gray-200 dark:bg-gray-800 w-full max-w-[680px] rounded-3xl p-3 flex flex-col max-h-[96vh]" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('preview.title')}>
+          <div className="bg-gray-200 dark:bg-gray-800 w-full rounded-3xl p-3 flex flex-col max-h-[96vh]" style={{ width: Math.min(window.innerWidth - 24, 640 * Math.max(1, Math.min(2, viewIds ? viewIds.length : 1))) }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('preview.title')}>
             <div className="flex items-center justify-between gap-2 pb-2">
               <button type="button" className={nav} disabled={idx < 0 || idx + 1 >= ids.length} onClick={() => setViewId(ids[idx + 1])} aria-label={t('preview.older')}><ChevronLeft className="w-6 h-6" /></button>
-              <div className="text-center text-sm text-gray-700 dark:text-gray-200">
-                <div className="font-bold">{t('preview.bon')} #{viewId}{idx >= 0 && ids.length > 1 ? ` · ${ids.length - idx}/${ids.length}` : ''}</div>
-                {one.data && <div className="text-xs text-gray-500" dir="ltr">{one.data.address} · {new Date(one.data.at).toLocaleString(i18n.language)}</div>}
-              </div>
+              <div className="text-center text-sm font-bold text-gray-700 dark:text-gray-200">{t('preview.bon')} {viewIds!.map((i) => `#${i}`).join(' + ')}{idx >= 0 && ids.length > 1 ? ` · ${ids.length - idx}/${ids.length}` : ''}</div>
               <button type="button" className={nav} disabled={idx <= 0} onClick={() => setViewId(ids[idx - 1])} aria-label={t('preview.newer')}><ChevronRight className="w-6 h-6" /></button>
             </div>
-            <div className="overflow-auto rounded-xl bg-gray-400/40 p-3 flex-1">
-              {one.data ? <img alt="" src={`data:image/png;base64,${one.data.png}`} width={one.data.width} className="bg-white shadow-lg mx-auto max-w-full h-auto" style={{ imageRendering: 'auto' }} /> : <div className="text-center text-gray-500 py-16">{t('common.loading')}</div>}
+            <div className="overflow-auto rounded-xl bg-gray-400/40 p-3 flex-1 flex gap-4 items-start justify-center">
+              {shown.map((q, k) => (
+                <div key={viewIds![k]} className="shrink-0 max-w-full">
+                  {q.data ? (<>
+                    <div className="text-center text-xs text-gray-600 dark:text-gray-300 mb-1" dir="ltr">#{q.data.id} · {q.data.address} · {new Date(q.data.at).toLocaleTimeString(i18n.language)}</div>
+                    <img alt="" src={`data:image/png;base64,${q.data.png}`} width={q.data.width} className="bg-white shadow-lg h-auto max-w-full" />
+                  </>) : <div className="text-center text-gray-500 py-16">{t('common.loading')}</div>}
+                </div>
+              ))}
             </div>
             <button type="button" onClick={() => setViewId(null)} className="mt-2 min-h-[56px] rounded-2xl bg-brand-500 text-white font-bold text-lg">{t('preview.close')}</button>
           </div>
