@@ -10,7 +10,7 @@ import { pool } from '../db/connection';
 export type PreviewMode = 'off' | 'also' | 'only';
 export type Preview = { id: number; at: string; address: string; width: number; height: number; png: Buffer };
 
-const ring: Preview[] = []; let nextId = 1;
+const ring: Preview[] = [];          // ids are timestamps (always increasing, also across server restarts), so the screen can never mix up an old bon with a new one
 const MAX = 40;
 let cache: { mode: PreviewMode; at: number } = { mode: 'off', at: 0 };
 
@@ -56,7 +56,7 @@ export function decodeRaster(data: Buffer): { width: number; height: number; bit
 /** Called by sendToPrinter for every job when preview is on. */
 export function capture(address: string, data: Buffer): void {
   const img = decodeRaster(data); if (!img) return;
-  ring.unshift({ id: nextId++, at: new Date().toISOString(), address, width: img.width, height: img.height, png: bitsToPng(img.width, img.height, img.bits) });
+  ring.unshift({ id: Math.max(Date.now(), (ring[0]?.id ?? 0) + 1), at: new Date().toISOString(), address, width: img.width, height: img.height, png: bitsToPng(img.width, img.height, img.bits) });
   if (ring.length > MAX) ring.length = MAX;
 }
 export const list = () => ring.map(({ png, ...m }) => m);

@@ -22,7 +22,7 @@ export default function PrintPreview() {
   const status = useQuery({ queryKey: ['print-preview'], queryFn: printPreviewApi.status, refetchInterval: 2500, retry: false });
   const mode = status.data?.mode || 'off';
   const list = useQuery({ queryKey: ['print-preview-list'], queryFn: printPreviewApi.list, enabled: menu || viewId !== null, refetchInterval: viewId !== null ? 2500 : false });
-  const shown = useQueries({ queries: (viewIds || []).map((id) => ({ queryKey: ['print-preview-one', id], queryFn: () => printPreviewApi.get(id), staleTime: Infinity })) });
+  const shown = useQueries({ queries: (viewIds || []).map((id) => ({ queryKey: ['print-preview-one', id], queryFn: () => printPreviewApi.get(id), staleTime: 0, gcTime: 0 })) });
 
   // a new bon appeared → show it (the first poll only remembers where we are)
   useEffect(() => {
@@ -32,7 +32,7 @@ export default function PrintPreview() {
       const prev = seen.current; seen.current = id;
       printPreviewApi.list().then((l) => { const ids = l.filter((b) => b.id > prev).map((b) => b.id).reverse(); setViewIds(ids.length ? ids : [id]); qc.setQueryData(['print-preview-list'], l); }).catch(() => setViewId(id));
     }
-    else seen.current = Math.max(seen.current, id);
+    else if (id < seen.current) seen.current = id;
   }, [status.data?.lastId, mode, qc]);
 
   const setMode = async (m: PreviewMode) => { try { await printPreviewApi.setMode(m); await qc.invalidateQueries({ queryKey: ['print-preview'] }); } catch { toast.error(t('common.error')); } };
@@ -71,9 +71,9 @@ export default function PrintPreview() {
               {(list.data || []).map((b) => (
                 <button key={b.id} type="button" onClick={() => { setMenu(false); setViewId(b.id); }}
                   className="w-full min-h-[52px] flex items-center justify-between gap-3 px-3 rounded-xl bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-100 touch-manipulation">
-                  <span className="font-semibold tabular-nums">#{b.id}</span>
+                  <span className="font-semibold tabular-nums">{new Date(b.at).toLocaleTimeString(i18n.language)}</span>
                   <span className="text-xs text-gray-500" dir="ltr">{b.address}</span>
-                  <span className="text-sm tabular-nums"><bdi>{new Date(b.at).toLocaleTimeString(i18n.language)}</bdi></span>
+                  <span className="text-sm tabular-nums"><bdi>{new Date(b.at).toLocaleDateString(i18n.language)}</bdi></span>
                 </button>
               ))}
             </div>
@@ -85,14 +85,14 @@ export default function PrintPreview() {
           <div className="bg-gray-200 dark:bg-gray-800 w-full rounded-3xl p-3 flex flex-col max-h-[96vh]" style={{ width: Math.min(window.innerWidth - 24, 640 * Math.max(1, Math.min(2, viewIds ? viewIds.length : 1))) }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('preview.title')}>
             <div className="flex items-center justify-between gap-2 pb-2">
               <button type="button" className={nav} disabled={idx < 0 || idx + 1 >= ids.length} onClick={() => setViewId(ids[idx + 1])} aria-label={t('preview.older')}><ChevronLeft className="w-6 h-6" /></button>
-              <div className="text-center text-sm font-bold text-gray-700 dark:text-gray-200">{t('preview.bon')} {viewIds!.map((i) => `#${i}`).join(' + ')}{idx >= 0 && ids.length > 1 ? ` · ${ids.length - idx}/${ids.length}` : ''}</div>
+              <div className="text-center text-sm font-bold text-gray-700 dark:text-gray-200">{t('preview.bon')}{idx >= 0 && ids.length > 1 ? ` ${ids.length - idx}/${ids.length}` : ''}</div>
               <button type="button" className={nav} disabled={idx <= 0} onClick={() => setViewId(ids[idx - 1])} aria-label={t('preview.newer')}><ChevronRight className="w-6 h-6" /></button>
             </div>
             <div className="overflow-auto rounded-xl bg-gray-400/40 p-3 flex-1 flex gap-4 items-start justify-center">
               {shown.map((q, k) => (
                 <div key={viewIds![k]} className="shrink-0 max-w-full">
                   {q.data ? (<>
-                    <div className="text-center text-xs text-gray-600 dark:text-gray-300 mb-1" dir="ltr">#{q.data.id} · {q.data.address} · {new Date(q.data.at).toLocaleTimeString(i18n.language)}</div>
+                    <div className="text-center text-xs text-gray-600 dark:text-gray-300 mb-1" dir="ltr">{q.data.address} · {new Date(q.data.at).toLocaleTimeString(i18n.language)}</div>
                     <img alt="" src={`data:image/png;base64,${q.data.png}`} width={q.data.width} className="bg-white shadow-lg h-auto max-w-full" />
                   </>) : <div className="text-center text-gray-500 py-16">{t('common.loading')}</div>}
                 </div>
