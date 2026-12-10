@@ -280,6 +280,7 @@ export default function PosPage() {
   };
 
   const handleAddItem = async (item: MenuItem) => {
+    if (q) setQ('');                                   // the search box is cleared for the next search; the category that was open stays as it was
     if (!item.hasChoices) return addToOrder(item);
     try {
       const groups = await menuApi.choices(item.id);
