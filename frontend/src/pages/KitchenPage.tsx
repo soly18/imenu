@@ -101,11 +101,11 @@ export default function KitchenPage() {
         </div>
       )}
       {!open.length && <p className="text-center text-gray-400 py-16 text-lg">{t('kitchen.empty')}</p>}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{open.map((k) => <Card key={k.id} k={k} />)}</div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{open.map((k) => <Card key={k.id} k={k} />)}</div>
       {finished.length > 0 && (
         <>
           <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400">{t('kitchen.recent')}</h2>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{finished.map((k) => <Card key={k.id} k={k} />)}</div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{finished.map((k) => <Card key={k.id} k={k} />)}</div>
         </>
       )}
     </main>

@@ -49,7 +49,7 @@ export default function MenuEditor({ mode }: { mode: Mode }) {
         <span className="text-sm text-gray-400">{rows.length}</span>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {rows.map((r: any) => (
           <button key={r.id} onClick={() => setEditing(r)}
             className={`text-start rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 flex items-center gap-3 hover:border-brand-400 ${r.isActive === false || r.isActive === 0 ? 'opacity-50' : ''}`}>

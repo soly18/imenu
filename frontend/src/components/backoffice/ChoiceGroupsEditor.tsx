@@ -30,10 +30,10 @@ export default function ChoiceGroupsEditor() {
         <span className="text-sm text-gray-400">{groups.length}</span>
       </div>
       <p className="text-sm text-gray-500 dark:text-gray-400">{t('choices.help')}</p>
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {groups.map((g: any) => (
           <button key={g.id} onClick={() => setEditing(g)}
-            className={`text-start rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 hover:border-brand-400 ${g.isActive ? '' : 'opacity-50'}`}>
+            className={`min-w-0 text-start rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 hover:border-brand-400 ${g.isActive ? '' : 'opacity-50'}`}>
             <span className="block font-semibold text-gray-900 dark:text-gray-100 truncate">{localName(g, i18n.language)}</span>
             <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">
               {g.options.filter((o: any) => o.isActive).map((o: any) => localName(o, i18n.language)).join(', ') || '—'}
