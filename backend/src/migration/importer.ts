@@ -268,7 +268,12 @@ export async function importMasters(opts: {
       if (nid) { groupIds.set(id, nid); await map.set('group', id, nid); }
       sample(r, { group: name, secondary: name2 });
     }
-    if (nested) r.notes.push(`${nested} groups are sub-groups in the old system; the new menu has one level, so they are imported as normal groups`);
+    if (cols.parent) for (const row of rows) {
+      const pid = Number(row[cols.parent]) > 0 ? str(row[cols.parent]) : '';
+      const me = groupIds.get(str(row[cols.id])), par = pid ? groupIds.get(pid) : undefined;
+      if (!dryRun && me) await db.execute('UPDATE menu_groups SET parent_id = ? WHERE id = ?', [par && par !== me ? par : null, me]);
+    }
+    if (nested) r.notes.push(`${nested} groups are sub-groups of another group; they keep their parent (Back Office → Menu → Groups)`);
     imageNote(r);
     await deactivateMissing(r, 'group', seen, 'menu_groups');
   }

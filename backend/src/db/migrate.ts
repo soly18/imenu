@@ -572,6 +572,7 @@ async function upgrades(conn: any) {
       WHERE EXISTS (SELECT 1 FROM vat_rates v WHERE v.branch_id = mg.branch_id)`);
     console.log('  ↑ menu_items.vat_share added (100 = full VAT, 50 = half, 0 = exempt)');
   }
+  if (!(await columnExists(conn, 'menu_groups', 'parent_id'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN parent_id INT NULL, ADD INDEX idx_menu_groups_parent (parent_id)'); console.log('  ↑ menu_groups.parent_id added (groups can contain sub-groups)'); }
   if (!(await columnExists(conn, 'menu_groups', 'vat_share'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN vat_share DECIMAL(5,2) NULL'); console.log('  ↑ menu_groups.vat_share added'); }
   // General ("open") items have no menu item, and each line remembers its own VAT rate (0 = exempt: vegetables, fruit…)
   { const [c]: any = await conn.execute("SELECT IS_NULLABLE AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'order_items' AND column_name = 'menu_item_id'");

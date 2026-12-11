@@ -51,6 +51,8 @@ export interface MenuGroup {
   icon?: string | null;
   nameAr?: string | null;
   nameRu?: string | null;
+  parentId?: number | null;
+  itemCount?: number;
 }
 
 export interface MenuItem {

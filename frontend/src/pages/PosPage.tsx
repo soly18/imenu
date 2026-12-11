@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { SlidersHorizontal, Search as SearchIcon, X as XIcon } from 'lucide-react';
+import { SlidersHorizontal, Search as SearchIcon, X as XIcon, ChevronDown } from 'lucide-react';
 import DocumentsModal from '@/components/pos/DocumentsModal';
 import type { AutoDoc } from '@/api';
 import { menuApi, ordersApi, settingsApi, deviceTerminal, printPreviewApi } from '@/api';
@@ -13,6 +13,7 @@ import GeneralItemModal from '@/components/pos/GeneralItemModal';
 import { useAuthStore } from '@/store/authStore';
 import { usePosStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
+import { childMap, groupChain } from '@/utils/groupTree';
 import { mediaUrl } from '@/api/client';
 import MenuThumb from '@/components/common/MenuThumb';
 import ChoicePicker from '@/components/common/ChoicePicker';
@@ -190,8 +191,19 @@ export default function PosPage() {
   });
 
   // show the first category automatically, so a new order never starts with an empty screen
+  const kids = useMemo(() => childMap(groups), [groups]);
+  const chain = useMemo(() => groupChain(groups, activeGroup), [groups, activeGroup]);
+  // one bar per level: the top groups, then the sub-groups of the selected group, and so on
+  const levels = useMemo(() => [kids.get(null) || [], ...chain.map((g) => kids.get(g.id) || [])].filter((l) => l.length), [kids, chain]);
+  // a group that only holds sub-groups opens its first sub-group straight away, so the items are never hidden behind an empty screen
+  const pickGroup = (g: MenuGroup) => {
+    let cur = g;
+    for (let n = 0; n < 10; n++) { const c = kids.get(cur.id) || []; if (!c.length || (cur.itemCount ?? 0) > 0) break; cur = c[0]; }
+    setActiveGroup(cur.id);
+  };
   useEffect(() => {
-    if (activeGroup === null && groups.length) setActiveGroup(groups[0].id);
+    if (activeGroup === null && groups.length) { const top = kids.get(null) || []; if (top.length) pickGroup(top[0]); }
+    else if (activeGroup !== null && groups.length && !groups.some((g) => g.id === activeGroup)) setActiveGroup(null);
   }, [groups, activeGroup]);
 
   const { data: menuItems = [] } = useQuery<MenuItem[]>({
@@ -318,24 +330,30 @@ export default function PosPage() {
             {q && <button type="button" onClick={() => setQ('')} aria-label={t('picker.clear')} className="absolute top-1/2 -translate-y-1/2 end-1 w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center"><XIcon className="w-5 h-5" /></button>}
           </div>
         </div>
-        {/* Group bar */}
-        <DragScroll className="flex gap-2 p-3 overflow-x-auto bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700">
-          {groups.map((g) => (
-            <button
-              key={g.id}
-              onClick={() => setActiveGroup(g.id)}
-              className={`group-btn flex-shrink-0 flex items-center gap-2 ${
-                activeGroup === g.id
-                  ? 'bg-brand-500 text-white'
-                  : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-500'
-              }`}
-              style={activeGroup !== g.id && g.color ? { borderLeft: `4px solid ${g.color}` } : {}}
-            >
-              <MenuThumb imageUrl={g.imageUrl} icon={g.icon} className="w-7 h-7" iconClass="w-4 h-4" />
-              {localName(g, i18n.language)}
-            </button>
-          ))}
-        </DragScroll>
+        {/* Group bars: top groups, then the sub-groups of the selected one */}
+        {levels.map((lvl, li) => (
+          <DragScroll key={li} className={`flex gap-2 overflow-x-auto bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700 ${li ? 'px-3 py-2 bg-gray-50 dark:bg-gray-900/60' : 'p-3'}`}>
+            {lvl.map((g) => {
+              const on = chain.some((c) => c.id === g.id);
+              return (
+                <button
+                  key={g.id}
+                  onClick={() => pickGroup(g)}
+                  className={`group-btn flex-shrink-0 flex items-center gap-2 ${
+                    on
+                      ? (activeGroup === g.id ? 'bg-brand-500 text-white' : 'bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-200 ring-2 ring-brand-500')
+                      : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-500'
+                  }`}
+                  style={!on && g.color ? { borderLeft: `4px solid ${g.color}` } : {}}
+                >
+                  <MenuThumb imageUrl={g.imageUrl} icon={g.icon} className="w-7 h-7" iconClass="w-4 h-4" />
+                  {localName(g, i18n.language)}
+                  {(kids.get(g.id) || []).length > 0 && <ChevronDown className="w-4 h-4 opacity-60" />}
+                </button>
+              );
+            })}
+          </DragScroll>
+        ))}
 
         {/* Items grid */}
         <DragScroll className="flex-1 overflow-y-auto p-3">

@@ -14,14 +14,19 @@ const router = Router();
 const isEditor = (req: AuthRequest) => ['admin', 'manager'].includes(req.user!.role);
 
 router.get('/groups', authenticate, async (req: AuthRequest, res: Response) => {
-  const [rows] = await pool.execute(
+  const [rows]: any = await pool.execute(
     `SELECT id, name_primary AS namePrimary, name_secondary AS nameSecondary, name_ar AS nameAr, name_ru AS nameRu,
-            sort_order AS sortOrder, color, image_url AS imageUrl, icon, is_active AS isActive, vat_share AS vatShare,
+            sort_order AS sortOrder, color, image_url AS imageUrl, icon, is_active AS isActive, vat_share AS vatShare, parent_id AS parentId,
+            (SELECT COUNT(*) FROM menu_items mi WHERE mi.group_id = menu_groups.id AND mi.is_active = 1) AS itemCount,
             (SELECT GROUP_CONCAT(gp.function_id) FROM group_print_functions gp WHERE gp.group_id = menu_groups.id) AS functionIds
-     FROM menu_groups WHERE branch_id = ? ${isEditor(req) && req.query.all ? '' : 'AND is_active = 1'} ORDER BY sort_order, id`,
+     FROM menu_groups WHERE branch_id = ? ORDER BY sort_order, id`,
     [req.user!.branchId]
   );
-  return res.json(rows);
+  if (isEditor(req) && req.query.all) return res.json(rows);
+  // the POS only sees active groups, and a sub-group disappears together with a hidden parent
+  const by = new Map<number, any>(rows.map((r: any) => [r.id, r]));
+  const live = (r: any): boolean => { for (let c = r, n = 0; c; c = c.parentId ? by.get(c.parentId) : undefined, n++) { if (!c.isActive || n > 20) return false; } return true; };
+  return res.json(rows.filter(live));
 });
 
 // GET /api/menu/items?groupId=X
@@ -184,13 +189,28 @@ const ICONS = new Set(['utensils', 'pizza', 'salad', 'soup', 'sandwich', 'fish',
 const iconOf = (v: any) => (ICONS.has(String(v)) ? String(v) : null);
 const colorOf = (v: any) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : null);
 
+
+// a group may sit under another group (Alcohol → Vodka, Gin…). Returns the parent id to store, or an error code.
+async function parentFor(branchId: number, selfId: number | null, raw: any): Promise<{ id: number | null } | { error: string }> {
+  const pid = Number(raw) || 0;
+  if (!pid) return { id: null };
+  if (selfId && pid === selfId) return { error: 'PARENT_SELF' };
+  const [rows]: any = await pool.execute('SELECT id, parent_id AS parentId FROM menu_groups WHERE branch_id = ?', [branchId]);
+  const up = new Map<number, number | null>(rows.map((r: any) => [r.id, r.parentId]));
+  if (!up.has(pid)) return { error: 'PARENT_NOT_FOUND' };
+  for (let cur: number | null | undefined = pid, n = 0; cur && n < 20; cur = up.get(cur), n++) if (selfId && cur === selfId) return { error: 'PARENT_CYCLE' };
+  return { id: pid };
+}
+
 // POST /api/menu/groups  (back office)
 router.post('/groups', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const b = req.body || {}; const name = clip(b.namePrimary, 100);
   if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
+  const par = await parentFor(req.user!.branchId, null, b.parentId);
+  if ('error' in par) return res.status(400).json({ code: par.error });
   const [r]: any = await pool.execute(
-    `INSERT INTO menu_groups (branch_id, name_primary, name_secondary, name_ar, name_ru, color, icon, sort_order, vat_share) VALUES (?,?,?,?,?,?,?,?,?)`,
-    [req.user!.branchId, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0, shareIn(b.vatShare)]);
+    `INSERT INTO menu_groups (branch_id, name_primary, name_secondary, name_ar, name_ru, color, icon, sort_order, vat_share, parent_id) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    [req.user!.branchId, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0, shareIn(b.vatShare), par.id]);
   await setRouting(pool, 'group_print_functions', 'group_id', r.insertId, b.functionIds, req.user!.branchId);
   return res.status(201).json({ id: r.insertId });
 });
@@ -199,9 +219,11 @@ router.post('/groups', authenticate, requireRole('admin', 'manager'), async (req
 router.put('/groups/:id', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const b = req.body || {}; const name = clip(b.namePrimary, 100);
   if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
+  const par = await parentFor(req.user!.branchId, Number(req.params.id), b.parentId);
+  if ('error' in par) return res.status(400).json({ code: par.error });
   await pool.execute(
-    `UPDATE menu_groups SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, color=?, icon=?, sort_order=?, vat_share=?, is_active=? WHERE id=? AND branch_id=?`,
-    [name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0, shareIn(b.vatShare),
+    `UPDATE menu_groups SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, color=?, icon=?, sort_order=?, vat_share=?, parent_id=?, is_active=? WHERE id=? AND branch_id=?`,
+    [name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), colorOf(b.color), iconOf(b.icon), Number(b.sortOrder) || 0, shareIn(b.vatShare), par.id,
      b.isActive === false ? 0 : 1, req.params.id, req.user!.branchId]);
   const [ownG]: any = await pool.execute('SELECT 1 FROM menu_groups WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
   if (ownG.length) await setRouting(pool, 'group_print_functions', 'group_id', Number(req.params.id), b.functionIds, req.user!.branchId);

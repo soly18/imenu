@@ -6,6 +6,7 @@ import { Plus, Camera, Trash2, Scissors, Globe } from 'lucide-react';
 import { menuApi } from '@/api';
 import { mediaUrl } from '@/api/client';
 import { localName } from '@/utils/localName';
+import { flatTree, descendantIds } from '@/utils/groupTree';
 import { resizeImage, resizeDataUrl } from '@/utils/resizeImage';
 import WebImagePicker from './WebImagePicker';
 import PrinterPicker, { parseIds } from './PrinterPicker';
@@ -28,8 +29,9 @@ export default function MenuEditor({ mode }: { mode: Mode }) {
   const { data: items = [] } = useQuery({ queryKey: ['menu-items-all'], queryFn: () => menuApi.items(undefined, true), enabled: mode === 'items' });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['menu-groups-all'] }); qc.invalidateQueries({ queryKey: ['menu-items-all'] }); qc.invalidateQueries({ queryKey: ['menu'] }); qc.invalidateQueries({ queryKey: ['groups'] }); qc.invalidateQueries({ queryKey: ['items'] }); };
 
+  const tree = flatTree(groups as any[], i18n.language);
   const rows: any[] = mode === 'groups'
-    ? groups
+    ? tree.map((x) => ({ ...x.g, _depth: x.depth, _path: x.label }))
     : items.filter((i: any) => (!groupFilter || i.groupId === groupFilter) &&
         (!q || [i.namePrimary, i.nameSecondary, i.nameAr, i.nameRu, i.barcode].some((v) => (v || '').toLowerCase().includes(q.toLowerCase()))));
 
@@ -43,7 +45,7 @@ export default function MenuEditor({ mode }: { mode: Mode }) {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('menuEditor.search')} className={`${field} !w-56`} />
           <select value={groupFilter} onChange={(e) => setGroupFilter(Number(e.target.value))} className={`${field} !w-auto`}>
             <option value={0}>{t('menuEditor.allGroups')}</option>
-            {groups.map((g: any) => <option key={g.id} value={g.id}>{localName(g, i18n.language)}</option>)}
+            {tree.map((x) => <option key={x.g.id} value={x.g.id}>{'\u00a0\u00a0'.repeat(x.depth)}{x.g.namePrimary ? localName(x.g, i18n.language) : x.label}</option>)}
           </select>
         </>}
         <span className="text-sm text-gray-400">{rows.length}</span>
@@ -52,12 +54,13 @@ export default function MenuEditor({ mode }: { mode: Mode }) {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {rows.map((r: any) => (
           <button key={r.id} onClick={() => setEditing(r)}
+            style={mode === 'groups' && r._depth ? { marginInlineStart: Math.min(r._depth, 3) * 18 } : undefined}
             className={`text-start rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 flex items-center gap-3 hover:border-brand-400 ${r.isActive === false || r.isActive === 0 ? 'opacity-50' : ''}`}>
             <MenuThumb imageUrl={r.imageUrl} icon={r.icon} className="w-14 h-14" iconClass="w-7 h-7" />
             <span className="min-w-0 flex-1">
               <span className="block font-semibold text-gray-900 dark:text-gray-100 truncate">{localName(r, i18n.language)}</span>
               <span className="block text-xs text-gray-400 truncate">
-                {mode === 'items' ? `₪${Number(r.price).toFixed(2)} · ${localName(groups.find((g: any) => g.id === r.groupId), i18n.language)}${r.vatShare != null && Number(r.vatShare) === 0 ? ' · ' + t('menuEditor.vatExempt') : ''}` : (r.nameSecondary || '')}
+                {mode === 'items' ? `₪${Number(r.price).toFixed(2)} · ${tree.find((x) => x.g.id === r.groupId)?.label || ''}${r.vatShare != null && Number(r.vatShare) === 0 ? ' · ' + t('menuEditor.vatExempt') : ''}` : (r._depth ? r._path : (r.nameSecondary || ''))}
               </span>
             </span>
             {(r.isActive === false || r.isActive === 0) && <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300">{t('menuEditor.hidden')}</span>}
@@ -72,11 +75,11 @@ export default function MenuEditor({ mode }: { mode: Mode }) {
 }
 
 function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: any; groups: any[]; onClose: () => void; onSaved: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isNew = !row.id;
   const [f, setF] = useState({
     namePrimary: row.namePrimary || '', nameSecondary: row.nameSecondary || '', nameAr: row.nameAr || '', nameRu: row.nameRu || '',
-    icon: row.icon || '', color: row.color || '', groupId: row.groupId || groups[0]?.id || 0,
+    icon: row.icon || '', color: row.color || '', parentId: row.parentId || 0, groupId: row.groupId || groups[0]?.id || 0,
     price: row.price ?? '', vatShare: row.vatShare == null ? (row.id ? '100' : '') : String(Number(row.vatShare)), priceTakeaway: row.priceTakeaway ?? '', barcode: row.barcode || '', isActive: row.isActive !== false && row.isActive !== 0,
     isPizza: !!row.isPizza, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
   });
@@ -135,7 +138,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
 
   const save = useMutation({
     mutationFn: async () => {
-      const body: any = { ...f, color: f.color || null, icon: f.icon || null, functionIds };
+      const body: any = { ...f, parentId: f.parentId || null, color: f.color || null, icon: f.icon || null, functionIds };
       let id = row.id as number;
       if (mode === 'groups') { if (isNew) id = (await menuApi.createGroup(body)).id; else await menuApi.updateGroup(id, body); }
       else { if (isNew) id = (await menuApi.createItem(body)).id; else await menuApi.updateItem(id, body); }
@@ -223,7 +226,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
           <div className="grid sm:grid-cols-2 gap-3">
             <div><span className={label}>{t('menuEditor.group')}</span>
               <select className={field} value={f.groupId} onChange={(e) => set('groupId', Number(e.target.value))}>
-                {groups.map((g: any) => <option key={g.id} value={g.id}>{g.namePrimary}</option>)}
+                {flatTree(groups, i18n.language).map((x) => <option key={x.g.id} value={x.g.id}>{x.label}</option>)}
               </select></div>
             <div><span className={label}>{t('menuEditor.barcode')}</span><input className={field} dir="ltr" value={f.barcode} onChange={(e) => set('barcode', e.target.value)} /></div>
             <div><span className={label}>{t('menuEditor.price')}</span><NumInput className={field} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => set('price', e.target.value)} /></div>
@@ -251,11 +254,19 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
             </div>
           </div>
         ) : (
+          <>
+          <div><span className={label}>{t('menuEditor.parentGroup')}</span>
+            <select className={field} value={f.parentId} onChange={(e) => set('parentId', Number(e.target.value))}>
+              <option value={0}>{t('menuEditor.noParent')}</option>
+              {flatTree(groups, i18n.language).filter((x) => x.g.id !== row.id && !(row.id && descendantIds(groups, row.id).has(x.g.id))).map((x) => <option key={x.g.id} value={x.g.id}>{x.label}</option>)}
+            </select>
+            <p className="text-xs text-gray-400 mt-1">{t('menuEditor.parentHelp')}</p></div>
           <div><span className={label}>{t('menuEditor.color')}</span>
             <div className="flex items-center gap-3">
               <input type="color" value={f.color || '#cccccc'} onChange={(e) => set('color', e.target.value)} className="w-14 h-11 rounded-lg border border-gray-300 dark:border-gray-600 bg-transparent" />
               {f.color && <button type="button" onClick={() => set('color', '')} className="text-sm text-gray-500 underline">{t('menuEditor.noIcon')}</button>}
             </div></div>
+          </>
         )}
 
         {mode === 'groups' && (
