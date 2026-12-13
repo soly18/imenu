@@ -258,7 +258,9 @@ export interface EodSummary {
   vat: number;         // VAT contained in net
   tips: number;        // tips paid with the orders (not part of net sales)
   rounding?: number;   // bill rounding included in net (gross - discounts + rounding = net); older reports do not have it
-  collected?: number;  // net + tips: everything taken from the customers
+  collected?: number;  // net + tips - sales on account: what was taken from the customers at the till
+  onAccount?: number;  // sales paid on account (הקפה) in this period: sold, but not collected
+  customerReceipts?: number; // money received from customers settling their account in this period
   avgCheck: number;
   voidsCount: number;
   voidsTotal: number;
@@ -298,6 +300,7 @@ export interface EodReport {
   voids: EodVoidRow[];
   declarations: EodDeclarationRow[];
   declarationsEntered: boolean;
+  customerReceipts?: { method: PaymentMethod; count: number; amount: number }[]; // customers paying their account (counted in the till, not in sales)
   tipSplit?: TipSplit;         // who gets which part of the tips (older Z reports do not have it)
   autoClockedOut: string[];    // Z only: employees clocked out by the Z
   autoCancelledOrders: number; // Z only: empty open orders cancelled by the Z

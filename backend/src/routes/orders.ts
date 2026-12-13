@@ -4,6 +4,7 @@ import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { getPeriodStart } from '../services/eodReport';
 import { autoDocuments, langOf as docLang } from '../services/documents';
+import { chargeOnAccount, creditCheck, managerPinOk, issueTabDocument } from '../services/customers';
 import { vatRateAt, effectiveRate } from '../services/vat';
 import { printTickets } from '../services/bonPrinter';
 import { getMode } from '../services/printPreview';
@@ -491,7 +492,13 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
   }
 
   const branchId = req.user!.branchId;
+  // Sale on account (הקפה): the whole bill, one customer, no tip
+  const tab = payments.find((p: any) => p?.method === 'tab_client');
+  if (tab && (payments.length !== 1 || !Number.isInteger(Number(tab.customerId)) || Number(tab.tip || 0) > 0)) return res.status(400).json({ code: 'TAB_FULL_ONLY', error: 'A sale on account must be the whole bill, for one customer, without a tip' });
+  const isMgr = ['admin', 'manager'].includes(req.user!.role);
+  const overLimitOk = !!tab && ((isMgr && req.body?.overrideCredit === true) || await managerPinOk(branchId, req.body?.managerPin));
   const conn = await pool.getConnection();
+  let chargeId = 0;
   try {
     await conn.beginTransaction();
 
@@ -531,15 +538,26 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
       return res.status(400).json({ error: 'Payments must add up to the order total', total });
     }
 
+    if (tab) {
+      const cc = await creditCheck(conn, branchId, Number(tab.customerId), round2(Number(tab.amount)));
+      if (!cc.ok && !(cc.code === 'CREDIT_LIMIT' && overLimitOk)) {
+        await conn.rollback();
+        return res.status(409).json({ code: cc.code, balance: (cc as any).balance, limit: (cc as any).limit });
+      }
+    }
     for (const p of payments) {
       await conn.execute(
-        `INSERT INTO payments (order_id, method, amount, tip, reference, processed_by) VALUES (?, ?, ?, ?, ?, ?)`,
-        [req.params.id, p.method, round2(Number(p.amount)), round2(Number(p.tip) || 0), p.reference || null, req.user!.employeeId]
+        `INSERT INTO payments (order_id, method, amount, tip, reference, processed_by, customer_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [req.params.id, p.method, round2(Number(p.amount)), round2(Number(p.tip) || 0), p.reference || null, req.user!.employeeId, p.method === 'tab_client' ? Number(p.customerId) : null]
       );
     }
+    if (tab) chargeId = await chargeOnAccount(conn, { branchId, customerId: Number(tab.customerId), orderId: Number(req.params.id), amount: Number(tab.amount), employeeId: req.user!.employeeId });
     await conn.execute(`UPDATE orders SET status = 'paid', closed_at = NOW(), tip_total = ? WHERE id = ?`, [round2(tips), req.params.id]);
     await conn.commit();
-    const documents = await autoDocuments(branchId, Number(req.params.id), docLang(req.body?.lang), Number(req.body?.terminalId) || null, req.user!.employeeId);
+    const lang = docLang(req.body?.lang), terminalId = Number(req.body?.terminalId) || null;
+    const documents = tab
+      ? [await issueTabDocument({ branchId, customerId: Number(tab.customerId), orderId: Number(req.params.id), chargeId, lang, terminalId, employeeId: req.user!.employeeId })].filter(Boolean)
+      : await autoDocuments(branchId, Number(req.params.id), lang, terminalId, req.user!.employeeId);
     return res.json({ success: true, documents });
   } catch (err) {
     await conn.rollback();

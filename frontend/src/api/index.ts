@@ -78,8 +78,27 @@ export const ordersApi = {
     api.post(`/orders/${orderId}/items/${itemId}/discount`, body).then(r => r.data),
   removeItemDiscount: (orderId: number, itemId: number) => api.delete(`/orders/${orderId}/items/${itemId}/discount`).then(r => r.data),
   removeDiscount: (orderId: number) => api.delete(`/orders/${orderId}/discount`).then(r => r.data),
-  pay: (orderId: number, payments: { method: string; amount: number; tip?: number; reference?: string }[], lang?: string, terminalId?: number | null) =>
-    api.post<{ success: boolean; documents: AutoDoc[] }>(`/orders/${orderId}/pay`, { payments, lang, terminalId }).then(r => r.data),
+  pay: (orderId: number, payments: { method: string; amount: number; tip?: number; reference?: string; customerId?: number }[], lang?: string, terminalId?: number | null, extra?: { overrideCredit?: boolean; managerPin?: string }) =>
+    api.post<{ success: boolean; documents: AutoDoc[] }>(`/orders/${orderId}/pay`, { payments, lang, terminalId, ...extra }).then(r => r.data),
+};
+
+// ── Customers on account (הקפה) ─────────────────────────────────
+export interface Customer {
+  id: number; name: string; phone: string | null; taxId: string | null; address: string | null; email: string | null; notes: string | null;
+  creditLimit: number; docMode: 'delivery_note' | 'invoice'; lang: string; isActive: boolean; balance: number; openCount: number; lastActivity: string | null;
+}
+export interface LedgerLine {
+  id: number; kind: 'charge' | 'payment' | 'adjust'; docType: string | null; documentId: number | null; docNo: number | null; orderNo: string | null; invoiceId: number | null; invoiceNo: number | null;
+  amount: number; paidAmount: number; open: number; method: string | null; note: string | null; createdAt: string; byName: string | null; balanceAfter: number;
+}
+export const customersApi = {
+  list: (q = '', active = false) => api.get<Customer[]>('/customers', { params: { q: q || undefined, active: active ? 1 : undefined } }).then(r => r.data),
+  get: (id: number) => api.get<{ customer: Customer; ledger: LedgerLine[]; open: LedgerLine[] }>(`/customers/${id}`).then(r => r.data),
+  create: (c: Partial<Customer>) => api.post<Customer>('/customers', c).then(r => r.data),
+  update: (id: number, c: Partial<Customer>) => api.put<Customer>(`/customers/${id}`, c).then(r => r.data),
+  settle: (id: number, d: { chargeIds: number[]; amount: number; method: string; lang?: string; terminalId?: number | null }) =>
+    api.post<{ documents: AutoDoc[]; applied: number; credit: number; balance: number }>(`/customers/${id}/settle`, d).then(r => r.data),
+  adjust: (id: number, amount: number, note: string) => api.post(`/customers/${id}/adjust`, { amount, note }).then(r => r.data),
 };
 
 // ── Settings ──────────────────────────────────────────────────

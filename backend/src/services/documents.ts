@@ -18,10 +18,10 @@ export const NEEDS_PAID: Record<DocType, boolean> = { receipt: true, invoice_rec
 export const NEEDS_CUSTOMER: Record<DocType, boolean> = { receipt: false, invoice_receipt: false, invoice: true, delivery_note: true };
 
 const L: Record<Lang, any> = {
-  he: { types: { receipt: 'קבלה', invoice_receipt: 'חשבונית מס קבלה', invoice: 'חשבונית מס', delivery_note: 'תעודת משלוח' }, no: 'מס׳', date: 'תאריך', order: 'הזמנה', table: 'שולחן', customer: 'לקוח', taxId: 'ח.פ / ע.מ', taxIdBiz: 'ע.מ', qty: 'כמות', subtotal: 'סכום ביניים', discount: 'הנחה', itemDisc: 'הנחות על פריטים', rounding: 'עיגול', tip: 'טיפ', paidTotal: 'סה״כ ששולם', total: 'סה״כ לתשלום', net: 'לפני מע״מ', vat: 'מע״מ', paid: 'שולם', exempt: 'פטור', alloc: 'מספר הקצאה', received: 'התקבל סך', forOrder: 'עבור הזמנה', methods: { cash: 'מזומן', credit_card: 'כרטיס אשראי', cheque: 'שיק', voucher: 'שובר', tab_client: 'חשבון לקוח', member_points: 'נקודות', gift_card: 'כרטיס מתנה' }, msg: 'המסמך שלך' },
-  en: { types: { receipt: 'Receipt', invoice_receipt: 'Tax invoice / receipt', invoice: 'Tax invoice', delivery_note: 'Delivery note' }, no: 'No.', date: 'Date', order: 'Order', table: 'Table', customer: 'Customer', taxId: 'Tax ID', taxIdBiz: 'Tax ID', qty: 'Qty', subtotal: 'Subtotal', discount: 'Discount', itemDisc: 'Item discounts', rounding: 'Rounding', tip: 'Tip', paidTotal: 'Total paid', total: 'Total', net: 'Before VAT', vat: 'VAT', paid: 'Paid', exempt: 'Exempt', alloc: 'Allocation no.', received: 'Received', forOrder: 'For order', methods: { cash: 'Cash', credit_card: 'Credit card', cheque: 'Cheque', voucher: 'Voucher', tab_client: 'Customer account', member_points: 'Points', gift_card: 'Gift card' }, msg: 'Your document' },
-  ar: { types: { receipt: 'إيصال', invoice_receipt: 'فاتورة ضريبية / إيصال', invoice: 'فاتورة ضريبية', delivery_note: 'مستند تسليم' }, no: 'رقم', date: 'التاريخ', order: 'طلب', table: 'طاولة', customer: 'الزبون', taxId: 'رقم ضريبي', taxIdBiz: 'رقم ضريبي', qty: 'الكمية', subtotal: 'المجموع الفرعي', discount: 'خصم', itemDisc: 'خصومات الأصناف', rounding: 'تقريب', tip: 'بقشيش', paidTotal: 'الإجمالي المدفوع', total: 'المجموع', net: 'قبل الضريبة', vat: 'ضريبة القيمة المضافة', paid: 'مدفوع', exempt: 'معفى', alloc: 'رقم التخصيص', received: 'تم استلام', forOrder: 'عن الطلب', methods: { cash: 'نقداً', credit_card: 'بطاقة ائتمان', cheque: 'شيك', voucher: 'قسيمة', tab_client: 'حساب الزبون', member_points: 'نقاط', gift_card: 'بطاقة هدية' }, msg: 'مستندك' },
-  ru: { types: { receipt: 'Квитанция', invoice_receipt: 'Налоговый счёт-квитанция', invoice: 'Налоговый счёт', delivery_note: 'Накладная' }, no: '№', date: 'Дата', order: 'Заказ', table: 'Стол', customer: 'Клиент', taxId: 'Налоговый №', taxIdBiz: 'Налоговый №', qty: 'Кол-во', subtotal: 'Подытог', discount: 'Скидка', itemDisc: 'Скидки на позиции', rounding: 'Округление', tip: 'Чаевые', paidTotal: 'Итого оплачено', total: 'Итого', net: 'Без НДС', vat: 'НДС', paid: 'Оплачено', exempt: 'Без НДС', alloc: 'Номер аллокации', received: 'Получено', forOrder: 'За заказ', methods: { cash: 'Наличные', credit_card: 'Карта', cheque: 'Чек', voucher: 'Ваучер', tab_client: 'Счёт клиента', member_points: 'Баллы', gift_card: 'Подарочная карта' }, msg: 'Ваш документ' },
+  he: { types: { receipt: 'קבלה', invoice_receipt: 'חשבונית מס קבלה', invoice: 'חשבונית מס', delivery_note: 'תעודת משלוח' }, no: 'מס׳', date: 'תאריך', order: 'הזמנה', table: 'שולחן', customer: 'לקוח', taxId: 'ח.פ / ע.מ', taxIdBiz: 'ע.מ', qty: 'כמות', subtotal: 'סכום ביניים', discount: 'הנחה', itemDisc: 'הנחות על פריטים', rounding: 'עיגול', tip: 'טיפ', forDocs: 'עבור', paidTotal: 'סה״כ ששולם', total: 'סה״כ לתשלום', net: 'לפני מע״מ', vat: 'מע״מ', paid: 'שולם', exempt: 'פטור', alloc: 'מספר הקצאה', received: 'התקבל סך', forOrder: 'עבור הזמנה', methods: { cash: 'מזומן', credit_card: 'כרטיס אשראי', cheque: 'שיק', voucher: 'שובר', tab_client: 'הקפה', member_points: 'נקודות', gift_card: 'כרטיס מתנה' }, msg: 'המסמך שלך' },
+  en: { types: { receipt: 'Receipt', invoice_receipt: 'Tax invoice / receipt', invoice: 'Tax invoice', delivery_note: 'Delivery note' }, no: 'No.', date: 'Date', order: 'Order', table: 'Table', customer: 'Customer', taxId: 'Tax ID', taxIdBiz: 'Tax ID', qty: 'Qty', subtotal: 'Subtotal', discount: 'Discount', itemDisc: 'Item discounts', rounding: 'Rounding', tip: 'Tip', forDocs: 'For', paidTotal: 'Total paid', total: 'Total', net: 'Before VAT', vat: 'VAT', paid: 'Paid', exempt: 'Exempt', alloc: 'Allocation no.', received: 'Received', forOrder: 'For order', methods: { cash: 'Cash', credit_card: 'Credit card', cheque: 'Cheque', voucher: 'Voucher', tab_client: 'On account', member_points: 'Points', gift_card: 'Gift card' }, msg: 'Your document' },
+  ar: { types: { receipt: 'إيصال', invoice_receipt: 'فاتورة ضريبية / إيصال', invoice: 'فاتورة ضريبية', delivery_note: 'مستند تسليم' }, no: 'رقم', date: 'التاريخ', order: 'طلب', table: 'طاولة', customer: 'الزبون', taxId: 'رقم ضريبي', taxIdBiz: 'رقم ضريبي', qty: 'الكمية', subtotal: 'المجموع الفرعي', discount: 'خصم', itemDisc: 'خصومات الأصناف', rounding: 'تقريب', tip: 'بقشيش', forDocs: 'عن', paidTotal: 'الإجمالي المدفوع', total: 'المجموع', net: 'قبل الضريبة', vat: 'ضريبة القيمة المضافة', paid: 'مدفوع', exempt: 'معفى', alloc: 'رقم التخصيص', received: 'تم استلام', forOrder: 'عن الطلب', methods: { cash: 'نقداً', credit_card: 'بطاقة ائتمان', cheque: 'شيك', voucher: 'قسيمة', tab_client: 'على الحساب', member_points: 'نقاط', gift_card: 'بطاقة هدية' }, msg: 'مستندك' },
+  ru: { types: { receipt: 'Квитанция', invoice_receipt: 'Налоговый счёт-квитанция', invoice: 'Налоговый счёт', delivery_note: 'Накладная' }, no: '№', date: 'Дата', order: 'Заказ', table: 'Стол', customer: 'Клиент', taxId: 'Налоговый №', taxIdBiz: 'Налоговый №', qty: 'Кол-во', subtotal: 'Подытог', discount: 'Скидка', itemDisc: 'Скидки на позиции', rounding: 'Округление', tip: 'Чаевые', forDocs: 'За', paidTotal: 'Итого оплачено', total: 'Итого', net: 'Без НДС', vat: 'НДС', paid: 'Оплачено', exempt: 'Без НДС', alloc: 'Номер аллокации', received: 'Получено', forOrder: 'За заказ', methods: { cash: 'Наличные', credit_card: 'Карта', cheque: 'Чек', voucher: 'Ваучер', tab_client: 'В долг', member_points: 'Баллы', gift_card: 'Подарочная карта' }, msg: 'Ваш документ' },
 };
 const MARK: Record<Lang, { original: string; copy: string }> = {
   he: { original: 'מקור', copy: 'העתק' }, en: { original: 'ORIGINAL', copy: 'COPY' }, ar: { original: 'أصل', copy: 'نسخة' }, ru: { original: 'ОРИГИНАЛ', copy: 'КОПИЯ' },
@@ -89,24 +89,30 @@ function optionLines(cs: any[], lang: Lang): string[] {
   return out;
 }
 
-export async function issueDocument(a: { branchId: number; orderId: number; type: DocType; lang: Lang; customer: Customer; employeeId?: number }) {
+/** Next free number of a document type, then the INSERT; retried when two documents race for the same number. `build` makes the frozen snapshot for the number it got. */
+export async function issueRaw(a: { branchId: number; type: DocType; orderId: number; lang: Lang; customer: Customer; customerId?: number | null; employeeId?: number; build: (seq: number) => Promise<any> }) {
   const [[st]]: any = await pool.execute('SELECT start_no FROM document_settings WHERE branch_id = ? AND doc_type = ?', [a.branchId, a.type]);
   for (let attempt = 0; attempt < 5; attempt++) {
     const [[m]]: any = await pool.execute('SELECT COALESCE(MAX(seq), 0) AS m FROM documents WHERE branch_id = ? AND doc_type = ?', [a.branchId, a.type]);
     const seq = Math.max(Number(m.m) + 1, Number(st?.start_no || 1));
-    const snap = await snapshotOf(a.orderId, a.branchId, a.type, seq, a.lang, a.customer);
+    const snap = await a.build(seq);
     const token = crypto.randomBytes(16).toString('hex');
     try {
       const [r]: any = await pool.execute(
-        `INSERT INTO documents (branch_id, doc_type, seq, order_id, customer_name, customer_tax_id, customer_phone, total, lang, token, snapshot, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [a.branchId, a.type, seq, a.orderId, a.customer.name || null, a.customer.taxId || null, a.customer.phone || null, snap.total, a.lang, token, JSON.stringify(snap), a.employeeId ?? null]);
-      return { id: r.insertId as number, number: seq, token };
+        `INSERT INTO documents (branch_id, doc_type, seq, order_id, customer_id, customer_name, customer_tax_id, customer_phone, total, lang, token, snapshot, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [a.branchId, a.type, seq, a.orderId, a.customerId ?? null, a.customer.name || null, a.customer.taxId || null, a.customer.phone || null, snap.total, a.lang, token, JSON.stringify(snap), a.employeeId ?? null]);
+      return { id: r.insertId as number, number: seq, token, snapshot: snap };
     } catch (e: any) { if (e.code !== 'ER_DUP_ENTRY') throw e; }
   }
   throw new Error('Could not allocate a document number');
 }
 
-const dateText = (iso: string, lang: Lang) => new Date(iso).toLocaleString(lang === 'he' ? 'he-IL' : lang === 'ar' ? 'ar-EG-u-nu-latn' : lang === 'ru' ? 'ru-RU' : 'en-GB', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' });
+export async function issueDocument(a: { branchId: number; orderId: number; type: DocType; lang: Lang; customer: Customer; customerId?: number | null; employeeId?: number }) {
+  const r = await issueRaw({ ...a, build: (seq) => snapshotOf(a.orderId, a.branchId, a.type, seq, a.lang, a.customer) });
+  return { id: r.id, number: r.number, token: r.token };
+}
+
+export const dateText = (iso: string, lang: Lang) => new Date(iso).toLocaleString(lang === 'he' ? 'he-IL' : lang === 'ar' ? 'ar-EG-u-nu-latn' : lang === 'ru' ? 'ru-RU' : 'en-GB', { timeZone: TZ, dateStyle: 'short', timeStyle: 'short' });
 
 
 /** The discount rows under the dishes: they always add up (subtotal − item discounts − order discount = total). Old documents without lineDiscount are worked out from their lines. */
@@ -153,18 +159,20 @@ export function docLines(s: any, mark?: PrintMark): BonLine[] {
   out.push({ text: `${T.types[type]}  ${T.no} ${s.number}`, size: 30, bold: true, align: 'center', invert: true, gapBefore: 10 });
   if (mark) out.push({ text: MARK[lang][mark], size: 32, bold: true, align: 'center', box: mark === 'original', gapBefore: 6 });
   line(`${T.date}: ${dateText(s.issuedAt, lang)}`, { size: 22, gapBefore: 8 });
-  line(`${T.order} ${s.order.number}${s.order.table ? ` · ${T.table} ${s.order.table}` : ''}`, { size: 22, gapBefore: 2 });
+  if (!s.refs) line(`${T.order} ${s.order.number}${s.order.table ? ` · ${T.table} ${s.order.table}` : ''}`, { size: 22, gapBefore: 2 });
   if (s.customer.name) line(`${T.customer}: ${s.customer.name}${s.customer.taxId ? ` · ${T.taxId} ${s.customer.taxId}` : ''}`, { size: 24, bold: true, gapBefore: 4 });
+  if (s.refs && hasItems) line(`${T.forDocs}: ${s.refs}`, { size: 22, gapBefore: 2 });
   out.push({ text: '', rule: true, gapBefore: 6 });
   if (hasItems) {
     for (const it of s.items) {
+      if (it.header) { line(it.header, { size: 22, bold: true, gapBefore: 10 }); continue; }
       line(it.name, { lead: `${it.qty}×`, size: 26, bold: true, gapBefore: 6, ...(priced ? { tail: money(it.total) } : {}) });
       for (const o of it.options) line(o, { lead: '+', size: 20, indent: 24, gapBefore: 0 });
       if (priced && it.discount > 0) line(`${T.discount}${bracket('', pctText(it.discount, it.total))}`, { size: 20, indent: 24, gapBefore: 0, tail: '-' + money(it.discount) });
     }
     out.push({ text: '', rule: true, gapBefore: 8 });
   } else {
-    line(`${T.forOrder} ${s.order.number}`, { size: 26, gapBefore: 6 });
+    if (s.refs || s.order.number) line(s.refs ? `${T.forDocs}: ${s.refs}` : `${T.forOrder} ${s.order.number}`, { size: 26, gapBefore: 6 });
   }
   if (priced) {
     discountRows(s, T, hasItems).forEach((r, i) => line(r.label, { size: 24, tail: r.value, gapBefore: i ? 2 : 4 }));
@@ -192,7 +200,7 @@ const e = (s: any) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;',
 export function docHtml(s: any): string {
   const lang: Lang = langOf(s.lang), T = L[lang], rtl = lang === 'he' || lang === 'ar', type: DocType = s.type;
   const priced = type !== 'delivery_note', hasItems = type !== 'receipt';
-  const rows = hasItems ? s.items.map((it: any) => `<tr><td>${e(it.name)}${it.options.map((o: string) => `<div class="o">+ ${e(o)}</div>`).join('')}${priced && it.discount > 0 ? `<div class="o">${e(T.discount + bracket('', pctText(it.discount, it.total)))} -${money(it.discount)}</div>` : ''}</td><td class="n">${it.qty}</td>${priced ? `<td class="n">${money(it.total)}</td>` : ''}</tr>`).join('') : '';
+  const rows = hasItems ? s.items.map((it: any) => it.header ? `<tr><td colspan="${priced ? 3 : 2}"><b>${e(it.header)}</b></td></tr>` : `<tr><td>${e(it.name)}${it.options.map((o: string) => `<div class="o">+ ${e(o)}</div>`).join('')}${priced && it.discount > 0 ? `<div class="o">${e(T.discount + bracket('', pctText(it.discount, it.total)))} -${money(it.discount)}</div>` : ''}</td><td class="n">${it.qty}</td>${priced ? `<td class="n">${money(it.total)}</td>` : ''}</tr>`).join('') : '';
   const tot = (k: string, v: string, b = false) => `<tr class="${b ? 'b' : ''}"><td colspan="${hasItems ? 2 : 1}">${e(k)}</td><td class="n">${v}</td></tr>`;
   let sums = '';
   if (priced) {
@@ -206,7 +214,7 @@ export function docHtml(s: any): string {
 <style>body{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;background:#f3f4f6;margin:0;padding:16px;color:#111}.p{max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 1px 6px #0002}h1{margin:0;font-size:22px;text-align:center}.c{text-align:center;color:#555;font-size:13px;margin-top:4px}.t{background:#111;color:#fff;text-align:center;font-weight:700;padding:8px;border-radius:8px;margin:16px 0 8px}.m{font-size:13px;color:#444;line-height:1.7}table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top}.n{text-align:end;white-space:nowrap;direction:ltr}.o{font-size:12px;color:#666}tr.b td{font-size:18px;font-weight:700;border-top:2px solid #111}button{display:block;margin:18px auto 0;padding:12px 28px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:16px}@media print{body{background:#fff;padding:0}.p{box-shadow:none}button{display:none}}</style></head><body><div class="p">
 <h1>${e(s.business.name)}</h1><div class="c">${e([s.business.legalName !== s.business.name ? s.business.legalName : '', s.business.taxId && `${T.taxIdBiz}: ${s.business.taxId}`, s.business.address, s.business.phone].filter(Boolean).join(' · '))}</div>
 <div class="t">${e(T.types[type])} ${e(T.no)} ${s.number}</div>
-<div class="m">${e(T.date)}: ${e(dateText(s.issuedAt, lang))}<br>${e(T.order)} ${e(s.order.number)}${s.order.table ? ` · ${e(T.table)} ${e(s.order.table)}` : ''}${s.customer.name ? `<br><b>${e(T.customer)}: ${e(s.customer.name)}${s.customer.taxId ? ` · ${e(T.taxId)} ${e(s.customer.taxId)}` : ''}</b>` : ''}</div>
+<div class="m">${e(T.date)}: ${e(dateText(s.issuedAt, lang))}<br>${s.refs ? `${e(T.forDocs)}: ${e(s.refs)}` : `${e(T.order)} ${e(s.order.number)}${s.order.table ? ` · ${e(T.table)} ${e(s.order.table)}` : ''}`}${s.customer.name ? `<br><b>${e(T.customer)}: ${e(s.customer.name)}${s.customer.taxId ? ` · ${e(T.taxId)} ${e(s.customer.taxId)}` : ''}</b>` : ''}</div>
 <table>${hasItems ? `<tr><td></td><td class="n">${e(T.qty)}</td>${priced ? '<td></td>' : ''}</tr>` : ''}${rows}${sums}</table>
 ${s.allocationNumber ? `<div class="m">${e(T.alloc)}: ${e(s.allocationNumber)}</div>` : ''}${s.business.footer ? `<div class="c" style="margin-top:14px">${e(s.business.footer)}</div>` : ''}
 <button onclick="print()">🖨</button></div></body></html>`;
@@ -247,6 +255,18 @@ export async function resolvePrinter(branchId: number, type: string, terminalId?
   }
   const [d]: any = await pool.execute('SELECT printer_id FROM document_settings WHERE branch_id = ? AND doc_type = ?', [branchId, type]);
   return d[0]?.printer_id ?? null;
+}
+
+/** Prints a freshly issued document on the printer chosen for its type (device first, then the type's default). Never throws. */
+export async function printIssued(branchId: number, d: { id: number; number: number }, type: DocType, terminalId?: number | null, copies = 1): Promise<AutoDoc> {
+  const entry: AutoDoc = { id: d.id, type, number: d.number, printed: false, printerName: null };
+  try {
+    const pid = await resolvePrinter(branchId, type, terminalId);
+    if (!pid) { entry.error = 'NO_PRINTER'; return entry; }
+    const [[pn]]: any = await pool.execute('SELECT name FROM printers WHERE id = ?', [pid]); entry.printerName = pn?.name ?? null;
+    await printDocument(d.id, branchId, pid, copies); entry.printed = true;
+  } catch (e: any) { entry.error = String(e.message || e); }
+  return entry;
 }
 
 export interface AutoDoc { id: number; type: DocType; number: number; printed: boolean; printerName: string | null; error?: string }

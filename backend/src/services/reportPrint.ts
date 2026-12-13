@@ -6,10 +6,10 @@ import { Lang, money, methodName, resolvePrinter } from './documents';
 const TZ = process.env.TZ_NAME || 'Asia/Jerusalem';
 
 const R: Record<Lang, any> = {
-  he: { x: 'דוח X', z: 'דוח Z מס׳', period: 'תקופה', from: 'מ-', to: 'עד', by: 'הופק ע״י', summary: 'סיכום', orders: 'הזמנות', guests: 'סועדים', gross: 'מכירות ברוטו', discounts: 'הנחות', rounding: 'עיגול', collected: 'סה״כ שנגבה (כולל טיפים)', net: 'סה״כ מכירות', vat: 'מע״מ', tips: 'טיפים', avg: 'ממוצע להזמנה', voids: 'ביטולים', payments: 'לפי אמצעי תשלום', groups: 'לפי קבוצות', staff: 'לפי עובדים', vatTable: 'פירוט מע״מ', base: 'לפני מע״מ', exempt: 'פטור', decl: 'ספירת קופה', expected: 'צפוי', declared: 'נספר', diff: 'הפרש', tipSplit: 'חלוקת טיפים', noReason: 'ללא סיבה', open: 'דוח שוטף - לא סוגר תקופה' },
-  en: { x: 'X report', z: 'Z report no.', period: 'Period', from: 'From', to: 'To', by: 'Printed by', summary: 'Summary', orders: 'Orders', guests: 'Guests', gross: 'Gross sales', discounts: 'Discounts', rounding: 'Rounding', collected: 'Total collected (incl. tips)', net: 'Net sales', vat: 'VAT', tips: 'Tips', avg: 'Average check', voids: 'Voids', payments: 'By payment method', groups: 'By group', staff: 'By employee', vatTable: 'VAT breakdown', base: 'Before VAT', exempt: 'Exempt', decl: 'Cash count', expected: 'Expected', declared: 'Counted', diff: 'Difference', tipSplit: 'Tip split', noReason: 'No reason', open: 'Running report - does not close the period' },
-  ar: { x: 'تقرير X', z: 'تقرير Z رقم', period: 'الفترة', from: 'من', to: 'إلى', by: 'أصدره', summary: 'الملخص', orders: 'الطلبات', guests: 'الضيوف', gross: 'المبيعات الإجمالية', discounts: 'الخصومات', rounding: 'تقريب', collected: 'الإجمالي المحصّل (مع البقشيش)', net: 'صافي المبيعات', vat: 'ضريبة القيمة المضافة', tips: 'البقشيش', avg: 'متوسط الفاتورة', voids: 'الإلغاءات', payments: 'حسب طريقة الدفع', groups: 'حسب المجموعة', staff: 'حسب الموظف', vatTable: 'تفصيل الضريبة', base: 'قبل الضريبة', exempt: 'معفى', decl: 'جرد الصندوق', expected: 'المتوقع', declared: 'المعدود', diff: 'الفرق', tipSplit: 'توزيع البقشيش', noReason: 'بدون سبب', open: 'تقرير جارٍ - لا يغلق الفترة' },
-  ru: { x: 'X-отчёт', z: 'Z-отчёт №', period: 'Период', from: 'С', to: 'По', by: 'Сформировал', summary: 'Итоги', orders: 'Заказы', guests: 'Гости', gross: 'Продажи (брутто)', discounts: 'Скидки', rounding: 'Округление', collected: 'Всего получено (с чаевыми)', net: 'Итого продаж', vat: 'НДС', tips: 'Чаевые', avg: 'Средний чек', voids: 'Отмены', payments: 'По способам оплаты', groups: 'По группам', staff: 'По сотрудникам', vatTable: 'НДС по ставкам', base: 'Без НДС', exempt: 'Без НДС', decl: 'Пересчёт кассы', expected: 'Ожидается', declared: 'Посчитано', diff: 'Разница', tipSplit: 'Распределение чаевых', noReason: 'Без причины', open: 'Текущий отчёт - период не закрывается' },
+  he: { x: 'דוח X', z: 'דוח Z מס׳', period: 'תקופה', from: 'מ-', to: 'עד', by: 'הופק ע״י', summary: 'סיכום', orders: 'הזמנות', guests: 'סועדים', gross: 'מכירות ברוטו', discounts: 'הנחות', rounding: 'עיגול', onAccount: 'מכירות בהקפה', custPay: 'תקבולים מלקוחות', collected: 'סה״כ שנגבה (כולל טיפים)', net: 'סה״כ מכירות', vat: 'מע״מ', tips: 'טיפים', avg: 'ממוצע להזמנה', voids: 'ביטולים', payments: 'לפי אמצעי תשלום', groups: 'לפי קבוצות', staff: 'לפי עובדים', vatTable: 'פירוט מע״מ', base: 'לפני מע״מ', exempt: 'פטור', decl: 'ספירת קופה', expected: 'צפוי', declared: 'נספר', diff: 'הפרש', tipSplit: 'חלוקת טיפים', noReason: 'ללא סיבה', open: 'דוח שוטף - לא סוגר תקופה' },
+  en: { x: 'X report', z: 'Z report no.', period: 'Period', from: 'From', to: 'To', by: 'Printed by', summary: 'Summary', orders: 'Orders', guests: 'Guests', gross: 'Gross sales', discounts: 'Discounts', rounding: 'Rounding', onAccount: 'Sales on account', custPay: 'Customer payments', collected: 'Total collected (incl. tips)', net: 'Net sales', vat: 'VAT', tips: 'Tips', avg: 'Average check', voids: 'Voids', payments: 'By payment method', groups: 'By group', staff: 'By employee', vatTable: 'VAT breakdown', base: 'Before VAT', exempt: 'Exempt', decl: 'Cash count', expected: 'Expected', declared: 'Counted', diff: 'Difference', tipSplit: 'Tip split', noReason: 'No reason', open: 'Running report - does not close the period' },
+  ar: { x: 'تقرير X', z: 'تقرير Z رقم', period: 'الفترة', from: 'من', to: 'إلى', by: 'أصدره', summary: 'الملخص', orders: 'الطلبات', guests: 'الضيوف', gross: 'المبيعات الإجمالية', discounts: 'الخصومات', rounding: 'تقريب', onAccount: 'مبيعات على الحساب', custPay: 'مدفوعات الزبائن', collected: 'الإجمالي المحصّل (مع البقشيش)', net: 'صافي المبيعات', vat: 'ضريبة القيمة المضافة', tips: 'البقشيش', avg: 'متوسط الفاتورة', voids: 'الإلغاءات', payments: 'حسب طريقة الدفع', groups: 'حسب المجموعة', staff: 'حسب الموظف', vatTable: 'تفصيل الضريبة', base: 'قبل الضريبة', exempt: 'معفى', decl: 'جرد الصندوق', expected: 'المتوقع', declared: 'المعدود', diff: 'الفرق', tipSplit: 'توزيع البقشيش', noReason: 'بدون سبب', open: 'تقرير جارٍ - لا يغلق الفترة' },
+  ru: { x: 'X-отчёт', z: 'Z-отчёт №', period: 'Период', from: 'С', to: 'По', by: 'Сформировал', summary: 'Итоги', orders: 'Заказы', guests: 'Гости', gross: 'Продажи (брутто)', discounts: 'Скидки', rounding: 'Округление', onAccount: 'Продажи в долг', custPay: 'Платежи клиентов', collected: 'Всего получено (с чаевыми)', net: 'Итого продаж', vat: 'НДС', tips: 'Чаевые', avg: 'Средний чек', voids: 'Отмены', payments: 'По способам оплаты', groups: 'По группам', staff: 'По сотрудникам', vatTable: 'НДС по ставкам', base: 'Без НДС', exempt: 'Без НДС', decl: 'Пересчёт кассы', expected: 'Ожидается', declared: 'Посчитано', diff: 'Разница', tipSplit: 'Распределение чаевых', noReason: 'Без причины', open: 'Текущий отчёт - период не закрывается' },
 };
 
 const stamp = (iso: string, lang: Lang) => {
@@ -42,7 +42,9 @@ export function reportLines(r: EodReport, lang: Lang): BonLine[] {
   if (s.rounding) line(T.rounding, { tail: (s.rounding > 0 ? '+' : '-') + money(Math.abs(s.rounding)) });
   line(T.net, { size: 32, bold: true, tail: money(s.net), gapBefore: 6 });
   line(T.vat, { tail: money(s.vat) });
-  if (s.tips) { line(T.tips, { tail: money(s.tips) }); line(T.collected, { bold: true, tail: money(s.collected ?? s.net + s.tips) }); }
+  if (s.tips) line(T.tips, { tail: money(s.tips) });
+  if (s.onAccount) line(T.onAccount, { tail: '-' + money(s.onAccount) });
+  if (s.tips || s.onAccount) line(T.collected, { bold: true, tail: money(s.collected ?? s.net + s.tips) });
   line(T.avg, { tail: money(s.avgCheck) });
   if (s.voidsCount) line(`${T.voids} (${s.voidsCount})`, { tail: money(s.voidsTotal) });
 
@@ -52,6 +54,10 @@ export function reportLines(r: EodReport, lang: Lang): BonLine[] {
       line(methodName(lang, p.method), { lead: `${p.count}×`, bold: true, tail: money(p.amount) });
       if (p.tips) line(T.tips, { size: 20, indent: 24, gapBefore: 0, tail: money(p.tips) });
     }
+  }
+  if (r.customerReceipts?.length) {
+    head(T.custPay);
+    for (const p of r.customerReceipts) line(methodName(lang, p.method), { lead: `${p.count}×`, bold: true, tail: money(p.amount) });
   }
   if (r.vat?.length) {
     head(T.vatTable);

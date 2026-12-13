@@ -71,6 +71,12 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
      WHERE ${PAID} GROUP BY pm.method ORDER BY amount DESC`, p
   );
 
+  // customers settling their account: money in the till (and card slips), but not sales of this period
+  const [custPay]: any = await db.execute(
+    `SELECT method, COUNT(*) AS count, -SUM(amount) AS amount FROM customer_ledger
+      WHERE branch_id = ? AND kind = 'payment' AND method IS NOT NULL AND z_report_id IS NULL GROUP BY method`, p
+  );
+
   const [groups]: any = await db.execute(
     `SELECT mg.id AS groupId, COALESCE(mg.name_primary, 'General items') AS namePrimary, mg.name_secondary AS nameSecondary,
             SUM(oi.quantity) AS quantity, SUM(${ITEM_GROSS}) AS amount
@@ -138,10 +144,12 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
     method: r.method, count: Number(r.count), amount: round2(Number(r.amount)), tips: round2(Number(r.tips || 0)),
   }));
 
+  const onAccount = round2(Number(byPayment.find((r) => r.method === 'tab_client')?.amount ?? 0));
   const declarations: EodDeclarationRow[] = [];
   for (const method of DECLARABLE_METHODS) {
     const pr = byPayment.find((r) => r.method === method);
-    const expected = round2((pr?.amount ?? 0) + (pr?.tips ?? 0));   // what should be in the till: sales + tips paid by that method
+    const cr = custPay.find((r: any) => r.method === method);
+    const expected = round2((pr?.amount ?? 0) + (pr?.tips ?? 0) + Number(cr?.amount ?? 0));   // what should be in the till: sales + tips + customers' payments by that method
     const d = declRows.find((r: any) => r.method === method);
     const declared = d ? round2(Number(d.amount)) : null;
     if (method === 'cash' || method === 'credit_card' || expected > 0 || declared !== null) {
@@ -178,12 +186,15 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
       orders, guests: Number(sum.guests),
       gross: round2(Number(sum.gross)), discounts: round2(Number(sum.discounts)),
       net, vat: round2(vatByRate.reduce((a: number, v: any) => a + v.vat, 0)), tips: round2(Number(sum.tips)),
-      rounding: round2(Number(sum.rounding)), collected: round2(net + Number(sum.tips)),
+      rounding: round2(Number(sum.rounding)), onAccount: onAccount || undefined,
+      collected: round2(net + Number(sum.tips) - onAccount),
+      customerReceipts: custPay.length ? round2(custPay.reduce((n: number, r: any) => n + Number(r.amount), 0)) : undefined,
       avgCheck: orders ? round2(net / orders) : 0,
       voidsCount: voids.reduce((a: number, v: any) => a + v.count, 0),
       voidsTotal: round2(voids.reduce((a: number, v: any) => a + v.amount, 0)),
     },
     byPayment,
+    customerReceipts: custPay.length ? custPay.map((r: any) => ({ method: r.method, count: Number(r.count), amount: round2(Number(r.amount)) })) : undefined,
     byGroup: groups.map((r: any) => ({
       groupId: r.groupId, namePrimary: r.namePrimary, nameSecondary: r.nameSecondary ?? null,
       quantity: Number(r.quantity), amount: round2(Number(r.amount)),

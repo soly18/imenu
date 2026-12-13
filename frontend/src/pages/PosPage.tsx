@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { SlidersHorizontal, Search as SearchIcon, X as XIcon, ChevronDown } from 'lucide-react';
 import DocumentsModal from '@/components/pos/DocumentsModal';
 import type { AutoDoc } from '@/api';
-import { menuApi, ordersApi, settingsApi, deviceTerminal, printPreviewApi } from '@/api';
+import { menuApi, ordersApi, settingsApi, deviceTerminal, printPreviewApi, customersApi } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
 import GeneralItemModal from '@/components/pos/GeneralItemModal';
@@ -21,6 +21,7 @@ import PizzaBuilder, { type PizzaPick } from '@/components/pos/PizzaBuilder';
 import { groupedChoices } from '@/utils/pizza';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
 import NumInput from '@/components/common/NumInput';
+import { fmtMoney } from '@/utils/format';
 
 /** whole shekels when the amount is whole, otherwise with agorot */
 const money = (n: number) => (Math.abs(n % 1) > 0.004 ? n.toFixed(2) : n.toFixed(0));
@@ -76,6 +77,54 @@ function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
   );
 }
 
+// ── Sale on account (הקפה): who is it for ───────────────────────
+function CustomerPicker({ onPick, onClose }: { onPick: (customerId: number) => void; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const [q, setQ] = useState('');
+  const { data = [] } = useQuery({ queryKey: ['customers', 'pos', q], queryFn: () => customersApi.list(q, true) });
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[60] p-3" onClick={onClose}>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-5 max-h-[88dvh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-lg font-bold mb-2 text-gray-900 dark:text-gray-100">📒 {t('customers.pickCustomer')}</h2>
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('customers.search')}
+          className="w-full border rounded-xl px-3 py-2 mb-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-600" />
+        <div className="flex-1 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-xl">
+          {data.length === 0 && <div className="p-4 text-center text-sm text-gray-500">{t('customers.noCustomers')}</div>}
+          {data.map((c) => (
+            <button key={c.id} onClick={() => onPick(c.id)} className="w-full text-start flex items-center gap-2 px-3 py-3 min-h-[52px] hover:bg-gray-50 dark:hover:bg-gray-700/40">
+              <span className="flex-1 min-w-0 truncate font-medium text-gray-900 dark:text-gray-100">{c.name}</span>
+              <span className={`text-sm font-semibold ${c.balance > 0.004 ? 'text-red-600 dark:text-red-400' : 'text-gray-500'}`} dir="ltr">{fmtMoney(c.balance, i18n.language)}</span>
+            </button>
+          ))}
+        </div>
+        <button onClick={onClose} className="mt-3 w-full pos-btn bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 h-12">{t('common.cancel')}</button>
+      </div>
+    </div>
+  );
+}
+
+function CreditAsk({ ask, isManager, busy, onCancel, onApprove }: { ask: { balance: number; limit: number }; isManager: boolean; busy: boolean; onCancel: () => void; onApprove: (e: { overrideCredit?: boolean; managerPin?: string }) => void }) {
+  const { t, i18n } = useTranslation();
+  const [pin, setPin] = useState('');
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6">
+        <h2 className="text-lg font-bold text-red-600 dark:text-red-400 mb-1">⚠️ {t('customers.overLimitTitle')}</h2>
+        <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">{t('customers.overLimitText', { balance: fmtMoney(ask.balance, i18n.language), limit: fmtMoney(ask.limit, i18n.language) })}</p>
+        {!isManager && (
+          <NumInput integer inputMode="numeric" placeholder={t('customers.managerPin')} value={pin} onChange={(e) => setPin(e.target.value)}
+            className="w-full border rounded-xl px-3 py-2 mb-3 text-lg bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-600" />
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <button onClick={onCancel} className="pos-btn bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 h-12">{t('common.cancel')}</button>
+          <button disabled={busy || (!isManager && !pin)} onClick={() => onApprove(isManager ? { overrideCredit: true } : { managerPin: pin })}
+            className="pos-btn bg-red-600 text-white h-12 disabled:opacity-50">{t('customers.approve')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Payment Modal ──────────────────────────────────────────────
 function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: any[]) => void; onClose: () => void }) {
   const { t } = useTranslation();
@@ -90,6 +139,8 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
   const due = Math.round((total + tip) * 100) / 100;
   const change = cash ? Math.max(0, parseFloat(cash) - due) : 0;
   const pay = (method: string) => onPay([{ method, amount: total, tip }]);
+  const [picking, setPicking] = useState(false);
+  const openTab = () => { if (tip > 0) { toast.error(t('customers.tabFullOnly')); return; } setPicking(true); };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-4">
@@ -120,7 +171,12 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
             onClick={() => pay('credit_card')} title={t('hints.card')}
             className="pos-btn bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 h-14"
           >💳 {t('pos.card')}</button>
+          <button
+            onClick={openTab}
+            className="col-span-2 pos-btn bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 h-14"
+          >📒 {t('payments.tab_client')}</button>
         </div>
+        {picking && <CustomerPicker onClose={() => setPicking(false)} onPick={(customerId) => { setPicking(false); onPay([{ method: 'tab_client', amount: total, customerId }]); }} />}
         <div className="flex gap-2 mb-4">
           <NumInput
            
@@ -238,10 +294,17 @@ export default function PosPage() {
   });
 
   const [docsFor, setDocsFor] = useState<{ id: number; no?: string; auto: AutoDoc[] } | null>(null);
+  const [creditAsk, setCreditAsk] = useState<{ payments: any[]; balance: number; limit: number; pin: boolean } | null>(null);
   const payMutation = useMutation({
-    mutationFn: (payments: any[]) => ordersApi.pay(orderId!, payments, i18n.language.slice(0, 2), deviceTerminal.get()),
+    mutationFn: (a: { payments: any[]; extra?: { overrideCredit?: boolean; managerPin?: string } }) => ordersApi.pay(orderId!, a.payments, i18n.language.slice(0, 2), deviceTerminal.get(), a.extra),
+    onError: (e: any, a) => {
+      const d = e?.response?.data;
+      if (d?.code === 'CREDIT_LIMIT') { if (a.extra?.managerPin) toast.error(t('auth.invalidPin')); setCreditAsk({ payments: a.payments, balance: Number(d.balance), limit: Number(d.limit), pin: !!a.extra?.managerPin }); }
+      else toast.error(d?.code === 'TAB_FULL_ONLY' ? t('customers.tabFullOnly') : (d?.error || t('common.error')));
+    },
     onSuccess: (r) => {
       toast.success('✅ ' + t('pos.pay'));
+      setCreditAsk(null);
       setDocsFor({ id: orderId!, no: info?.orderNumber?.slice(-5), auto: r.documents || [] });
       clearOrder();
       setShowPay(false);
@@ -549,11 +612,14 @@ export default function PosPage() {
 
       {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} auto={docsFor.auto} onClose={() => setDocsFor(null)} />}
 
+      {creditAsk && <CreditAsk ask={creditAsk} isManager={['admin', 'manager'].includes(employee?.role || '')} busy={payMutation.isPending}
+        onCancel={() => setCreditAsk(null)} onApprove={(extra) => payMutation.mutate({ payments: creditAsk.payments, extra })} />}
+
       {/* Pay modal */}
       {showPay && (
         <PayModal
           total={total}
-          onPay={(payments) => payMutation.mutate(payments)}
+          onPay={(payments) => payMutation.mutate({ payments })}
           onClose={() => setShowPay(false)}
         />
       )}

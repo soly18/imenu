@@ -234,6 +234,7 @@ router.post('/z', authenticate, MANAGERS, async (req: AuthRequest, res: Response
        WHERE o.branch_id = ? AND oi.is_voided = 1 AND oi.z_report_id IS NULL`,
       [ins.insertId, branchId]
     );
+    await conn.execute("UPDATE customer_ledger SET z_report_id = ? WHERE branch_id = ? AND kind = 'payment' AND method IS NOT NULL AND z_report_id IS NULL", [ins.insertId, branchId]);
     await conn.execute(
       'UPDATE declarations SET z_report_id = ? WHERE branch_id = ? AND z_report_id IS NULL',
       [ins.insertId, branchId]

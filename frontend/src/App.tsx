@@ -13,6 +13,7 @@ import AdminPage from '@/pages/AdminPage';
 import MigrationPage from '@/pages/MigrationPage';
 import OrdersPage from '@/pages/OrdersPage';
 import SearchPage from '@/pages/SearchPage';
+import CustomersPage from '@/pages/CustomersPage';
 import SimulatorPage from '@/pages/SimulatorPage';
 import KitchenPage from '@/pages/KitchenPage';
 import { useAuthStore } from '@/store/authStore';
@@ -57,6 +58,7 @@ export default function App() {
                     <Route path="/pos"        element={<ProtectedRoute feature="pos"><PosPage /></ProtectedRoute>} />
                     <Route path="/tables"     element={<ProtectedRoute feature="tables"><TablesPage /></ProtectedRoute>} />
                     <Route path="/orders"     element={<ProtectedRoute feature="orders"><OrdersPage /></ProtectedRoute>} />
+                    <Route path="/customers" element={<ProtectedRoute feature="orders"><CustomersPage /></ProtectedRoute>} />
                     <Route path="/search"     element={<ProtectedRoute feature="orders"><SearchPage /></ProtectedRoute>} />
                     <Route path="/reports"    element={
                       <ProtectedRoute feature="reports" roles={['admin', 'manager', 'cashier']}><ReportsPage /></ProtectedRoute>

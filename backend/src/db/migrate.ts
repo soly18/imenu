@@ -575,6 +575,33 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'menu_groups', 'parent_id'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN parent_id INT NULL, ADD INDEX idx_menu_groups_parent (parent_id)'); console.log('  ↑ menu_groups.parent_id added (groups can contain sub-groups)'); }
   if (!(await columnExists(conn, 'devices', 'serial'))) { await conn.execute("ALTER TABLE devices ADD COLUMN serial VARCHAR(80) NULL, ADD COLUMN android_id VARCHAR(64) NULL, ADD COLUMN model VARCHAR(100) NULL, ADD INDEX idx_devices_serial (branch_id, serial), ADD INDEX idx_devices_android (branch_id, android_id)"); console.log('  ↑ devices.serial / android_id / model added (a terminal keeps its record after a reinstall)'); }
   if (!(await columnExists(conn, 'branches', 'rounding_step'))) { await conn.execute('ALTER TABLE branches ADD COLUMN rounding_step DECIMAL(4,2) NOT NULL DEFAULT 0.01'); console.log('  ↑ branches.rounding_step added (round the bill to 0.10 / 0.50 / 1.00)'); }
+  // Customers on account (הקפה): a customer file, a ledger of everything he owes / paid, and the links to the documents
+  for (const [col, ddl] of [['tax_id', 'VARCHAR(30) NULL'], ['address', 'VARCHAR(200) NULL'], ['email', 'VARCHAR(120) NULL'], ['notes', 'VARCHAR(255) NULL'],
+                            ['doc_mode', "VARCHAR(20) NOT NULL DEFAULT 'delivery_note'"], ['lang', "VARCHAR(5) NOT NULL DEFAULT 'he'"]] as const) {
+    if (!(await columnExists(conn, 'tab_clients', col))) { await conn.execute(`ALTER TABLE tab_clients ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ tab_clients.${col} added`); }
+  }
+  await conn.execute(`CREATE TABLE IF NOT EXISTS customer_ledger (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id     INT NOT NULL,
+    customer_id   INT NOT NULL,
+    kind          VARCHAR(10) NOT NULL,              -- charge (customer owes more) | payment (customer paid) | adjust
+    doc_type      VARCHAR(20) NULL,                  -- charge: delivery_note | invoice ; payment: receipt | invoice_receipt
+    document_id   INT NULL,                          -- the document issued for this line
+    order_id      INT NULL,
+    invoice_id    INT NULL,                          -- delivery note that was grouped into this invoice (document id)
+    amount        DECIMAL(12,2) NOT NULL,            -- signed: + owes, - paid
+    paid_amount   DECIMAL(12,2) NOT NULL DEFAULT 0,  -- charge: how much of it is already paid
+    method        VARCHAR(20) NULL,
+    note          VARCHAR(255) NULL,
+    z_report_id   INT NULL,
+    created_by    INT NULL,
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    KEY ix_cl_customer (customer_id, id),
+    KEY ix_cl_z (branch_id, z_report_id),
+    KEY ix_cl_order (order_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  if (!(await columnExists(conn, 'payments', 'customer_id'))) { await conn.execute('ALTER TABLE payments ADD COLUMN customer_id INT NULL'); console.log('  ↑ payments.customer_id added'); }
+  if (!(await columnExists(conn, 'documents', 'customer_id'))) { await conn.execute('ALTER TABLE documents ADD COLUMN customer_id INT NULL, ADD KEY ix_doc_customer (customer_id)'); console.log('  ↑ documents.customer_id added'); }
   if (!(await columnExists(conn, 'orders', 'rounding_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN rounding_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.rounding_total added'); }
   if (!(await columnExists(conn, 'menu_groups', 'vat_share'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN vat_share DECIMAL(5,2) NULL'); console.log('  ↑ menu_groups.vat_share added'); }
   // General ("open") items have no menu item, and each line remembers its own VAT rate (0 = exempt: vegetables, fruit…)
