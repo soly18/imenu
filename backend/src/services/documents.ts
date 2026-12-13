@@ -110,6 +110,17 @@ const dateText = (iso: string, lang: Lang) => new Date(iso).toLocaleString(lang 
 
 
 /** The discount rows under the dishes: they always add up (subtotal − item discounts − order discount = total). Old documents without lineDiscount are worked out from their lines. */
+/** "12.5%" style text: a share of a base amount, without trailing zeros. */
+function pctText(part: number, base: number): string {
+  if (!(base > 0) || !(part > 0)) return '';
+  return `${String(Math.round(part / base * 10000) / 100)}%`;
+}
+/** Text for the brackets after a row label: a typed discount name (if it is not just a percent) and the percent. */
+function bracket(label: string, pct: string): string {
+  const l = (label || '').trim(), parts = [l && !/^[\d.,\s]*%$/.test(l) ? l : '', pct].filter(Boolean);
+  return parts.length ? ` (${parts.join(', ')})` : '';
+}
+
 function discountRows(s: any, T: any, hasItems: boolean): { label: string; value: string }[] {
   const disc = Number(s.discount || 0), rnd = round2(Number(s.rounding || 0));
   const rrow = rnd !== 0 ? [{ label: T.rounding || 'Rounding', value: (rnd > 0 ? '+' : '-') + money(Math.abs(rnd)) }] : [];
@@ -117,16 +128,16 @@ function discountRows(s: any, T: any, hasItems: boolean): { label: string; value
   const lineD = round2(s.lineDiscount ?? (s.items || []).reduce((n: number, i: any) => n + Number(i.discount || 0), 0));
   const orderD = round2(disc - lineD);
   const rows = [{ label: T.subtotal, value: money(s.subtotal) }];
-  if (!hasItems) return [...rows, { label: T.discount, value: '-' + money(disc) }, ...rrow];
-  if (lineD > 0) rows.push({ label: T.itemDisc || T.discount, value: '-' + money(lineD) });
-  if (orderD > 0) rows.push({ label: T.discount + (s.discountLabel ? ` (${s.discountLabel})` : ''), value: '-' + money(orderD) });
+  if (!hasItems) return [...rows, { label: T.discount + bracket(s.discountLabel, pctText(disc, Number(s.subtotal))), value: '-' + money(disc) }, ...rrow];
+  if (lineD > 0) rows.push({ label: (T.itemDisc || T.discount) + bracket('', pctText(lineD, Number(s.subtotal))), value: '-' + money(lineD) });
+  if (orderD > 0) rows.push({ label: T.discount + bracket(s.discountLabel, pctText(orderD, round2(Number(s.subtotal) - lineD))), value: '-' + money(orderD) });
   return [...rows, ...rrow];
 }
 
 /** Tip rows: the tip is not part of the taxed sale, so it is listed after the total and VAT, with the sum the customer really paid. */
 function tipRows(s: any, T: any): { label: string; value: string; bold?: boolean }[] {
   const tip = round2(Number(s.tip || 0)); if (!(tip > 0)) return [];
-  return [{ label: T.tip, value: money(tip) }, { label: T.paidTotal, value: money(round2(Number(s.total) + tip)), bold: true }];
+  return [{ label: T.tip + bracket('', pctText(tip, Number(s.total))), value: money(tip) }, { label: T.paidTotal, value: money(round2(Number(s.total) + tip)), bold: true }];
 }
 
 /** The document as bon lines for a 80 mm receipt printer. */
