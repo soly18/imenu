@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { getDeviceId, platform } from '@/api/client';
+import { getDeviceId, getHw, getPrevDeviceId, platform } from '@/api/client';
 
 /**
  * Talks to the supplier's central console (see /console): reports this device, and receives
@@ -37,6 +37,8 @@ async function deviceInfo() {
       const { Device } = await import('@capacitor/device');
       const [id, i] = await Promise.all([Device.getId(), Device.getInfo()]);
       Object.assign(info, { androidId: id.identifier, brand: i.manufacturer, model: i.model, osVersion: i.osVersion });
+      const hw = getHw(); if (hw.serial) info.serial = hw.serial;
+      const prev = getPrevDeviceId(); if (prev) info.prevInstallId = prev;
     }
   } catch { /* plain browser */ }
   return info;

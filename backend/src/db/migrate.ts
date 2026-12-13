@@ -573,6 +573,7 @@ async function upgrades(conn: any) {
     console.log('  ↑ menu_items.vat_share added (100 = full VAT, 50 = half, 0 = exempt)');
   }
   if (!(await columnExists(conn, 'menu_groups', 'parent_id'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN parent_id INT NULL, ADD INDEX idx_menu_groups_parent (parent_id)'); console.log('  ↑ menu_groups.parent_id added (groups can contain sub-groups)'); }
+  if (!(await columnExists(conn, 'devices', 'serial'))) { await conn.execute("ALTER TABLE devices ADD COLUMN serial VARCHAR(80) NULL, ADD COLUMN android_id VARCHAR(64) NULL, ADD COLUMN model VARCHAR(100) NULL, ADD INDEX idx_devices_serial (branch_id, serial), ADD INDEX idx_devices_android (branch_id, android_id)"); console.log('  ↑ devices.serial / android_id / model added (a terminal keeps its record after a reinstall)'); }
   if (!(await columnExists(conn, 'menu_groups', 'vat_share'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN vat_share DECIMAL(5,2) NULL'); console.log('  ↑ menu_groups.vat_share added'); }
   // General ("open") items have no menu item, and each line remembers its own VAT rate (0 = exempt: vegetables, fruit…)
   { const [c]: any = await conn.execute("SELECT IS_NULLABLE AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'order_items' AND column_name = 'menu_item_id'");

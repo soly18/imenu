@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { registerPlugin } from '@capacitor/core';
 import { useAuthStore } from '@/store/authStore';
 
 /* ---------- Server address (needed by the installed Android app) ---------- */
@@ -39,6 +40,36 @@ export function getDeviceId(): string {
     return id!;
   } catch { return 'unknown-device'; }
 }
+/* Hardware identity (installed Android app): the same physical terminal must stay the same device after a reinstall / clear-data. */
+const HW_KEY = 'imenu.hw';
+const PREV_KEY = 'imenu.prevDeviceId';
+export interface HwInfo { serial?: string; androidId?: string; model?: string; brand?: string }
+export function getHw(): HwInfo { try { return JSON.parse(localStorage.getItem(HW_KEY) || '{}'); } catch { return {}; } }
+/** the id the app used before it learned the hardware serial; sent once so the server can carry the old record over */
+export function getPrevDeviceId(): string { try { return localStorage.getItem(PREV_KEY) || ''; } catch { return ''; } }
+const junkSerial = (v?: string | null) => !v || v.trim().length < 4 || /^(unknown|n\/a|none|null|undefined|0123456789abcdef|1234567890|(.)\2*)$/i.test(v.trim());
+const DeviceSerial = registerPlugin<{ get(): Promise<{ serial?: string | null }> }>('DeviceSerial');
+
+/** Call once before the app starts: reads serial / Android ID on the device and makes them the device identity. */
+export async function initDeviceIdentity(): Promise<void> {
+  const cap = (window as any).Capacitor;
+  if (!cap?.isNativePlatform?.()) return;
+  try {
+    const { Device } = await import('@capacitor/device');
+    const [id, info] = await Promise.all([Device.getId(), Device.getInfo()]);
+    let serial: string | undefined;
+    try { const r = await DeviceSerial.get(); if (!junkSerial(r?.serial)) serial = String(r.serial).trim().slice(0, 60); } catch { /* plugin missing / not allowed: the Android ID is used */ }
+    const hw: HwInfo = { serial, androidId: id.identifier, model: info.model, brand: info.manufacturer };
+    localStorage.setItem(HW_KEY, JSON.stringify(hw));
+    const stable = ('hw-' + (serial || id.identifier)).replace(/[^\w-]/g, '').slice(0, 64);
+    const current = localStorage.getItem(DEVICE_KEY);
+    if (stable.length >= 8 && current !== stable) {
+      if (current && !current.startsWith('hw-')) localStorage.setItem(PREV_KEY, current);
+      localStorage.setItem(DEVICE_KEY, stable);
+    }
+  } catch { /* plain browser */ }
+}
+
 export function platform(): string {
   const ua = navigator.userAgent;
   if ((window as any).Capacitor) return 'android-app';
@@ -52,6 +83,11 @@ const api = axios.create({ headers: { 'Content-Type': 'application/json' } });
 api.interceptors.request.use((config) => {
   config.baseURL = apiBase();
   config.headers['X-Device-Id'] = getDeviceId();
+  const hw = getHw(); const prev = getPrevDeviceId();
+  if (hw.serial) config.headers['X-Device-Serial'] = hw.serial;
+  if (hw.androidId) config.headers['X-Device-Android-Id'] = hw.androidId;
+  if (hw.model || hw.brand) config.headers['X-Device-Model'] = encodeURIComponent([hw.brand, hw.model].filter(Boolean).join(' ')).slice(0, 100);
+  if (prev) config.headers['X-Device-Prev-Id'] = prev;
   const token = useAuthStore.getState().accessToken;
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;

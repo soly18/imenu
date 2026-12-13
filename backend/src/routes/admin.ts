@@ -86,7 +86,7 @@ router.patch('/users/:id', async (req: AuthRequest, res: Response) => {
 router.get('/devices', async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute(
     `SELECT d.id, d.device_uid AS uid, d.name, d.platform, d.user_agent AS userAgent, d.last_ip AS lastIp, d.status,
-            d.first_seen_at AS firstSeenAt, d.last_seen_at AS lastSeenAt,
+            d.first_seen_at AS firstSeenAt, d.last_seen_at AS lastSeenAt, d.serial, d.android_id AS androidId, d.model,
             CONCAT(e.first_name, ' ', e.last_name) AS lastUser
      FROM devices d LEFT JOIN employees e ON e.id = d.last_employee_id
      WHERE d.branch_id = ? ORDER BY FIELD(d.status,'pending','allowed','blocked'), d.last_seen_at DESC`,

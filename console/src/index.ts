@@ -42,12 +42,25 @@ app.post('/api/v1/checkin', rateLimit({ windowMs: 60_000, limit: 120 }), wrap(as
   const s = (v: any, n: number) => (v == null ? null : String(v).slice(0, n));
   const ip = (req.ip || '').slice(0, 64);
 
+  // the same physical terminal keeps one record: match by serial / Android ID / the id the app used before, and carry it over to the new install id
+  const hwSerial = s(b.serial, 80), hwAndroid = s(b.androidId, 64), prevId = /^[\w-]{8,64}$/.test(String(b.prevInstallId || '')) ? String(b.prevInstallId) : null;
+  const [have] = await pool.query<any[]>('SELECT id FROM devices WHERE install_id = ?', [installId]);
+  if (!have.length) {
+    const cands: [string, any][] = [];
+    if (hwSerial) cands.push(['serial = ?', hwSerial]);
+    if (hwAndroid) cands.push(['android_id = ?', hwAndroid]);
+    if (prevId) cands.push(['install_id = ?', prevId]);
+    for (const [cond, val] of cands) {
+      const [r]: any = await pool.query(`UPDATE devices SET install_id = ? WHERE ${cond} ORDER BY last_seen_at DESC LIMIT 1`, [installId, val]);
+      if (r.affectedRows) break;
+    }
+  }
   await pool.query(
-    `INSERT INTO devices (install_id, android_id, brand, model, platform, os_version, app_version, last_ip, status, last_seen_at)
-     VALUES (?,?,?,?,?,?,?,?,?,NOW())
-     ON DUPLICATE KEY UPDATE android_id=VALUES(android_id), brand=VALUES(brand), model=VALUES(model), platform=VALUES(platform),
+    `INSERT INTO devices (install_id, android_id, serial, brand, model, platform, os_version, app_version, last_ip, status, last_seen_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,NOW())
+     ON DUPLICATE KEY UPDATE android_id=VALUES(android_id), serial=COALESCE(NULLIF(serial,''), VALUES(serial)), brand=VALUES(brand), model=VALUES(model), platform=VALUES(platform),
        os_version=VALUES(os_version), app_version=VALUES(app_version), last_ip=VALUES(last_ip), last_seen_at=NOW()`,
-    [installId, s(b.androidId, 64), s(b.brand, 60), s(b.model, 80), s(b.platform, 30), s(b.osVersion, 40), s(b.appVersion, 30), ip, NEW_STATUS]);
+    [installId, hwAndroid, hwSerial, s(b.brand, 60), s(b.model, 80), s(b.platform, 30), s(b.osVersion, 40), s(b.appVersion, 30), ip, NEW_STATUS]);
 
   // Attach to a customer with the enrolment code, but only while the device has none.
   const enrol = s(b.enrol, 40);

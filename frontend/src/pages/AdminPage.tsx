@@ -142,6 +142,12 @@ function DevicesTab() {
             <p className="text-xs text-gray-500 dark:text-gray-400">
               <bdi dir="ltr">{d.lastIp || '-'}</bdi> · {d.lastUser || '-'} · <bdi>{fmtDateTime(d.lastSeenAt, i18n.language)}</bdi>
             </p>
+            {(d.serial || d.androidId || d.model) && (
+              <p className="text-xs text-gray-400 dark:text-gray-500">
+                {d.model && <bdi>{d.model}</bdi>}{d.model && (d.serial || d.androidId) ? ' · ' : ''}
+                {d.serial ? <>S/N <bdi dir="ltr" className="font-mono">{d.serial}</bdi></> : d.androidId ? <>ID <bdi dir="ltr" className="font-mono">{d.androidId}</bdi></> : null}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             {d.status !== 'allowed' && <button className={`${btn} bg-green-600 text-white`} onClick={() => update.mutate({ id: d.id, b: { status: 'allowed' } })}>✓ {t('admin.allow')}</button>}

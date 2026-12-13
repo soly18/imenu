@@ -12,6 +12,14 @@ function deviceNameFrom(ua: string, platform: string): string {
   return `${os} · ${br}`;
 }
 
+/** hardware identity the installed app sends along (serial, Android ID, model, and the random id it used before) */
+function hwOf(req: any) {
+  const h = (n: string, max: number) => { const v = req.headers[n]; const x = Array.isArray(v) ? v[0] : v; return x ? String(x).trim().slice(0, max) || null : null; };
+  let model = h('x-device-model', 160); try { if (model) model = decodeURIComponent(model).slice(0, 100); } catch { /* keep raw */ }
+  const prev = h('x-device-prev-id', 64);
+  return { serial: h('x-device-serial', 80), androidId: h('x-device-android-id', 64), model, prevId: prev && /^[\w-]{8,64}$/.test(prev) ? prev : null };
+}
+
 const router = Router();
 
 // POST /api/auth/login
@@ -47,12 +55,26 @@ router.post('/login', async (req: Request, res: Response) => {
       const platform = ['android-app', 'web'].includes(String(req.body.platform)) ? String(req.body.platform) : 'web';
       const ip = String(req.ip || '').replace('::ffff:', '').slice(0, 64);
       const initial = (await requiresApproval(matched.branch_id)) ? 'pending' : 'allowed';
+      const hw = hwOf(req);
+      // the same physical terminal (same serial / Android ID, or the old random id it used before) keeps its record and its approval
+      const [[known]]: any = await pool.execute('SELECT id FROM devices WHERE branch_id = ? AND device_uid = ?', [matched.branch_id, uid]);
+      if (!known) {
+        const cands: [string, any][] = [];
+        if (hw.serial) cands.push(['serial = ?', hw.serial]);
+        if (hw.androidId) cands.push(['android_id = ?', hw.androidId]);
+        if (hw.prevId) cands.push(['device_uid = ?', hw.prevId]);
+        for (const [cond, val] of cands) {
+          const [r]: any = await pool.execute(`UPDATE devices SET device_uid = ? WHERE branch_id = ? AND ${cond} ORDER BY last_seen_at DESC LIMIT 1`, [uid, matched.branch_id, val]);
+          if (r.affectedRows) break;
+        }
+      }
       await pool.execute(
-        `INSERT INTO devices (branch_id, device_uid, name, platform, user_agent, last_ip, last_employee_id, status)
-         VALUES (?,?,?,?,?,?,?,?)
+        `INSERT INTO devices (branch_id, device_uid, name, platform, user_agent, last_ip, last_employee_id, status, serial, android_id, model)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)
          ON DUPLICATE KEY UPDATE last_seen_at = NOW(), last_ip = VALUES(last_ip), user_agent = VALUES(user_agent),
-           platform = VALUES(platform), last_employee_id = VALUES(last_employee_id)`,
-        [matched.branch_id, uid, deviceNameFrom(ua, platform), platform, ua, ip, matched.id, initial]
+           platform = VALUES(platform), last_employee_id = VALUES(last_employee_id),
+           serial = COALESCE(VALUES(serial), serial), android_id = COALESCE(VALUES(android_id), android_id), model = COALESCE(VALUES(model), model)`,
+        [matched.branch_id, uid, deviceNameFrom(ua, platform), platform, ua, ip, matched.id, initial, hw.serial, hw.androidId, hw.model]
       );
       invalidateAuthCache();
       const [[dev]]: any = await pool.execute('SELECT status FROM devices WHERE branch_id = ? AND device_uid = ?', [matched.branch_id, uid]);
