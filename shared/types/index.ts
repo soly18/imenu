@@ -257,6 +257,8 @@ export interface EodSummary {
   net: number;         // gross - discounts = what was actually charged
   vat: number;         // VAT contained in net
   tips: number;        // tips paid with the orders (not part of net sales)
+  rounding?: number;   // bill rounding included in net (gross - discounts + rounding = net); older reports do not have it
+  collected?: number;  // net + tips: everything taken from the customers
   avgCheck: number;
   voidsCount: number;
   voidsTotal: number;

@@ -143,6 +143,8 @@
     "noZYet": "No Z report yet",
     "openOrdersBlock": "Open orders with items: {{count}} — pay or cancel them before running Z",
     "summary": {
+      "rounding": "Rounding",
+      "collected": "Total collected (incl. tips)",
       "gross": "Gross sales",
       "discounts": "Discounts",
       "net": "Net sales",

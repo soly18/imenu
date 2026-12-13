@@ -61,7 +61,7 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
   const [[sum]]: any = await db.execute(
     `SELECT COUNT(*) AS orders, COALESCE(SUM(o.guest_count), 0) AS guests,
             COALESCE(SUM(o.subtotal), 0) AS gross, COALESCE(SUM(o.discount_total), 0) AS discounts,
-            COALESCE(SUM(o.total), 0) AS net, COALESCE(SUM(o.tip_total), 0) AS tips, COALESCE(SUM(o.vat_total), 0) AS vat
+            COALESCE(SUM(o.total), 0) AS net, COALESCE(SUM(o.rounding_total), 0) AS rounding, COALESCE(SUM(o.tip_total), 0) AS tips, COALESCE(SUM(o.vat_total), 0) AS vat
      FROM orders o WHERE ${PAID}`, p
   );
 
@@ -159,6 +159,12 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
   }));
   const orders = Number(sum.orders);
   const net = round2(Number(sum.net));
+  const vatByRate = vatRows.map((r: any) => {
+    const rate = Number(r.rate);
+    const gross = round2(Number(r.gross));
+    const vat = round2(gross * rate / (100 + rate));
+    return { rate, gross, vat, base: round2(gross - vat) };
+  });
 
   return {
     kind: o.kind,
@@ -171,7 +177,8 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
     summary: {
       orders, guests: Number(sum.guests),
       gross: round2(Number(sum.gross)), discounts: round2(Number(sum.discounts)),
-      net, vat: round2(Number(sum.vat)), tips: round2(Number(sum.tips)),
+      net, vat: round2(vatByRate.reduce((a: number, v: any) => a + v.vat, 0)), tips: round2(Number(sum.tips)),
+      rounding: round2(Number(sum.rounding)), collected: round2(net + Number(sum.tips)),
       avgCheck: orders ? round2(net / orders) : 0,
       voidsCount: voids.reduce((a: number, v: any) => a + v.count, 0),
       voidsTotal: round2(voids.reduce((a: number, v: any) => a + v.amount, 0)),
@@ -187,12 +194,7 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
     discounts: discs.map((r: any) => ({
       label: r.label, type: r.type, count: Number(r.count), amount: round2(Number(r.amount)),
     })),
-    vat: vatRows.map((r: any) => {
-      const rate = Number(r.rate);
-      const gross = round2(Number(r.gross));
-      const vat = round2(gross * rate / (100 + rate));
-      return { rate, gross, vat, base: round2(gross - vat) };
-    }),
+    vat: vatByRate,
     voids,
     declarations,
     declarationsEntered: declRows.length > 0,

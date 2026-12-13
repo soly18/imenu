@@ -41,9 +41,11 @@ export default function ReportView({ report }: { report: EodReport }) {
   const cards: { label: string; value: React.ReactNode; strong?: boolean }[] = [
     { label: t('eod.summary.gross'), value: <Money value={s.gross} /> },
     { label: t('eod.summary.discounts'), value: <Money value={s.discounts} /> },
+    ...(s.rounding ? [{ label: t('eod.summary.rounding'), value: <Money value={s.rounding} /> }] : []),
     { label: t('eod.summary.net'), value: <Money value={s.net} />, strong: true },
     { label: t('eod.summary.vat'), value: <Money value={s.vat} /> },
     { label: t('eod.summary.tips'), value: <Money value={s.tips} /> },
+    ...(s.tips ? [{ label: t('eod.summary.collected'), value: <Money value={s.collected ?? s.net + s.tips} />, strong: true }] : []),
     { label: t('eod.summary.orders'), value: s.orders },
     { label: t('eod.summary.guests'), value: s.guests },
     { label: t('eod.summary.avgCheck'), value: <Money value={s.avgCheck} /> },
