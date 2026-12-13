@@ -18,10 +18,10 @@ export const NEEDS_PAID: Record<DocType, boolean> = { receipt: true, invoice_rec
 export const NEEDS_CUSTOMER: Record<DocType, boolean> = { receipt: false, invoice_receipt: false, invoice: true, delivery_note: true };
 
 const L: Record<Lang, any> = {
-  he: { types: { receipt: 'קבלה', invoice_receipt: 'חשבונית מס קבלה', invoice: 'חשבונית מס', delivery_note: 'תעודת משלוח' }, no: 'מס׳', date: 'תאריך', order: 'הזמנה', table: 'שולחן', customer: 'לקוח', taxId: 'ח.פ / ע.מ', taxIdBiz: 'ע.מ', qty: 'כמות', subtotal: 'סכום ביניים', discount: 'הנחה', itemDisc: 'הנחות על פריטים', rounding: 'עיגול', total: 'סה״כ לתשלום', net: 'לפני מע״מ', vat: 'מע״מ', paid: 'שולם', exempt: 'פטור', alloc: 'מספר הקצאה', received: 'התקבל סך', forOrder: 'עבור הזמנה', methods: { cash: 'מזומן', credit_card: 'כרטיס אשראי', cheque: 'שיק', voucher: 'שובר', tab_client: 'חשבון לקוח', member_points: 'נקודות', gift_card: 'כרטיס מתנה' }, msg: 'המסמך שלך' },
-  en: { types: { receipt: 'Receipt', invoice_receipt: 'Tax invoice / receipt', invoice: 'Tax invoice', delivery_note: 'Delivery note' }, no: 'No.', date: 'Date', order: 'Order', table: 'Table', customer: 'Customer', taxId: 'Tax ID', taxIdBiz: 'Tax ID', qty: 'Qty', subtotal: 'Subtotal', discount: 'Discount', itemDisc: 'Item discounts', rounding: 'Rounding', total: 'Total', net: 'Before VAT', vat: 'VAT', paid: 'Paid', exempt: 'Exempt', alloc: 'Allocation no.', received: 'Received', forOrder: 'For order', methods: { cash: 'Cash', credit_card: 'Credit card', cheque: 'Cheque', voucher: 'Voucher', tab_client: 'Customer account', member_points: 'Points', gift_card: 'Gift card' }, msg: 'Your document' },
-  ar: { types: { receipt: 'إيصال', invoice_receipt: 'فاتورة ضريبية / إيصال', invoice: 'فاتورة ضريبية', delivery_note: 'مستند تسليم' }, no: 'رقم', date: 'التاريخ', order: 'طلب', table: 'طاولة', customer: 'الزبون', taxId: 'رقم ضريبي', taxIdBiz: 'رقم ضريبي', qty: 'الكمية', subtotal: 'المجموع الفرعي', discount: 'خصم', itemDisc: 'خصومات الأصناف', rounding: 'تقريب', total: 'المجموع', net: 'قبل الضريبة', vat: 'ضريبة القيمة المضافة', paid: 'مدفوع', exempt: 'معفى', alloc: 'رقم التخصيص', received: 'تم استلام', forOrder: 'عن الطلب', methods: { cash: 'نقداً', credit_card: 'بطاقة ائتمان', cheque: 'شيك', voucher: 'قسيمة', tab_client: 'حساب الزبون', member_points: 'نقاط', gift_card: 'بطاقة هدية' }, msg: 'مستندك' },
-  ru: { types: { receipt: 'Квитанция', invoice_receipt: 'Налоговый счёт-квитанция', invoice: 'Налоговый счёт', delivery_note: 'Накладная' }, no: '№', date: 'Дата', order: 'Заказ', table: 'Стол', customer: 'Клиент', taxId: 'Налоговый №', taxIdBiz: 'Налоговый №', qty: 'Кол-во', subtotal: 'Подытог', discount: 'Скидка', itemDisc: 'Скидки на позиции', rounding: 'Округление', total: 'Итого', net: 'Без НДС', vat: 'НДС', paid: 'Оплачено', exempt: 'Без НДС', alloc: 'Номер аллокации', received: 'Получено', forOrder: 'За заказ', methods: { cash: 'Наличные', credit_card: 'Карта', cheque: 'Чек', voucher: 'Ваучер', tab_client: 'Счёт клиента', member_points: 'Баллы', gift_card: 'Подарочная карта' }, msg: 'Ваш документ' },
+  he: { types: { receipt: 'קבלה', invoice_receipt: 'חשבונית מס קבלה', invoice: 'חשבונית מס', delivery_note: 'תעודת משלוח' }, no: 'מס׳', date: 'תאריך', order: 'הזמנה', table: 'שולחן', customer: 'לקוח', taxId: 'ח.פ / ע.מ', taxIdBiz: 'ע.מ', qty: 'כמות', subtotal: 'סכום ביניים', discount: 'הנחה', itemDisc: 'הנחות על פריטים', rounding: 'עיגול', tip: 'טיפ', paidTotal: 'סה״כ ששולם', total: 'סה״כ לתשלום', net: 'לפני מע״מ', vat: 'מע״מ', paid: 'שולם', exempt: 'פטור', alloc: 'מספר הקצאה', received: 'התקבל סך', forOrder: 'עבור הזמנה', methods: { cash: 'מזומן', credit_card: 'כרטיס אשראי', cheque: 'שיק', voucher: 'שובר', tab_client: 'חשבון לקוח', member_points: 'נקודות', gift_card: 'כרטיס מתנה' }, msg: 'המסמך שלך' },
+  en: { types: { receipt: 'Receipt', invoice_receipt: 'Tax invoice / receipt', invoice: 'Tax invoice', delivery_note: 'Delivery note' }, no: 'No.', date: 'Date', order: 'Order', table: 'Table', customer: 'Customer', taxId: 'Tax ID', taxIdBiz: 'Tax ID', qty: 'Qty', subtotal: 'Subtotal', discount: 'Discount', itemDisc: 'Item discounts', rounding: 'Rounding', tip: 'Tip', paidTotal: 'Total paid', total: 'Total', net: 'Before VAT', vat: 'VAT', paid: 'Paid', exempt: 'Exempt', alloc: 'Allocation no.', received: 'Received', forOrder: 'For order', methods: { cash: 'Cash', credit_card: 'Credit card', cheque: 'Cheque', voucher: 'Voucher', tab_client: 'Customer account', member_points: 'Points', gift_card: 'Gift card' }, msg: 'Your document' },
+  ar: { types: { receipt: 'إيصال', invoice_receipt: 'فاتورة ضريبية / إيصال', invoice: 'فاتورة ضريبية', delivery_note: 'مستند تسليم' }, no: 'رقم', date: 'التاريخ', order: 'طلب', table: 'طاولة', customer: 'الزبون', taxId: 'رقم ضريبي', taxIdBiz: 'رقم ضريبي', qty: 'الكمية', subtotal: 'المجموع الفرعي', discount: 'خصم', itemDisc: 'خصومات الأصناف', rounding: 'تقريب', tip: 'بقشيش', paidTotal: 'الإجمالي المدفوع', total: 'المجموع', net: 'قبل الضريبة', vat: 'ضريبة القيمة المضافة', paid: 'مدفوع', exempt: 'معفى', alloc: 'رقم التخصيص', received: 'تم استلام', forOrder: 'عن الطلب', methods: { cash: 'نقداً', credit_card: 'بطاقة ائتمان', cheque: 'شيك', voucher: 'قسيمة', tab_client: 'حساب الزبون', member_points: 'نقاط', gift_card: 'بطاقة هدية' }, msg: 'مستندك' },
+  ru: { types: { receipt: 'Квитанция', invoice_receipt: 'Налоговый счёт-квитанция', invoice: 'Налоговый счёт', delivery_note: 'Накладная' }, no: '№', date: 'Дата', order: 'Заказ', table: 'Стол', customer: 'Клиент', taxId: 'Налоговый №', taxIdBiz: 'Налоговый №', qty: 'Кол-во', subtotal: 'Подытог', discount: 'Скидка', itemDisc: 'Скидки на позиции', rounding: 'Округление', tip: 'Чаевые', paidTotal: 'Итого оплачено', total: 'Итого', net: 'Без НДС', vat: 'НДС', paid: 'Оплачено', exempt: 'Без НДС', alloc: 'Номер аллокации', received: 'Получено', forOrder: 'За заказ', methods: { cash: 'Наличные', credit_card: 'Карта', cheque: 'Чек', voucher: 'Ваучер', tab_client: 'Счёт клиента', member_points: 'Баллы', gift_card: 'Подарочная карта' }, msg: 'Ваш документ' },
 };
 const MARK: Record<Lang, { original: string; copy: string }> = {
   he: { original: 'מקור', copy: 'העתק' }, en: { original: 'ORIGINAL', copy: 'COPY' }, ar: { original: 'أصل', copy: 'نسخة' }, ru: { original: 'ОРИГИНАЛ', copy: 'КОПИЯ' },
@@ -44,7 +44,7 @@ async function snapshotOf(orderId: number, branchId: number, type: DocType, numb
   const [chs]: any = await pool.execute(
     `SELECT oic.order_item_id AS iid, oic.name_primary AS p, co.name_secondary AS s, co.name_ar AS ar, co.name_ru AS ru, oic.extra_price AS extra, oic.slices AS sl, oic.slice_total AS st
        FROM order_item_choices oic JOIN order_items oi ON oi.id = oic.order_item_id LEFT JOIN choice_options co ON co.id = oic.choice_id WHERE oi.order_id = ?`, [orderId]);
-  const [pays]: any = await pool.execute('SELECT method, amount, reference FROM payments WHERE order_id = ? ORDER BY id', [orderId]);
+  const [pays]: any = await pool.execute('SELECT method, amount, tip, reference FROM payments WHERE order_id = ? ORDER BY id', [orderId]);
   const [dls]: any = await pool.execute('SELECT label FROM order_discounts WHERE order_id = ? ORDER BY id', [orderId]);
 
   const subtotal = Number(o.subtotal), lineDisc = Number(o.line_discount_total || 0), total = Number(o.total);
@@ -67,7 +67,8 @@ async function snapshotOf(orderId: number, branchId: number, type: DocType, numb
     order: { id: orderId, number: o.seq ? String(o.seq) : o.order_number, table: o.tableLabel || null },
     customer: { name: customer.name || '', taxId: customer.taxId || '', phone: customer.phone || '' },
     items: rows, subtotal, discount: round2(Number(o.discount_total || 0)), lineDiscount: lineDisc, rounding: round2(Number(o.rounding_total || 0)), discountLabel: dls.map((d: any) => String(d.label || '').trim()).filter(Boolean).join(', ').slice(0, 60), total, vat, vatTotal, net: round2(total - vatTotal),
-    payments: pays.map((p: any) => ({ method: p.method, amount: Number(p.amount), reference: p.reference || null })),
+    tip: round2(Number(o.tip_total || 0)),
+    payments: pays.map((p: any) => ({ method: p.method, amount: Number(p.amount), tip: Number(p.tip || 0), reference: p.reference || null })),
     allocationNumber: null as string | null,
   };
 }
@@ -122,6 +123,12 @@ function discountRows(s: any, T: any, hasItems: boolean): { label: string; value
   return [...rows, ...rrow];
 }
 
+/** Tip rows: the tip is not part of the taxed sale, so it is listed after the total and VAT, with the sum the customer really paid. */
+function tipRows(s: any, T: any): { label: string; value: string; bold?: boolean }[] {
+  const tip = round2(Number(s.tip || 0)); if (!(tip > 0)) return [];
+  return [{ label: T.tip, value: money(tip) }, { label: T.paidTotal, value: money(round2(Number(s.total) + tip)), bold: true }];
+}
+
 /** The document as bon lines for a 80 mm receipt printer. */
 export function docLines(s: any, mark?: PrintMark): BonLine[] {
   const lang: Lang = langOf(s.lang), T = L[lang], rtl = lang === 'he' || lang === 'ar', al: 'end' | 'start' = rtl ? 'end' : 'start';
@@ -155,9 +162,10 @@ export function docLines(s: any, mark?: PrintMark): BonLine[] {
       line(T.net, { size: 22, tail: money(s.net), gapBefore: 6 });
       for (const v of s.vat) line(v.rate > 0 ? `${T.vat} ${v.rate}%` : `${T.vat} (${T.exempt})`, { size: 22, tail: money(v.vat), gapBefore: 2 });
     }
+    tipRows(s, T).forEach((r, i) => line(r.label, { size: r.bold ? 30 : 26, bold: r.bold, tail: r.value, gapBefore: i ? 4 : 10 }));
     if (type !== 'invoice' && s.payments.length) {
       out.push({ text: '', rule: true, gapBefore: 8 });
-      for (const p of s.payments) line(T.methods[p.method] || p.method, { size: 24, tail: money(p.amount), gapBefore: 4 });
+      for (const p of s.payments) line(T.methods[p.method] || p.method, { size: 24, tail: money(Number(p.amount) + Number(p.tip || 0)), gapBefore: 4 });
     }
   }
   if (s.allocationNumber) line(`${T.alloc}: ${s.allocationNumber}`, { size: 22, gapBefore: 8 });
@@ -180,7 +188,8 @@ export function docHtml(s: any): string {
     for (const r of discountRows(s, T, hasItems)) sums += tot(r.label, r.value);
     sums += tot(hasItems ? T.total : T.received, '₪' + money(s.total), true);
     if (hasItems) { sums += tot(T.net, money(s.net)); for (const v of s.vat) sums += tot(v.rate > 0 ? `${T.vat} ${v.rate}%` : `${T.vat} (${T.exempt})`, money(v.vat)); }
-    if (type !== 'invoice') for (const p of s.payments) sums += tot(T.methods[p.method] || p.method, money(p.amount));
+    for (const r of tipRows(s, T)) sums += tot(r.label, r.value, !!r.bold);
+    if (type !== 'invoice') for (const p of s.payments) sums += tot(T.methods[p.method] || p.method, money(Number(p.amount) + Number(p.tip || 0)));
   }
   return `<!doctype html><html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(T.types[type])} ${s.number}</title>
 <style>body{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;background:#f3f4f6;margin:0;padding:16px;color:#111}.p{max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 1px 6px #0002}h1{margin:0;font-size:22px;text-align:center}.c{text-align:center;color:#555;font-size:13px;margin-top:4px}.t{background:#111;color:#fff;text-align:center;font-weight:700;padding:8px;border-radius:8px;margin:16px 0 8px}.m{font-size:13px;color:#444;line-height:1.7}table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top}.n{text-align:end;white-space:nowrap;direction:ltr}.o{font-size:12px;color:#666}tr.b td{font-size:18px;font-weight:700;border-top:2px solid #111}button{display:block;margin:18px auto 0;padding:12px 28px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:16px}@media print{body{background:#fff;padding:0}.p{box-shadow:none}button{display:none}}</style></head><body><div class="p">
@@ -265,7 +274,8 @@ export function docSummary(s: any): string {
   if (s.type !== 'delivery_note') {
     lines.push(`${s.type === 'receipt' ? T.received : T.total}: ₪${money(s.total)}`);
     if (s.type !== 'receipt' && s.vatTotal > 0) lines.push(`${T.vat}: ₪${money(s.vatTotal)}`);
-    if (s.type !== 'invoice') for (const p of s.payments) lines.push(`${T.methods[p.method] || p.method}: ₪${money(p.amount)}`);
+    for (const r of tipRows(s, T)) lines.push(`${r.label}: ₪${r.value}`);
+    if (s.type !== 'invoice') for (const p of s.payments) lines.push(`${T.methods[p.method] || p.method}: ₪${money(Number(p.amount) + Number(p.tip || 0))}`);
   }
   if (s.customer.name) lines.push(`${T.customer}: ${s.customer.name}`);
   return lines.join('\n');
