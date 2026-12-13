@@ -26,6 +26,8 @@ const SL: Record<Lang, any> = {
 const ymd = (d: Date | string) => new Date(d).toLocaleDateString('sv-SE', { timeZone: TZ });
 const shortDate = (iso: string, lang: Lang) => new Date(iso).toLocaleDateString(lang === 'he' ? 'he-IL' : lang === 'ar' ? 'ar-EG-u-nu-latn' : lang === 'ru' ? 'ru-RU' : 'en-GB', { timeZone: TZ, day: '2-digit', month: '2-digit', year: '2-digit' });
 
+const dateTime = (iso: string, lang: Lang) => `${shortDate(iso, lang)} ${new Date(iso).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' })}`;
+
 export interface StatementSelection { ids?: number[]; from?: string; to?: string }
 
 /** The chosen part of a customer's account, frozen: opening balance, the rows between the first and the last one chosen, closing balance. */
@@ -79,12 +81,13 @@ export function statementLines(s: any): BonLine[] {
   line(`${T.att}: ${s.customer.name}`, { size: 26, bold: true, gapBefore: 8 });
   if (s.customer.taxId) line(`${T.taxId}: ${s.customer.taxId}`, { size: 22, gapBefore: 2 });
   if (s.from) line(`${T.period}: ${shortDate(s.from, lang)} - ${shortDate(s.to, lang)}`, { size: 22, gapBefore: 2 });
-  line(`${T.issued}: ${shortDate(s.issuedAt, lang)}`, { size: 20, gapBefore: 0 });
+  line(`${T.issued}: ${dateTime(s.issuedAt, lang)}`, { size: 20, gapBefore: 0 });
   out.push({ text: '', rule: true, gapBefore: 6 });
   line(T.opening, { size: 24, bold: true, tail: money(s.opening), gapBefore: 4 });
   for (const r of s.rows) {
-    line(r.desc, { size: 22, lead: shortDate(r.date, lang), tail: (r.amount > 0 ? '+' : '-') + money(Math.abs(r.amount)), gapBefore: 6 });
-    line([r.ref, `${T.balance} ${money(r.balance)}`].filter(Boolean).join(' · '), { size: 18, indent: 24, gapBefore: 0 });
+    line(dateTime(r.date, lang), { size: 20, tail: (r.amount > 0 ? '+' : '-') + money(Math.abs(r.amount)), gapBefore: 6 });
+    line(r.desc, { size: 22, bold: true, gapBefore: 0 });
+    line([r.ref, `${T.balance} ${money(r.balance)}`].filter(Boolean).join(' · '), { size: 18, gapBefore: 0 });
   }
   out.push({ text: '', rule: true, gapBefore: 8 });
   line(T.totDebit, { size: 22, tail: money(s.totalDebit), gapBefore: 2 });
@@ -98,12 +101,12 @@ export function statementLines(s: any): BonLine[] {
 /** The statement as a web page (the link in a message, and the body of an email). */
 export function statementHtml(s: any, forMail = false): string {
   const lang: Lang = langOf(s.lang), T = SL[lang], rtl = lang === 'he' || lang === 'ar';
-  const rows = s.rows.map((r: any) => `<tr><td class="d">${e(shortDate(r.date, lang))}</td><td>${e(r.desc)}${r.ref ? `<div class="o">${e(r.ref)}</div>` : ''}</td><td class="n">${r.amount > 0 ? money(r.amount) : ''}</td><td class="n g">${r.amount < 0 ? money(-r.amount) : ''}</td><td class="n">${money(r.balance)}</td></tr>`).join('');
+  const rows = s.rows.map((r: any) => `<tr><td class="d">${e(dateTime(r.date, lang))}</td><td>${e(r.desc)}${r.ref ? `<div class="o">${e(r.ref)}</div>` : ''}</td><td class="n">${r.amount > 0 ? money(r.amount) : ''}</td><td class="n g">${r.amount < 0 ? money(-r.amount) : ''}</td><td class="n">${money(r.balance)}</td></tr>`).join('');
   return `<!doctype html><html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(T.title)} - ${e(s.customer.name)}</title>
 <style>body{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;background:#f3f4f6;margin:0;padding:16px;color:#111}.p{max-width:680px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 1px 6px #0002}h1{margin:0;font-size:22px;text-align:center}.c{text-align:center;color:#555;font-size:13px;margin-top:4px}.t{background:#111;color:#fff;text-align:center;font-weight:700;padding:8px;border-radius:8px;margin:16px 0 8px}.m{font-size:14px;color:#333;line-height:1.7}table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}th{font-size:12px;color:#666;font-weight:600;text-align:start;padding:6px 4px;border-bottom:2px solid #111}td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top}.n{text-align:end;white-space:nowrap;direction:ltr}.d{white-space:nowrap;color:#555}.g{color:#15803d}.o{font-size:12px;color:#666}tr.s td{font-weight:700;border-top:2px solid #111}tr.s.big td{font-size:18px}button{display:block;margin:18px auto 0;padding:12px 28px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:16px}@media print{body{background:#fff;padding:0}.p{box-shadow:none}button{display:none}}</style></head><body><div class="p">
 <h1>${e(s.business.name)}</h1><div class="c">${e([s.business.taxId && `${T.taxId}: ${s.business.taxId}`, s.business.address, s.business.phone].filter(Boolean).join(' · '))}</div>
 <div class="t">${e(T.title)}</div>
-<div class="m"><b>${e(T.att)}: ${e(s.customer.name)}${s.customer.taxId ? ` · ${e(T.taxId)} ${e(s.customer.taxId)}` : ''}</b>${s.from ? `<br>${e(T.period)}: ${e(shortDate(s.from, lang))} - ${e(shortDate(s.to, lang))}` : ''}<br>${e(T.issued)}: ${e(shortDate(s.issuedAt, lang))}</div>
+<div class="m"><b>${e(T.att)}: ${e(s.customer.name)}${s.customer.taxId ? ` · ${e(T.taxId)} ${e(s.customer.taxId)}` : ''}</b>${s.from ? `<br>${e(T.period)}: ${e(shortDate(s.from, lang))} - ${e(shortDate(s.to, lang))}` : ''}<br>${e(T.issued)}: ${e(dateTime(s.issuedAt, lang))}</div>
 <table><tr><th>${e(T.date)}</th><th>${e(T.desc)}</th><th class="n">${e(T.debit)}</th><th class="n">${e(T.credit)}</th><th class="n">${e(T.balance)}</th></tr>
 <tr class="s"><td colspan="4">${e(T.opening)}</td><td class="n">${money(s.opening)}</td></tr>${rows}
 <tr class="s"><td colspan="2">${e(T.totDebit)} / ${e(T.totCredit)}</td><td class="n">${money(s.totalDebit)}</td><td class="n g">${money(s.totalCredit)}</td><td></td></tr>
