@@ -170,7 +170,8 @@
     "cols": {
       "method": "אמצעי תשלום",
       "count": "כמות",
-      "amount": "סכום",
+      "invoiceOnly": "הפקת חשבונית בלבד (תשלום בהמשך)",
+    "amount": "סכום",
       "category": "קטגוריה",
       "quantity": "כמות",
       "employee": "עובד",

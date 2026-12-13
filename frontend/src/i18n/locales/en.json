@@ -170,7 +170,8 @@
     "cols": {
       "method": "Method",
       "count": "Count",
-      "amount": "Amount",
+      "invoiceOnly": "Issue invoice only (pay later)",
+    "amount": "Amount",
       "category": "Category",
       "quantity": "Qty",
       "employee": "Employee",

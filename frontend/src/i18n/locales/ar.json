@@ -170,7 +170,8 @@
     "cols": {
       "method": "الطريقة",
       "count": "العدد",
-      "amount": "المبلغ",
+      "invoiceOnly": "إصدار فاتورة فقط (الدفع لاحقاً)",
+    "amount": "المبلغ",
       "category": "الفئة",
       "quantity": "الكمية",
       "employee": "الموظف",

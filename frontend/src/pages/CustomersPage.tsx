@@ -119,6 +119,12 @@ function SettleModal({ customer, open, onClose, onDone }: { customer: Customer; 
     },
     onError: (e) => toast.error(err(e)),
   });
+  const invoiceOnly = useMutation({
+    mutationFn: () => customersApi.settle(customer.id, { chargeIds: [...picked], amount: 0, method: 'cash', lang: customer.lang, terminalId: deviceTerminal.get() }),
+    onSuccess: (r) => { toast.success(`✅ ${r.documents.map((d) => `${t(`customers.docs.${d.type}`)} ${d.number}${d.printed ? '' : ` (${t('customers.notPrinted')})`}`).join(', ')}`, { duration: 6000 }); onDone(); },
+    onError: (e) => toast.error(err(e)),
+  });
+  const canInvoiceOnly = customer.docMode === 'delivery_note' && open.some((o) => picked.has(o.id) && o.docType === 'delivery_note' && !o.invoiceId);
   const desc = (o: LedgerLine) => o.docType ? `${t(`customers.docs.${o.docType}`)} ${o.docNo ?? ''}`.trim() : (o.note || t('customers.opening'));
   return (
     <Modal title={`${t('customers.receivePayment')} · ${customer.name}`} onClose={onClose} wide>
@@ -155,6 +161,9 @@ function SettleModal({ customer, open, onClose, onDone }: { customer: Customer; 
           ))}
         </div>
       </div>
+      {canInvoiceOnly && (
+        <button disabled={invoiceOnly.isPending} onClick={() => invoiceOnly.mutate()} className={`${btn} w-full mb-2 border border-brand-500 text-brand-600 dark:text-brand-400 disabled:opacity-50`}>{t('customers.invoiceOnly')}</button>
+      )}
       <button disabled={go.isPending || (!picked.size && !(pay > 0))} onClick={() => go.mutate()} className={`${btn} w-full bg-green-600 text-white disabled:opacity-50`}>{t('customers.confirm')} · {fmtMoney(pay, lng)}</button>
     </Modal>
   );

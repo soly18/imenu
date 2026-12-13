@@ -170,7 +170,8 @@
     "cols": {
       "method": "Способ",
       "count": "Кол-во",
-      "amount": "Сумма",
+      "invoiceOnly": "Только счёт (оплата позже)",
+    "amount": "Сумма",
       "category": "Категория",
       "quantity": "Кол-во",
       "employee": "Сотрудник",
