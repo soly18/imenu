@@ -171,6 +171,7 @@
       "method": "Method",
       "count": "Count",
       "invoiceOnly": "Issue invoice only (pay later)",
+    "roundingNote": "Invoice rounding",
     "amount": "Amount",
       "category": "Category",
       "quantity": "Qty",

@@ -151,7 +151,7 @@ export function docLines(s: any, mark?: PrintMark): BonLine[] {
   const lang: Lang = langOf(s.lang), T = L[lang], rtl = lang === 'he' || lang === 'ar', al: 'end' | 'start' = rtl ? 'end' : 'start';
   const out: BonLine[] = []; const type: DocType = s.type;
   const line = (text: string, o: Partial<BonLine> = {}) => out.push({ text, align: al, ...o });
-  const priced = type !== 'delivery_note', hasItems = type !== 'receipt';
+  const priced = true, hasItems = type !== 'receipt';
   out.push({ text: s.business.name, size: 34, bold: true, align: 'center', gapBefore: 0 });
   if (s.business.legalName && s.business.legalName !== s.business.name) out.push({ text: s.business.legalName, size: 24, align: 'center', gapBefore: 2 });
   const meta = [s.business.taxId && `${T.taxIdBiz}: ${s.business.taxId}`, s.business.address, s.business.phone].filter(Boolean).join(' · ');
@@ -182,7 +182,7 @@ export function docLines(s: any, mark?: PrintMark): BonLine[] {
       for (const v of s.vat) line(v.rate > 0 ? `${T.vat} ${v.rate}%` : `${T.vat} (${T.exempt})`, { size: 22, tail: money(v.vat), gapBefore: 2 });
     }
     tipRows(s, T).forEach((r, i) => line(r.label, { size: r.bold ? 30 : 26, bold: r.bold, tail: r.value, gapBefore: i ? 4 : 10 }));
-    if (type !== 'invoice' && s.payments.length) {
+    if ((type === 'receipt' || type === 'invoice_receipt') && s.payments.length) {
       out.push({ text: '', rule: true, gapBefore: 8 });
       for (const p of s.payments) line(T.methods[p.method] || p.method, { size: 24, tail: money(Number(p.amount) + Number(p.tip || 0)), gapBefore: 4 });
     }
@@ -199,7 +199,7 @@ const e = (s: any) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;',
 /** The same document as a web page (the link sent by SMS / WhatsApp; the browser can print it or save it as PDF). */
 export function docHtml(s: any): string {
   const lang: Lang = langOf(s.lang), T = L[lang], rtl = lang === 'he' || lang === 'ar', type: DocType = s.type;
-  const priced = type !== 'delivery_note', hasItems = type !== 'receipt';
+  const priced = true, hasItems = type !== 'receipt';
   const rows = hasItems ? s.items.map((it: any) => it.header ? `<tr><td colspan="${priced ? 3 : 2}"><b>${e(it.header)}</b></td></tr>` : `<tr><td>${e(it.name)}${it.options.map((o: string) => `<div class="o">+ ${e(o)}</div>`).join('')}${priced && it.discount > 0 ? `<div class="o">${e(T.discount + bracket('', pctText(it.discount, it.total)))} -${money(it.discount)}</div>` : ''}</td><td class="n">${it.qty}</td>${priced ? `<td class="n">${money(it.total)}</td>` : ''}</tr>`).join('') : '';
   const tot = (k: string, v: string, b = false) => `<tr class="${b ? 'b' : ''}"><td colspan="${hasItems ? 2 : 1}">${e(k)}</td><td class="n">${v}</td></tr>`;
   let sums = '';
@@ -208,7 +208,7 @@ export function docHtml(s: any): string {
     sums += tot(hasItems ? T.total : T.received, '₪' + money(s.total), true);
     if (hasItems) { sums += tot(T.net, money(s.net)); for (const v of s.vat) sums += tot(v.rate > 0 ? `${T.vat} ${v.rate}%` : `${T.vat} (${T.exempt})`, money(v.vat)); }
     for (const r of tipRows(s, T)) sums += tot(r.label, r.value, !!r.bold);
-    if (type !== 'invoice') for (const p of s.payments) sums += tot(T.methods[p.method] || p.method, money(Number(p.amount) + Number(p.tip || 0)));
+    if (type === 'receipt' || type === 'invoice_receipt') for (const p of s.payments) sums += tot(T.methods[p.method] || p.method, money(Number(p.amount) + Number(p.tip || 0)));
   }
   return `<!doctype html><html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(T.types[type])} ${s.number}</title>
 <style>body{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;background:#f3f4f6;margin:0;padding:16px;color:#111}.p{max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 1px 6px #0002}h1{margin:0;font-size:22px;text-align:center}.c{text-align:center;color:#555;font-size:13px;margin-top:4px}.t{background:#111;color:#fff;text-align:center;font-weight:700;padding:8px;border-radius:8px;margin:16px 0 8px}.m{font-size:13px;color:#444;line-height:1.7}table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top}.n{text-align:end;white-space:nowrap;direction:ltr}.o{font-size:12px;color:#666}tr.b td{font-size:18px;font-weight:700;border-top:2px solid #111}button{display:block;margin:18px auto 0;padding:12px 28px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:16px}@media print{body{background:#fff;padding:0}.p{box-shadow:none}button{display:none}}</style></head><body><div class="p">
@@ -302,11 +302,11 @@ export function docSummary(s: any): string {
   const lang: Lang = langOf(s.lang), T = L[lang];
   const lines = [s.business.name, `${T.types[s.type]} ${T.no} ${s.number}`, dateText(s.issuedAt, lang)];
   if (s.business.taxId) lines.push(`${T.taxIdBiz}: ${s.business.taxId}`);
-  if (s.type !== 'delivery_note') {
+  {
     lines.push(`${s.type === 'receipt' ? T.received : T.total}: ₪${money(s.total)}`);
     if (s.type !== 'receipt' && s.vatTotal > 0) lines.push(`${T.vat}: ₪${money(s.vatTotal)}`);
     for (const r of tipRows(s, T)) lines.push(`${r.label}: ₪${r.value}`);
-    if (s.type !== 'invoice') for (const p of s.payments) lines.push(`${T.methods[p.method] || p.method}: ₪${money(Number(p.amount) + Number(p.tip || 0))}`);
+    if (s.type === 'receipt' || s.type === 'invoice_receipt') for (const p of s.payments) lines.push(`${T.methods[p.method] || p.method}: ₪${money(Number(p.amount) + Number(p.tip || 0))}`);
   }
   if (s.customer.name) lines.push(`${T.customer}: ${s.customer.name}`);
   return lines.join('\n');

@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { Plus, Search as SearchIcon, X as XIcon, Pencil, HandCoins, ArrowLeft } from 'lucide-react';
-import { customersApi, deviceTerminal, type Customer, type LedgerLine } from '@/api';
+import { customersApi, settingsApi, deviceTerminal, type Customer, type LedgerLine } from '@/api';
 import { useAuthStore } from '@/store/authStore';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
 import NumInput from '@/components/common/NumInput';
@@ -106,14 +106,24 @@ function SettleModal({ customer, open, onClose, onDone }: { customer: Customer; 
   const { t, i18n } = useTranslation();
   const lng = i18n.language, err = useErr();
   const [picked, setPicked] = useState<Set<number>>(new Set(open.map((o) => o.id)));
-  const pickedTotal = useMemo(() => Math.round(open.filter((o) => picked.has(o.id)).reduce((n, o) => n + o.open, 0) * 100) / 100, [open, picked]);
+  const { data: rnd } = useQuery({ queryKey: ['rounding'], queryFn: settingsApi.rounding });
+  const step = rnd?.step && rnd.step > 0.011 ? rnd.step : 0;
+  /** What the picked documents come to: delivery notes that are not on an invoice yet are rounded together (as the invoice will be), the rest as they stand. */
+  const sumOf = (set: Set<number>) => {
+    const ps = open.filter((o) => set.has(o.id));
+    const fresh = customer.docMode === 'delivery_note' ? ps.filter((o) => o.docType === 'delivery_note' && !o.invoiceId) : [];
+    const exact = fresh.reduce((n, o) => n + o.open, 0), rest = ps.filter((o) => !fresh.includes(o)).reduce((n, o) => n + o.open, 0);
+    const rounded = step && exact > 0 ? Math.round(exact / step + 1e-9) * step : exact;
+    return Math.round((rounded + rest) * 100) / 100;
+  };
+  const pickedTotal = useMemo(() => sumOf(picked), [open, picked, step]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [amount, setAmount] = useState(String(pickedTotal));
   const [method, setMethod] = useState<string>('cash');
   const toggle = (id: number) => {
     const n = new Set(picked); n.has(id) ? n.delete(id) : n.add(id); setPicked(n);
-    setAmount(String(Math.round(open.filter((o) => n.has(o.id)).reduce((s, o) => s + o.open, 0) * 100) / 100));
+    setAmount(String(sumOf(n)));
   };
-  const all = () => { const n = picked.size === open.length ? new Set<number>() : new Set(open.map((o) => o.id)); setPicked(n); setAmount(String(Math.round(open.filter((o) => n.has(o.id)).reduce((s, o) => s + o.open, 0) * 100) / 100)); };
+  const all = () => { const n = picked.size === open.length ? new Set<number>() : new Set(open.map((o) => o.id)); setPicked(n); setAmount(String(sumOf(n))); };
   const pay = Number(amount) || 0;
   const left = Math.max(0, Math.round((pay - pickedTotal) * 100) / 100);
   const go = useMutation({
@@ -208,7 +218,7 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
   if (!data) return <div className="p-6 text-gray-500">…</div>;
   const c = data.customer;
   const describe = (l: LedgerLine) => {
-    if (l.kind === 'charge') return l.orderNo ? t('customers.sale', { n: l.orderNo }) : (l.note || t('customers.opening'));
+    if (l.kind === 'charge') return l.orderNo ? t('customers.sale', { n: l.orderNo }) : (l.note && !l.note.startsWith('rounding:') ? l.note : t('customers.opening'));
     if (l.kind === 'payment') return `${t('customers.payment')}${l.method ? ` · ${t(`payments.${l.method}`)}` : ''}`;
     return l.note || t('customers.adjustment');
   };
@@ -248,6 +258,7 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
                     {l.docType && l.docNo ? ` · ${t(`customers.docs.${l.docType}`)} ${l.docNo}` : ''}
                     {l.invoiceNo ? ` · ${t('customers.inInvoice', { n: l.invoiceNo })}` : ''}
                   </div>
+                  {l.note?.startsWith('rounding:') && <div className="text-xs text-gray-500">{t('customers.roundingNote')} {l.note.slice(9)}</div>}
                   {l.kind === 'charge' && l.open > 0.004 && <div className="text-xs font-medium text-amber-700 dark:text-amber-400">{t('customers.open')} {fmtMoney(l.open, lng)}</div>}
                 </div>
                 <div className="text-end shrink-0" dir="ltr">

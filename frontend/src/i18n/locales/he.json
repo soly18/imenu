@@ -171,6 +171,7 @@
       "method": "אמצעי תשלום",
       "count": "כמות",
       "invoiceOnly": "הפקת חשבונית בלבד (תשלום בהמשך)",
+    "roundingNote": "עיגול החשבונית",
     "amount": "סכום",
       "category": "קטגוריה",
       "quantity": "כמות",

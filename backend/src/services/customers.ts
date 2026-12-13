@@ -158,8 +158,21 @@ export async function settle(branchId: number, a: SettleInput): Promise<SettleRe
     }
     if (!sel.length && !(amount > 0)) throw new Error('NOTHING_TO_DO');
     const open = (l: any) => round2(Number(l.amount) - Number(l.paid_amount));
-    const selOpen = round2(sel.reduce((n, l) => n + open(l), 0));
     const toInvoice = sel.filter((l) => l.doc_type === 'delivery_note' && !l.invoice_id);
+    // The delivery notes carry exact totals; the bill is rounded now, on the invoice (to the branch's step, nearest). The difference goes on the first note's ledger line, so the account matches the invoice.
+    let rnd = 0, exactSum = 0;
+    if (toInvoice.length) {
+      exactSum = round2(toInvoice.reduce((n, l) => n + Number(JSON.parse(l.snap).total), 0));
+      const [[br]]: any = await conn.execute('SELECT rounding_step AS step FROM branches WHERE id = ?', [branchId]);
+      const step = Number(br?.step) > 0.011 ? Number(br.step) : 0;
+      const rounded = step && exactSum > 0 ? round2(Math.round(exactSum / step + 1e-9) * step) : exactSum;
+      rnd = round2(rounded - exactSum);
+      if (rnd !== 0) {
+        await conn.execute('UPDATE customer_ledger SET amount = amount + ?, note = ? WHERE id = ?', [rnd, `rounding:${rnd > 0 ? '+' : '-'}${Math.abs(rnd).toFixed(2)}`, toInvoice[0].id]);
+        toInvoice[0].amount = round2(Number(toInvoice[0].amount) + rnd);
+      }
+    }
+    const selOpen = round2(sel.reduce((n, l) => n + open(l), 0));
     const invoiceTotal = round2(toInvoice.reduce((n, l) => n + Number(l.amount), 0));
     let receiptCovered = false;   // the payment is already on a tax invoice / receipt, so no separate receipt
 
@@ -182,8 +195,20 @@ export async function settle(branchId: number, a: SettleInput): Promise<SettleRe
             for (const v of s.vat || []) { const x = vatBy.get(v.rate) || { incl: 0, vat: 0, net: 0 }; x.incl += v.incl; x.vat += v.vat; x.net += v.net; vatBy.set(v.rate, x); }
           }
           for (const k of ['subtotal', 'discount', 'lineDiscount', 'rounding', 'total', 'vatTotal', 'net']) snap[k] = round2(snap[k]);
+          if (rnd !== 0) {   // the invoice total is rounded: its rounding row, and the VAT follows the rounded total
+            const ratio = exactSum > 0 ? (exactSum + rnd) / exactSum : 1;
+            snap.rounding = round2(snap.rounding + rnd); snap.total = round2(snap.total + rnd);
+            for (const x of vatBy.values()) x.incl = round2(x.incl * ratio);
+            snap.vatTotal = 0;
+          }
           snap.discountLabel = [...new Set(labels)].join(', ').slice(0, 60);
-          snap.vat = [...vatBy.entries()].sort((x, y) => y[0] - x[0]).map(([rate, v]) => ({ rate, incl: round2(v.incl), vat: round2(v.vat), net: round2(v.net) }));
+          snap.vat = [...vatBy.entries()].sort((x, y) => y[0] - x[0]).map(([rate, v]) => {
+            if (rnd === 0) return { rate, incl: round2(v.incl), vat: round2(v.vat), net: round2(v.net) };
+            const vat = round2(v.incl * rate / (100 + rate));
+            snap.vatTotal = round2(snap.vatTotal + vat);
+            return { rate, incl: round2(v.incl), vat, net: round2(v.incl - vat) };
+          });
+          if (rnd !== 0) snap.net = round2(snap.total - snap.vatTotal);
           snap.refs = refsText(lang, toInvoice.map((l) => ({ type: 'delivery_note', no: l.docNo })));
           if (coversAll) snap.payments = [{ method: a.method, amount, tip: 0, reference: null }];
           return snap;

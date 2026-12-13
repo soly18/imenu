@@ -497,6 +497,10 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
   if (tab && (payments.length !== 1 || !Number.isInteger(Number(tab.customerId)) || Number(tab.tip || 0) > 0)) return res.status(400).json({ code: 'TAB_FULL_ONLY', error: 'A sale on account must be the whole bill, for one customer, without a tip' });
   const isMgr = ['admin', 'manager'].includes(req.user!.role);
   const overLimitOk = !!tab && ((isMgr && req.body?.overrideCredit === true) || await managerPinOk(branchId, req.body?.managerPin));
+  if (tab) {   // a delivery-note customer's note carries the exact total; the rounding happens on the invoice
+    const [[cm]]: any = await pool.execute('SELECT doc_mode AS m FROM tab_clients WHERE id = ? AND branch_id = ?', [Number(tab.customerId), branchId]);
+    if (cm?.m !== 'invoice') await recalcOrder(req.params.id, true);
+  }
   const conn = await pool.getConnection();
   let chargeId = 0;
   try {
@@ -521,6 +525,7 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
       return res.status(400).json({ error: 'Nothing to pay' });
     }
 
+    if (tab) tab.amount = total;   // charged exactly what the order is (the client's figure may still carry the rounding)
     let paid = 0, tips = 0;
     for (const p of payments) {
       const amount = Number(p.amount);
@@ -630,7 +635,8 @@ const insertChoice = (orderItemId: number, o: any) => pool.execute(
   [orderItemId, o.id, o.name_primary, o.extra_price, o.slices ?? null, o.slice_total ?? null]);
 
 export const recalcOrderTotals = (orderId: string | number) => recalcOrder(orderId);
-async function recalcOrder(orderId: string | number) {
+/** `exact`: no bill rounding (a sale on account to a delivery-note customer is rounded later, on his invoice). */
+async function recalcOrder(orderId: string | number, exactOnly = false) {
   const [lines]: any = await pool.execute(
     `SELECT oi.id, oi.total_price + COALESCE(ex.extras, 0) * oi.quantity AS gross, COALESCE(oi.vat_rate, mi.vat_rate, 0) AS rate, oi.discount_type AS dtype, oi.discount_value AS dvalue
      FROM order_items oi
@@ -668,7 +674,7 @@ async function recalcOrder(orderId: string | number) {
   const exact = round2(subtotal - discount);
   // 3) round the bill to the branch's step (0.10 / 0.50 / 1.00), to the nearest value
   const [[br]]: any = await pool.execute('SELECT b.rounding_step AS step FROM orders o JOIN branches b ON b.id = o.branch_id WHERE o.id = ?', [orderId]);
-  const step = Number(br?.step) > 0.011 ? Number(br.step) : 0;
+  const step = !exactOnly && Number(br?.step) > 0.011 ? Number(br.step) : 0;
   const total = step && exact > 0 ? round2(Math.round(exact / step + 1e-9) * step) : exact;
   const rounding = round2(total - exact);
   const vat = base > 0 ? round2(vatIncluded * (total / base)) : 0;

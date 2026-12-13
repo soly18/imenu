@@ -171,6 +171,7 @@
       "method": "Способ",
       "count": "Кол-во",
       "invoiceOnly": "Только счёт (оплата позже)",
+    "roundingNote": "Округление счёта",
     "amount": "Сумма",
       "category": "Категория",
       "quantity": "Кол-во",

@@ -171,6 +171,7 @@
       "method": "الطريقة",
       "count": "العدد",
       "invoiceOnly": "إصدار فاتورة فقط (الدفع لاحقاً)",
+    "roundingNote": "تقريب الفاتورة",
     "amount": "المبلغ",
       "category": "الفئة",
       "quantity": "الكمية",
