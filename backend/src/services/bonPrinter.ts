@@ -161,7 +161,9 @@ export function escposRaster(img: { width: number; height: number; bits: Buffer 
     const rows = Math.min(128, img.height - r);
     out.push(Buffer.from([0x1d, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, rows & 255, rows >> 8]), img.bits.subarray(r * bpr, (r + rows) * bpr));
   }
-  out.push(Buffer.from([0x1b, 0x64, 0x04, 0x1d, 0x56, 0x42, 0x03]));
+  // the cutter sits a few cm behind the print head: push the last lines past it (blank dots, then line feeds) before cutting
+  out.push(Buffer.from([0x1d, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, 96, 0]), Buffer.alloc(bpr * 96));
+  out.push(Buffer.from([0x1b, 0x64, 0x06, 0x1d, 0x56, 0x42, 0x03]));
   return Buffer.concat(out);
 }
 

@@ -160,7 +160,7 @@ export function docLines(s: any, mark?: PrintMark): BonLine[] {
     for (const it of s.items) {
       line(it.name, { lead: `${it.qty}×`, size: 26, bold: true, gapBefore: 6, ...(priced ? { tail: money(it.total) } : {}) });
       for (const o of it.options) line(o, { lead: '+', size: 20, indent: 24, gapBefore: 0 });
-      if (priced && it.discount > 0) line(`${T.discount}`, { size: 20, indent: 24, gapBefore: 0, tail: '-' + money(it.discount) });
+      if (priced && it.discount > 0) line(`${T.discount}${bracket('', pctText(it.discount, it.total))}`, { size: 20, indent: 24, gapBefore: 0, tail: '-' + money(it.discount) });
     }
     out.push({ text: '', rule: true, gapBefore: 8 });
   } else {
@@ -192,7 +192,7 @@ const e = (s: any) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;',
 export function docHtml(s: any): string {
   const lang: Lang = langOf(s.lang), T = L[lang], rtl = lang === 'he' || lang === 'ar', type: DocType = s.type;
   const priced = type !== 'delivery_note', hasItems = type !== 'receipt';
-  const rows = hasItems ? s.items.map((it: any) => `<tr><td>${e(it.name)}${it.options.map((o: string) => `<div class="o">+ ${e(o)}</div>`).join('')}${priced && it.discount > 0 ? `<div class="o">${e(T.discount)} -${money(it.discount)}</div>` : ''}</td><td class="n">${it.qty}</td>${priced ? `<td class="n">${money(it.total)}</td>` : ''}</tr>`).join('') : '';
+  const rows = hasItems ? s.items.map((it: any) => `<tr><td>${e(it.name)}${it.options.map((o: string) => `<div class="o">+ ${e(o)}</div>`).join('')}${priced && it.discount > 0 ? `<div class="o">${e(T.discount + bracket('', pctText(it.discount, it.total)))} -${money(it.discount)}</div>` : ''}</td><td class="n">${it.qty}</td>${priced ? `<td class="n">${money(it.total)}</td>` : ''}</tr>`).join('') : '';
   const tot = (k: string, v: string, b = false) => `<tr class="${b ? 'b' : ''}"><td colspan="${hasItems ? 2 : 1}">${e(k)}</td><td class="n">${v}</td></tr>`;
   let sums = '';
   if (priced) {
