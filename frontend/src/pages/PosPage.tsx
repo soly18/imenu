@@ -81,10 +81,12 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
   const { t } = useTranslation();
   const [cash, setCash] = useState('');
   const { data: tipValues = [{ id: 0, type: 'percent' as const, value: 10 }, { id: 0, type: 'percent' as const, value: 12 }, { id: 0, type: 'percent' as const, value: 15 }] } = useQuery({ queryKey: ['tip-values'], queryFn: settingsApi.tipValues });
+  const { data: rnd } = useQuery({ queryKey: ['rounding'], queryFn: settingsApi.rounding });
+  const step = rnd?.step && rnd.step > 0 ? rnd.step : 0.01;
   const [tipSel, setTipSel] = useState<string | null>('none');   // 'none' | 'percent:10' | 'fixed:5' | null = custom amount
   const sel = tipSel && tipSel !== 'none' ? tipSel.split(':') : null;
   const [tipCustom, setTipCustom] = useState('');
-  const tip = tipSel === null ? Math.max(0, parseFloat(tipCustom) || 0) : sel ? (sel[0] === 'percent' ? Math.round(total * Number(sel[1])) / 100 : Number(sel[1])) : 0;
+  const tip = tipSel === null ? Math.max(0, parseFloat(tipCustom) || 0) : sel ? (sel[0] === 'percent' ? roundedTip(total, Number(sel[1]), step) : Number(sel[1])) : 0;
   const due = Math.round((total + tip) * 100) / 100;
   const change = cash ? Math.max(0, parseFloat(cash) - due) : 0;
   const pay = (method: string) => onPay([{ method, amount: total, tip }]);
@@ -138,6 +140,13 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
 }
 
 // ── Main POS ───────────────────────────────────────────────────
+/** A percent tip, made so that bill + tip is a multiple of the rounding step (nearest), e.g. 141.00 + 12% -> 158.00 with step 1. */
+function roundedTip(total: number, pct: number, step: number): number {
+  const raw = total * pct / 100;
+  const paid = Math.round((total + raw) / step + 1e-9) * step;
+  return Math.max(0, Math.round((paid - total) * 100) / 100);
+}
+
 export default function PosPage() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
