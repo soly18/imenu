@@ -91,6 +91,7 @@ export interface LedgerLine {
   id: number; kind: 'charge' | 'payment' | 'adjust'; docType: string | null; documentId: number | null; docNo: number | null; orderNo: string | null; invoiceId: number | null; invoiceNo: number | null;
   amount: number; paidAmount: number; open: number; method: string | null; note: string | null; createdAt: string; byName: string | null; balanceAfter: number;
 }
+export interface StatementSel { ids?: number[]; from?: string; to?: string }
 export const customersApi = {
   list: (q = '', active = false) => api.get<Customer[]>('/customers', { params: { q: q || undefined, active: active ? 1 : undefined } }).then(r => r.data),
   get: (id: number) => api.get<{ customer: Customer; ledger: LedgerLine[]; open: LedgerLine[] }>(`/customers/${id}`).then(r => r.data),
@@ -98,6 +99,10 @@ export const customersApi = {
   update: (id: number, c: Partial<Customer>) => api.put<Customer>(`/customers/${id}`, c).then(r => r.data),
   settle: (id: number, d: { chargeIds: number[]; amount: number; method: string; lang?: string; terminalId?: number | null }) =>
     api.post<{ documents: AutoDoc[]; applied: number; credit: number; balance: number }>(`/customers/${id}/settle`, d).then(r => r.data),
+  printStatement: (id: number, sel: StatementSel, terminalId?: number | null, lang?: string) =>
+    api.post(`/customers/${id}/statement/print`, { ...sel, terminalId, lang }).then(r => r.data),
+  sendStatement: (id: number, channel: 'sms' | 'whatsapp' | 'email', to: string, sel: StatementSel, lang?: string) =>
+    api.post<{ success: boolean; response: string }>(`/customers/${id}/statement/send`, { ...sel, channel, to, lang }).then(r => r.data),
   adjust: (id: number, amount: number, note: string) => api.post(`/customers/${id}/adjust`, { amount, note }).then(r => r.data),
 };
 
@@ -222,20 +227,22 @@ export const kitchenApi = {
 export interface AutoDoc { id: number; type: DocType; number: number; printed: boolean; printerName: string | null; error?: string }
 export type DocType = 'receipt' | 'invoice_receipt' | 'invoice' | 'delivery_note';
 /** What can have a chosen printer: the documents plus the X / Z reports. */
-export type PrintType = DocType | 'x_report' | 'z_report';
+export type PrintType = DocType | 'x_report' | 'z_report' | 'statement';
 export interface DocSettings {
   types: { type: PrintType; kind?: 'document' | 'report'; enabled: boolean; printerId: number | null; autoPrint: boolean; copies: number; startNo: number; lastNo: number }[];
   printers: { id: number; name: string }[];
   terminals: { id: number; name: string; map: Partial<Record<DocType, number>> }[];
   business: { name: string; legalName: string; taxId: string; address: string; phone: string; email: string; footer: string };
 }
-export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; waFrom: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string }
+export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; waFrom: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string; mail?: MailSettings }
+export interface MailSettings { mailOn: boolean; smtpHost: string; smtpPort: number; smtpSecure: boolean; smtpUser: string; smtpPass: string; mailFrom: string }
 export const documentsApi = {
   settings: () => api.get<DocSettings>('/documents/settings').then(r => r.data),
   saveSettings: (d: { types?: any[]; business?: any; terminalPrinters?: { terminalId: number; type: PrintType; printerId: number | null }[] }) => api.put('/documents/settings', d).then(r => r.data),
   messaging: () => api.get<MessagingSettings & { defaults: Partial<MessagingSettings> }>('/documents/messaging').then(r => r.data),
   saveMessaging: (d: Partial<MessagingSettings>) => api.put('/documents/messaging', d).then(r => r.data),
   testMessaging: (channel: 'sms' | 'whatsapp', phone: string) => api.post<{ ok: boolean; status: number; response: string }>('/documents/messaging/test', { channel, phone }).then(r => r.data),
+  testEmail: (to: string) => api.post<{ ok: boolean; response: string }>('/documents/messaging/test', { channel: 'email', to }).then(r => r.data),
   list: (orderId: number) => api.get<{ id: number; type: DocType; number: number; customerName: string | null; customerPhone: string | null; total: number; sent: number }[]>('/documents', { params: { orderId } }).then(r => r.data),
   issue: (d: { orderId: number; type: DocType; lang: string; customer?: { name?: string; taxId?: string; phone?: string } }) => api.post<{ id: number; number: number }>('/documents', d).then(r => r.data),
   print: (id: number, printerId?: number, terminalId?: number | null) => api.post(`/documents/${id}/print`, { printerId, terminalId }).then(r => r.data),

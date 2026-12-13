@@ -209,6 +209,7 @@ export async function settle(branchId: number, a: SettleInput): Promise<SettleRe
             return { rate, incl: round2(v.incl), vat, net: round2(v.incl - vat) };
           });
           if (rnd !== 0) snap.net = round2(snap.total - snap.vatTotal);
+          snap.consolidated = true;
           snap.refs = refsText(lang, toInvoice.map((l) => ({ type: 'delivery_note', no: l.docNo })));
           if (coversAll) snap.payments = [{ method: a.method, amount, tip: 0, reference: null }];
           return snap;

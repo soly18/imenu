@@ -103,7 +103,7 @@ function Messaging() {
   const { data } = useQuery({ queryKey: ['messaging'], queryFn: documentsApi.messaging });
   const [m, setM] = useState<MessagingSettings | null>(null);
   const defaults = data?.defaults;
-  const [phone, setPhone] = useState(''); const [result, setResult] = useState('');
+  const [phone, setPhone] = useState(''); const [result, setResult] = useState(''); const [mailTo, setMailTo] = useState('');
   useEffect(() => { if (data) setM(data); }, [data]);
   const save = useMutation({ mutationFn: () => documentsApi.saveMessaging(m!), onSuccess: () => toast.success(t('common.save')), onError: () => toast.error(t('common.error')) });
   if (!m) return null;
@@ -113,6 +113,12 @@ function Messaging() {
     try { await documentsApi.saveMessaging(m); const r = await documentsApi.testMessaging(ch, phone); setResult(`${r.ok ? '✅' : '❌'} ${r.status || ''} ${r.response}`); } catch { setResult('❌ ' + t('common.error')); }
   };
   const mono = `${inp} font-mono text-sm`;
+  const mail = m.mail || { mailOn: false, smtpHost: '', smtpPort: 587, smtpSecure: false, smtpUser: '', smtpPass: '', mailFrom: '' };
+  const setMail = (patch: Partial<typeof mail>) => set({ mail: { ...mail, ...patch } });
+  const testMail = async () => {
+    setResult('…');
+    try { await documentsApi.saveMessaging(m); const r = await documentsApi.testEmail(mailTo); setResult(`${r.ok ? '✅' : '❌'} ${r.response}`); } catch { setResult('❌ ' + t('common.error')); }
+  };
   return (
     <div className={card}>
       <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('docs.messaging')}</h2>
@@ -138,6 +144,22 @@ function Messaging() {
           </div>
         );
       })}
+      <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+        <Check on={mail.mailOn} set={(v) => setMail({ mailOn: v })} label={t('docs.mailOn')} />
+        <h3 className="font-semibold text-gray-900 dark:text-gray-100">{t('docs.mailHead')}</h3>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div><span className={lab}>{t('docs.smtpHost')}</span><input className={inp} dir="ltr" placeholder="smtp.example.com" value={mail.smtpHost} onChange={(e) => setMail({ smtpHost: e.target.value })} /></div>
+          <div><span className={lab}>{t('docs.smtpPort')}</span><input className={inp} dir="ltr" inputMode="numeric" value={mail.smtpPort} onChange={(e) => setMail({ smtpPort: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></div>
+          <div><span className={lab}>{t('docs.smtpUser')}</span><input className={inp} dir="ltr" autoComplete="off" value={mail.smtpUser} onChange={(e) => setMail({ smtpUser: e.target.value })} /></div>
+          <div><span className={lab}>{t('docs.smtpPass')}</span><input className={inp} dir="ltr" type="password" autoComplete="new-password" value={mail.smtpPass} onChange={(e) => setMail({ smtpPass: e.target.value })} /></div>
+          <div><span className={lab}>{t('docs.mailFrom')}</span><input className={inp} dir="ltr" placeholder="pos@example.com" value={mail.mailFrom} onChange={(e) => setMail({ mailFrom: e.target.value })} /></div>
+        </div>
+        <Check on={mail.smtpSecure} set={(v) => setMail({ smtpSecure: v })} label={t('docs.smtpSecure')} />
+        <div className="flex gap-2 flex-wrap items-center">
+          <input className={`${inp} !w-56`} dir="ltr" inputMode="email" placeholder={t('docs.emailTo')} value={mailTo} onChange={(e) => setMailTo(e.target.value)} />
+          <button className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100 disabled:opacity-40" disabled={!mailTo} onClick={testMail}>{t('docs.testEmail')}</button>
+        </div>
+      </div>
       {defaults && <button type="button" className="min-h-[44px] px-4 rounded-xl border border-amber-500 text-amber-700 dark:text-amber-300 font-semibold" onClick={() => set({ ...defaults })}>{t('docs.resetPulseem')}</button>}
       <p className="text-xs text-gray-400" dir="ltr">{'{{phone}} {{phoneIntl}} {{message}} {{link}} {{sender}} {{user}} {{pass}} {{ref}}'}</p>
       <div className="flex gap-2 flex-wrap items-center">

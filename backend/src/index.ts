@@ -17,7 +17,7 @@ import tablesRoutes from './routes/tables';
 import adminRoutes from './routes/admin';
 import printerRoutes from './routes/printers';
 import vatRoutes from './routes/vat';
-import customerRoutes from './routes/customers';
+import customerRoutes, { publicStatementRouter } from './routes/customers';
 import documentRoutes, { publicRouter as publicDocRoutes } from './routes/documents';
 import settingsRoutes from './routes/settings';
 import printPreviewRoutes from './routes/printPreview';
@@ -74,6 +74,7 @@ app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/d',             publicDocRoutes);
+app.use('/s',             publicStatementRouter);
 
 // Health check
 app.get('/api/ping', (_, res) => res.json({ ok: true, app: 'iMenu25' }));   // used by the app's "Server" setting

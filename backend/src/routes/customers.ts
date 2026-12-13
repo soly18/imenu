@@ -1,10 +1,13 @@
-import { Router, Response } from 'express';
+import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { listCustomers, getCustomer, statement, adjust, settle, SETTLE_METHODS } from '../services/customers';
-import { langOf } from '../services/documents';
+import { langOf, resolvePrinter } from '../services/documents';
+import { buildStatement, saveStatement, printStatement, statementHtml, statementSummary, statementTitle, StatementSelection } from '../services/statements';
+import { loadSettings, sendMessage, sendEmail, normalizePhone } from '../services/messaging';
 
 const router = Router();
+export const publicStatementRouter = Router();
 const MGR = requireRole('admin', 'manager');
 const clip = (v: any, n: number) => { const t = String(v ?? '').trim().slice(0, n); return t || null; };
 
@@ -93,6 +96,64 @@ router.post('/:id(\\d+)/adjust', authenticate, MGR, async (req: AuthRequest, res
   if (!Number.isFinite(amount) || amount === 0) return res.status(400).json({ code: 'BAD_AMOUNT' });
   await adjust(b, id, amount, String(req.body?.note || ''), req.user!.employeeId);
   return res.json({ success: true });
+});
+
+// ── The statement (כרטסת): the rows chosen by ticking the first and the last, or by dates — print it, or send it by SMS / WhatsApp / email ──
+const selOf = (b: any): StatementSelection => ({
+  ids: Array.isArray(b?.ids) ? b.ids.map(Number).filter((n: number) => Number.isInteger(n)) : undefined,
+  from: /^\d{4}-\d{2}-\d{2}$/.test(String(b?.from || '')) ? String(b.from) : undefined,
+  to: /^\d{4}-\d{2}-\d{2}$/.test(String(b?.to || '')) ? String(b.to) : undefined,
+});
+
+router.post('/:id(\\d+)/statement/preview', authenticate, async (req: AuthRequest, res: Response) => {
+  try { return res.json(await buildStatement(req.user!.branchId, Number(req.params.id), selOf(req.body), req.body?.lang)); }
+  catch (e: any) { return res.status(e.message === 'CUSTOMER_NOT_FOUND' ? 404 : 500).json({ code: e.message }); }
+});
+
+router.post('/:id(\\d+)/statement/print', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId;
+  try {
+    const snap = await buildStatement(b, Number(req.params.id), selOf(req.body), req.body?.lang);
+    const pid = Number(req.body?.printerId) || await resolvePrinter(b, 'statement', Number(req.body?.terminalId) || null);
+    if (!pid) return res.status(409).json({ code: 'NO_PRINTER' });
+    await printStatement(b, snap, pid);
+    return res.json({ success: true });
+  } catch (e: any) {
+    if (e.message === 'CUSTOMER_NOT_FOUND') return res.status(404).json({ code: e.message });
+    return res.status(502).json({ code: 'PRINT_FAILED', error: String(e.message || e) });
+  }
+});
+
+router.post('/:id(\\d+)/statement/send', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, id = Number(req.params.id), ch = req.body?.channel === 'email' ? 'email' : req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
+  try {
+    const to = String(req.body?.to || '').trim();
+    if (ch !== 'email' && !normalizePhone(to)) return res.status(400).json({ code: 'BAD_PHONE' });
+    if (ch === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.status(400).json({ code: 'BAD_EMAIL' });
+    const snap = await buildStatement(b, id, selOf(req.body), req.body?.lang);
+    const token = await saveStatement(b, id, snap, req.user!.employeeId);
+    const base = (await loadSettings(b)).publicUrl || process.env.PUBLIC_URL || '';
+    const link = base ? `${base.replace(/\/+$/, '')}/s/${token}` : '';
+    if (ch === 'email') {
+      const r = await sendEmail(b, to, statementTitle(snap), statementHtml(snap, true), `${statementSummary(snap)}${link ? `\n${link}` : ''}`);
+      return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
+    }
+    const text = link ? `${snap.business.name}\n${statementTitle(snap)} · ${snap.customer.name}\n${link}` : statementSummary(snap);
+    const r = await sendMessage(b, ch, to, text, link);
+    return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
+  } catch (e: any) {
+    if (e.message === 'CUSTOMER_NOT_FOUND') return res.status(404).json({ code: e.message });
+    console.error('Statement send failed:', e);
+    return res.status(500).json({ code: 'SEND_FAILED' });
+  }
+});
+
+// The public page behind a link (no login: the random token is the key)
+publicStatementRouter.get('/:token([a-f0-9]{32})', async (req: Request, res: Response) => {
+  const [[d]]: any = await pool.execute('SELECT snapshot FROM customer_statements WHERE token = ?', [req.params.token]);
+  if (!d) return res.status(404).type('text/plain').send('Not found');
+  res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:" });
+  return res.type('html').send(statementHtml(JSON.parse(d.snapshot)));
 });
 
 export default router;

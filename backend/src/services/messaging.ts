@@ -1,3 +1,4 @@
+import nodemailer from 'nodemailer';
 import { pool } from '../db/connection';
 
 /**
@@ -13,7 +14,13 @@ export const DEFAULT_WA_PATH = '/api/v1/WhatsappApi/SendWhatsAppChat';
 export const DEFAULT_WA_BODY = '{"sendId":"{{ref}}","waSendData":{"fromNumber":"{{waFrom}}","toNumberList":["{{phoneIntl}}"],"textMessage":"{{message}}"}}';
 
 export type Channel = 'sms' | 'whatsapp';
+export interface MailSettings { mailOn: boolean; smtpHost: string; smtpPort: number; smtpSecure: boolean; smtpUser: string; smtpPass: string; mailFrom: string }
 export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; waFrom: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string }
+
+export async function loadMail(branchId: number): Promise<MailSettings> {
+  const [[r]]: any = await pool.execute('SELECT * FROM messaging_settings WHERE branch_id = ?', [branchId]);
+  return { mailOn: !!r?.mail_on, smtpHost: r?.smtp_host || '', smtpPort: Number(r?.smtp_port) || 587, smtpSecure: !!r?.smtp_secure, smtpUser: r?.smtp_user || '', smtpPass: r?.smtp_pass || '', mailFrom: r?.mail_from || '' };
+}
 
 export async function loadSettings(branchId: number): Promise<MessagingSettings> {
   const [[r]]: any = await pool.execute('SELECT * FROM messaging_settings WHERE branch_id = ?', [branchId]);
@@ -55,4 +62,17 @@ export async function sendMessage(branchId: number, channel: Channel, rawPhone: 
     return { ok: r.ok && !bad, status: r.status, response: text };
   } catch (e: any) { return { ok: false, status: 0, response: e.name === 'AbortError' ? 'The gateway did not answer (timeout)' : String(e.message || e) }; }
   finally { clearTimeout(timer); }
+}
+
+/** Sends an email through the branch's own mail server (SMTP). */
+export async function sendEmail(branchId: number, to: string, subject: string, html: string, text: string): Promise<{ ok: boolean; response: string }> {
+  const m = await loadMail(branchId);
+  if (!m.mailOn) return { ok: false, response: 'Email sending is switched off (Back Office → Documents → Messaging)' };
+  if (!m.smtpHost) return { ok: false, response: 'The mail server (SMTP host) is not set' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { ok: false, response: 'Bad email address' };
+  try {
+    const tr = nodemailer.createTransport({ host: m.smtpHost, port: m.smtpPort, secure: m.smtpSecure, auth: m.smtpUser ? { user: m.smtpUser, pass: m.smtpPass } : undefined, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000 });
+    const r = await tr.sendMail({ from: m.mailFrom || m.smtpUser, to, subject, html, text });
+    return { ok: true, response: String(r.response || 'sent').slice(0, 300) };
+  } catch (e: any) { return { ok: false, response: String(e.message || e).slice(0, 300) }; }
 }

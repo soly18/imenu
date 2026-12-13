@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { resolvePrinter, DOC_TYPES, REPORT_TYPES, PRINTABLE_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money } from '../services/documents';
-import { loadSettings, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
+import { loadSettings, loadMail, sendEmail, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
 const router = Router();
 export const publicRouter = Router();
@@ -53,13 +53,25 @@ router.put('/settings', authenticate, MGR, async (req: AuthRequest, res: Respons
   return res.json({ success: true });
 });
 
+async function saveMail(b: number, m: any) {
+  const cur = await loadMail(b);
+  const pass = typeof m.smtpPass === 'string' && !m.smtpPass.startsWith('••••') ? m.smtpPass : cur.smtpPass;
+  const port = Math.max(1, Math.min(65535, Number(m.smtpPort) || 587));
+  await pool.execute(
+    `INSERT INTO messaging_settings (branch_id, mail_on, smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass, mail_from) VALUES (?,?,?,?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE mail_on=VALUES(mail_on), smtp_host=VALUES(smtp_host), smtp_port=VALUES(smtp_port), smtp_secure=VALUES(smtp_secure), smtp_user=VALUES(smtp_user), smtp_pass=VALUES(smtp_pass), mail_from=VALUES(mail_from)`,
+    [b, m.mailOn ? 1 : 0, String(m.smtpHost || '').trim().slice(0, 150), port, m.smtpSecure ? 1 : 0, String(m.smtpUser || '').trim().slice(0, 150), pass.slice(0, 200), String(m.mailFrom || '').trim().slice(0, 150)]);
+}
+
 // ── Messaging (Pulseem) settings ──
 router.get('/messaging', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const s = await loadSettings(req.user!.branchId);
-  return res.json({ defaults: { baseUrl: DEFAULT_BASE_URL, authHeader: 'APIKey', smsPath: '/api/v1/SmsApi/SendSms', smsBody: DEFAULT_SMS_BODY, waPath: DEFAULT_WA_PATH, waBody: DEFAULT_WA_BODY }, ...s, apiKey: s.apiKey ? '••••' + s.apiKey.slice(-4) : '', password: s.password ? '••••' : '', hasApiKey: !!s.apiKey });
+  const mail = await loadMail(req.user!.branchId);
+  return res.json({ mail: { ...mail, smtpPass: mail.smtpPass ? '••••' : '' }, defaults: { baseUrl: DEFAULT_BASE_URL, authHeader: 'APIKey', smsPath: '/api/v1/SmsApi/SendSms', smsBody: DEFAULT_SMS_BODY, waPath: DEFAULT_WA_PATH, waBody: DEFAULT_WA_BODY }, ...s, apiKey: s.apiKey ? '••••' + s.apiKey.slice(-4) : '', password: s.password ? '••••' : '', hasApiKey: !!s.apiKey });
 });
 router.put('/messaging', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const b = req.user!.branchId, x = req.body || {}, cur = await loadSettings(b);
+  if (x.mail) await saveMail(b, x.mail);
   const secret = (nv: any, old: string) => (typeof nv === 'string' && !nv.startsWith('••••') ? nv.trim() : old);
   const base = String(x.baseUrl || cur.baseUrl).trim();
   if (!/^https?:\/\//i.test(base)) return res.status(400).json({ code: 'BAD_URL' });
@@ -73,6 +85,7 @@ router.put('/messaging', authenticate, MGR, async (req: AuthRequest, res: Respon
   return res.json({ success: true });
 });
 router.post('/messaging/test', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  if (req.body?.channel === 'email') return res.json(await sendEmail(req.user!.branchId, String(req.body?.to || ''), 'iMenu test', '<p>iMenu test ✔</p>', 'iMenu test ✔'));
   const ch: Channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
   const r = await sendMessage(req.user!.branchId, ch, String(req.body?.phone || ''), 'iMenu test ✔', 'https://example.com');
   return res.json(r);

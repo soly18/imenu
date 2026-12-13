@@ -575,6 +575,22 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'menu_groups', 'parent_id'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN parent_id INT NULL, ADD INDEX idx_menu_groups_parent (parent_id)'); console.log('  ↑ menu_groups.parent_id added (groups can contain sub-groups)'); }
   if (!(await columnExists(conn, 'devices', 'serial'))) { await conn.execute("ALTER TABLE devices ADD COLUMN serial VARCHAR(80) NULL, ADD COLUMN android_id VARCHAR(64) NULL, ADD COLUMN model VARCHAR(100) NULL, ADD INDEX idx_devices_serial (branch_id, serial), ADD INDEX idx_devices_android (branch_id, android_id)"); console.log('  ↑ devices.serial / android_id / model added (a terminal keeps its record after a reinstall)'); }
   if (!(await columnExists(conn, 'branches', 'rounding_step'))) { await conn.execute('ALTER TABLE branches ADD COLUMN rounding_step DECIMAL(4,2) NOT NULL DEFAULT 0.01'); console.log('  ↑ branches.rounding_step added (round the bill to 0.10 / 0.50 / 1.00)'); }
+  // Email sending (SMTP) next to SMS / WhatsApp, and the customer statements that were sent (a link to each, frozen as sent)
+  for (const [col, ddl] of [['mail_on', 'TINYINT(1) NOT NULL DEFAULT 0'], ['smtp_host', 'VARCHAR(150) NULL'], ['smtp_port', 'INT NOT NULL DEFAULT 587'], ['smtp_secure', 'TINYINT(1) NOT NULL DEFAULT 0'],
+                            ['smtp_user', 'VARCHAR(150) NULL'], ['smtp_pass', 'VARCHAR(200) NULL'], ['mail_from', 'VARCHAR(150) NULL']] as const) {
+    if (!(await columnExists(conn, 'messaging_settings', col))) { await conn.execute(`ALTER TABLE messaging_settings ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ messaging_settings.${col} added`); }
+  }
+  await conn.execute(`CREATE TABLE IF NOT EXISTS customer_statements (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id   INT NOT NULL,
+    customer_id INT NOT NULL,
+    token       CHAR(32) NOT NULL,
+    snapshot    LONGTEXT NOT NULL,
+    created_by  INT NULL,
+    created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_stmt_token (token),
+    KEY ix_stmt_customer (customer_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   // Customers on account (הקפה): a customer file, a ledger of everything he owes / paid, and the links to the documents
   for (const [col, ddl] of [['tax_id', 'VARCHAR(30) NULL'], ['address', 'VARCHAR(200) NULL'], ['email', 'VARCHAR(120) NULL'], ['notes', 'VARCHAR(255) NULL'],
                             ['doc_mode', "VARCHAR(20) NOT NULL DEFAULT 'delivery_note'"], ['lang', "VARCHAR(5) NOT NULL DEFAULT 'he'"]] as const) {

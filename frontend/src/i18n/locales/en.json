@@ -171,8 +171,8 @@
       "method": "Method",
       "count": "Count",
       "invoiceOnly": "Issue invoice only (pay later)",
-    "roundingNote": "Invoice rounding",
-    "amount": "Amount",
+      "roundingNote": "Invoice rounding",
+      "amount": "Amount",
       "category": "Category",
       "quantity": "Qty",
       "employee": "Employee",
@@ -763,7 +763,17 @@
     "useDefault": "Default ({{name}})",
     "noPrint": "— do not print —",
     "gwWaFrom": "WhatsApp sender number (international)",
-    "resetPulseem": "Reset to the Pulseem defaults (address, paths and bodies)"
+    "resetPulseem": "Reset to the Pulseem defaults (address, paths and bodies)",
+    "mailHead": "Email (SMTP)",
+    "mailOn": "Email sending is on",
+    "smtpHost": "SMTP server",
+    "smtpPort": "Port",
+    "smtpSecure": "Secure connection (SSL, usually port 465)",
+    "smtpUser": "User name",
+    "smtpPass": "Password",
+    "mailFrom": "From address",
+    "testEmail": "Test email",
+    "emailTo": "Address for the test"
   },
   "search": {
     "title": "Search orders",
@@ -942,7 +952,33 @@
       "invoice": "Tax invoice",
       "receipt": "Receipt",
       "invoice_receipt": "Tax invoice / receipt"
-    }
+    },
+    "selectRows": "Select rows",
+    "selectedN": "{{n}} selected",
+    "fillBetween": "Select every row between the first and the last",
+    "clearSel": "Clear selection",
+    "selAll": "Select all",
+    "dateFrom": "From date",
+    "dateTo": "To date",
+    "pickByDates": "Select by dates",
+    "printStatement": "Print statement",
+    "sendStatement": "Send statement",
+    "consolidated": "Consolidated invoice",
+    "consolidatedHelp": "Issues one invoice that gathers the selected delivery notes",
+    "sendVia": "Send by",
+    "sms": "SMS",
+    "whatsapp": "WhatsApp",
+    "sendTo": "To",
+    "sentOk": "Sent ✔",
+    "printedOk": "Statement sent to the printer",
+    "noPrinter": "No printer is set up",
+    "sendFailed": "Sending failed",
+    "statementNote": "The statement has the opening balance, the chosen rows and the closing balance",
+    "noNotes": "The chosen rows have no delivery notes that are not yet on an invoice"
   },
-  "rounding": {"title": "Bill rounding", "help": "The bill total is rounded to the nearest step. A separate \"Rounding\" line shows on the bill and the documents.", "none": "No rounding"}
+  "rounding": {
+    "title": "Bill rounding",
+    "help": "The bill total is rounded to the nearest step. A separate \"Rounding\" line shows on the bill and the documents.",
+    "none": "No rounding"
+  }
 }

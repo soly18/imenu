@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { Plus, Search as SearchIcon, X as XIcon, Pencil, HandCoins, ArrowLeft } from 'lucide-react';
 import { customersApi, settingsApi, deviceTerminal, type Customer, type LedgerLine } from '@/api';
+import { Printer, Send, FileStack } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
 import NumInput from '@/components/common/NumInput';
@@ -102,10 +103,10 @@ function CustomerForm({ customer, onClose, onSaved }: { customer?: Customer; onC
 }
 
 // ── the customer pays ───────────────────────────────────────────────────
-function SettleModal({ customer, open, onClose, onDone }: { customer: Customer; open: LedgerLine[]; onClose: () => void; onDone: () => void }) {
+function SettleModal({ customer, open, onClose, onDone, initial }: { customer: Customer; open: LedgerLine[]; onClose: () => void; onDone: () => void; initial?: number[] }) {
   const { t, i18n } = useTranslation();
   const lng = i18n.language, err = useErr();
-  const [picked, setPicked] = useState<Set<number>>(new Set(open.map((o) => o.id)));
+  const [picked, setPicked] = useState<Set<number>>(new Set(initial ?? open.map((o) => o.id)));
   const { data: rnd } = useQuery({ queryKey: ['rounding'], queryFn: settingsApi.rounding });
   const step = rnd?.step && rnd.step > 0.011 ? rnd.step : 0;
   /** What the picked documents come to: delivery notes that are not on an invoice yet are rounded together (as the invoice will be), the rest as they stand. */
@@ -207,16 +208,75 @@ function AdjustModal({ customer, onClose, onDone }: { customer: Customer; onClos
   );
 }
 
+function SendStatementModal({ customer, selection, onClose }: { customer: Customer; selection: { ids: number[] }; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [ch, setCh] = useState<'sms' | 'whatsapp' | 'email'>('sms');
+  const [to, setTo] = useState(customer.phone || '');
+  const pick = (c: 'sms' | 'whatsapp' | 'email') => { setCh(c); setTo(c === 'email' ? (customer.email || '') : (customer.phone || '')); };
+  const go = useMutation({
+    mutationFn: () => customersApi.sendStatement(customer.id, ch, to.trim(), selection, customer.lang),
+    onSuccess: (r) => { if (r.success) { toast.success(t('customers.sentOk')); onClose(); } else toast.error(`${t('customers.sendFailed')}: ${r.response}`, { duration: 7000 }); },
+    onError: (e: any) => toast.error(`${t('customers.sendFailed')}${e?.response?.data?.response ? `: ${e.response.data.response}` : ''}`, { duration: 7000 }),
+  });
+  return (
+    <Modal title={t('customers.sendStatement')} onClose={onClose}>
+      <div className="space-y-3">
+        <div className="text-sm text-gray-500">{t('customers.sendVia')}</div>
+        <div className="flex gap-2">
+          {(['sms', 'whatsapp', 'email'] as const).map((c) => (
+            <button key={c} onClick={() => pick(c)} className={`${btn} flex-1 border ${ch === c ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>{t(`customers.${c}`)}</button>
+          ))}
+        </div>
+        <label className="block text-sm text-gray-500">{t('customers.sendTo')}
+          <input className={`${field} mt-1`} dir="ltr" inputMode={ch === 'email' ? 'email' : 'tel'} value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+        <p className="text-xs text-gray-500">{t('customers.statementNote')}</p>
+        <button disabled={go.isPending || !to.trim()} onClick={() => go.mutate()} className={`${btn} w-full bg-sky-600 text-white disabled:opacity-50`}>{t('customers.sendStatement')}</button>
+      </div>
+    </Modal>
+  );
+}
+
 // ── one customer: balance + the account statement, like a bank ──────────
 function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
   const { t, i18n } = useTranslation();
   const lng = i18n.language, qc = useQueryClient();
   const isManager = ['admin', 'manager'].includes(useAuthStore((s) => s.employee?.role) || '');
   const { data } = useQuery({ queryKey: ['customer', id], queryFn: () => customersApi.get(id) });
-  const [dlg, setDlg] = useState<'edit' | 'settle' | 'adjust' | null>(null);
+  const [dlg, setDlg] = useState<'edit' | 'settle' | 'adjust' | 'send' | null>(null);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [last, setLast] = useState<number | null>(null);
+  const [dFrom, setDFrom] = useState(''); const [dTo, setDTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const errMsg = useErr();
   const refresh = () => { qc.invalidateQueries({ queryKey: ['customer', id] }); qc.invalidateQueries({ queryKey: ['customers'] }); setDlg(null); };
   if (!data) return <div className="p-6 text-gray-500">…</div>;
   const c = data.customer;
+  const rows = data.ledger;   // newest first
+  const dayOf = (iso: string) => new Date(iso).toLocaleDateString('sv-SE');
+  const pickRow = (l: LedgerLine, shift: boolean) => {
+    const n = new Set(sel);
+    if (shift && last != null) {
+      const a = rows.findIndex((r) => r.id === last), b = rows.findIndex((r) => r.id === l.id);
+      if (a >= 0 && b >= 0) for (let i = Math.min(a, b); i <= Math.max(a, b); i++) n.add(rows[i].id);
+    } else n.has(l.id) ? n.delete(l.id) : n.add(l.id);
+    setSel(n); setLast(l.id);
+  };
+  const fillBetween = () => {
+    const idx = rows.map((r, i) => (sel.has(r.id) ? i : -1)).filter((i) => i >= 0);
+    if (idx.length < 2) return;
+    setSel(new Set(rows.slice(idx[0], idx[idx.length - 1] + 1).map((r) => r.id)));
+  };
+  const byDates = () => setSel(new Set(rows.filter((r) => (!dFrom || dayOf(r.createdAt) >= dFrom) && (!dTo || dayOf(r.createdAt) <= dTo)).map((r) => r.id)));
+  const selection = { ids: [...sel] };
+  const lowSel = Math.min(...sel), highSel = Math.max(...sel);
+  const noteIds = c.docMode === 'delivery_note' ? data.open.filter((o) => o.docType === 'delivery_note' && !o.invoiceId && sel.size > 0 && o.id >= lowSel && o.id <= highSel).map((o) => o.id) : [];
+  const printSt = async () => {
+    setBusy(true);
+    try { await customersApi.printStatement(id, selection, deviceTerminal.get(), c.lang); toast.success(t('customers.printedOk')); }
+    catch (e: any) { toast.error(e?.response?.data?.code === 'NO_PRINTER' ? t('customers.noPrinter') : (e?.response?.data?.error || errMsg(e))); }
+    finally { setBusy(false); }
+  };
   const describe = (l: LedgerLine) => {
     if (l.kind === 'charge') return l.orderNo ? t('customers.sale', { n: l.orderNo }) : (l.note && !l.note.startsWith('rounding:') ? l.note : t('customers.opening'));
     if (l.kind === 'payment') return `${t('customers.payment')}${l.method ? ` · ${t(`payments.${l.method}`)}` : ''}`;
@@ -246,11 +306,37 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
 
       <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
         <div className="px-4 py-3 font-semibold text-gray-900 dark:text-gray-100 border-b border-gray-100 dark:border-gray-700">{t('customers.statement')}</div>
+        {rows.length > 0 && (
+          <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700 space-y-2 bg-gray-50 dark:bg-gray-900/40">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="text-xs text-gray-500">{t('customers.dateFrom')}<input type="date" className={`${field} !w-auto block`} value={dFrom} onChange={(e) => setDFrom(e.target.value)} /></label>
+              <label className="text-xs text-gray-500">{t('customers.dateTo')}<input type="date" className={`${field} !w-auto block`} value={dTo} onChange={(e) => setDTo(e.target.value)} /></label>
+              <button onClick={byDates} disabled={!dFrom && !dTo} className={`${btn} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 disabled:opacity-40`}>{t('customers.pickByDates')}</button>
+              <button onClick={() => setSel(new Set(rows.map((r) => r.id)))} className={`${btn} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100`}>{t('customers.selAll')}</button>
+            </div>
+            {sel.size > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t('customers.selectedN', { n: sel.size })}</span>
+                {sel.size >= 2 && <button onClick={fillBetween} className={`${btn} border border-brand-500 text-brand-700 dark:text-brand-300`}>{t('customers.fillBetween')}</button>}
+                <button onClick={() => setSel(new Set())} className={`${btn} text-gray-600 dark:text-gray-300`}>{t('customers.clearSel')}</button>
+              </div>
+            )}
+            {sel.size > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <button disabled={busy} onClick={printSt} className={`${btn} bg-brand-500 text-white flex items-center gap-2 disabled:opacity-50`}><Printer className="w-5 h-5" />{t('customers.printStatement')}</button>
+                <button onClick={() => setDlg('send')} className={`${btn} bg-sky-600 text-white flex items-center gap-2`}><Send className="w-5 h-5" />{t('customers.sendStatement')}</button>
+                {c.docMode === 'delivery_note' && <button disabled={noteIds.length === 0} title={noteIds.length === 0 ? t('customers.noNotes') : t('customers.consolidatedHelp')} onClick={() => setDlg('settle')} className={`${btn} bg-green-600 text-white flex items-center gap-2 disabled:opacity-40`}><FileStack className="w-5 h-5" />{t('customers.consolidated')}</button>}
+              </div>
+            )}
+            <p className="text-xs text-gray-500">{t('customers.statementNote')}</p>
+          </div>
+        )}
         {data.ledger.length === 0 && <div className="p-6 text-center text-gray-500">{t('customers.noMovements')}</div>}
         {data.ledger.length > 0 && (
           <div className="divide-y divide-gray-100 dark:divide-gray-700">
             {data.ledger.map((l) => (
-              <div key={l.id} className="flex items-start gap-3 px-4 py-3 text-gray-900 dark:text-gray-100">
+              <div key={l.id} className={`flex items-start gap-3 px-4 py-3 text-gray-900 dark:text-gray-100 ${sel.has(l.id) ? 'bg-brand-50 dark:bg-brand-900/20' : ''}`}>
+                <input type="checkbox" aria-label={t('customers.selectRows')} className="w-6 h-6 mt-1 shrink-0 accent-brand-500" checked={sel.has(l.id)} onChange={() => undefined} onClick={(e) => pickRow(l, e.shiftKey)} />
                 <div className="flex-1 min-w-0">
                   <div className="font-medium break-words">{describe(l)}</div>
                   <div className="text-xs text-gray-500 break-words">
@@ -271,7 +357,8 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
         )}
       </div>
       {dlg === 'edit' && <CustomerForm customer={c} onClose={() => setDlg(null)} onSaved={refresh} />}
-      {dlg === 'settle' && <SettleModal customer={c} open={data.open} onClose={() => setDlg(null)} onDone={refresh} />}
+      {dlg === 'settle' && <SettleModal customer={c} open={data.open} initial={noteIds.length ? noteIds : undefined} onClose={() => setDlg(null)} onDone={() => { setSel(new Set()); refresh(); }} />}
+      {dlg === 'send' && <SendStatementModal customer={c} selection={selection} onClose={() => setDlg(null)} />}
       {dlg === 'adjust' && <AdjustModal customer={c} onClose={() => setDlg(null)} onDone={refresh} />}
     </div>
   );
