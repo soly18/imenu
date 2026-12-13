@@ -574,6 +574,8 @@ async function upgrades(conn: any) {
   }
   if (!(await columnExists(conn, 'menu_groups', 'parent_id'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN parent_id INT NULL, ADD INDEX idx_menu_groups_parent (parent_id)'); console.log('  ↑ menu_groups.parent_id added (groups can contain sub-groups)'); }
   if (!(await columnExists(conn, 'devices', 'serial'))) { await conn.execute("ALTER TABLE devices ADD COLUMN serial VARCHAR(80) NULL, ADD COLUMN android_id VARCHAR(64) NULL, ADD COLUMN model VARCHAR(100) NULL, ADD INDEX idx_devices_serial (branch_id, serial), ADD INDEX idx_devices_android (branch_id, android_id)"); console.log('  ↑ devices.serial / android_id / model added (a terminal keeps its record after a reinstall)'); }
+  if (!(await columnExists(conn, 'branches', 'rounding_step'))) { await conn.execute('ALTER TABLE branches ADD COLUMN rounding_step DECIMAL(4,2) NOT NULL DEFAULT 0.01'); console.log('  ↑ branches.rounding_step added (round the bill to 0.10 / 0.50 / 1.00)'); }
+  if (!(await columnExists(conn, 'orders', 'rounding_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN rounding_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.rounding_total added'); }
   if (!(await columnExists(conn, 'menu_groups', 'vat_share'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN vat_share DECIMAL(5,2) NULL'); console.log('  ↑ menu_groups.vat_share added'); }
   // General ("open") items have no menu item, and each line remembers its own VAT rate (0 = exempt: vegetables, fruit…)
   { const [c]: any = await conn.execute("SELECT IS_NULLABLE AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'order_items' AND column_name = 'menu_item_id'");

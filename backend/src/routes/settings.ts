@@ -22,6 +22,24 @@ router.put('/tips', authenticate, requireRole('admin', 'manager'), async (req: A
   return res.json({ success: true });
 });
 
+// GET /api/settings/rounding — the bill is rounded to this step (0.01 = no rounding)
+export const ROUNDING_STEPS = [0.01, 0.05, 0.1, 0.5, 1];
+router.get('/rounding', authenticate, async (req: AuthRequest, res: Response) => {
+  const [[r]]: any = await pool.execute('SELECT rounding_step AS step FROM branches WHERE id = ?', [req.user!.branchId]);
+  return res.json({ step: Number(r?.step ?? 0.01) });
+});
+// PUT /api/settings/rounding { step }
+router.put('/rounding', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const step = Number(req.body?.step);
+  if (!ROUNDING_STEPS.includes(step)) return res.status(400).json({ code: 'BAD_STEP' });
+  await pool.execute('UPDATE branches SET rounding_step = ? WHERE id = ?', [step, req.user!.branchId]);
+  // open orders pick the new rule up the next time they change; re-total them now so the till and the bill agree
+  const [open]: any = await pool.execute("SELECT id FROM orders WHERE branch_id = ? AND status IN ('open','sent')", [req.user!.branchId]);
+  const { recalcOrderTotals } = await import('./orders');
+  for (const o of open) await recalcOrderTotals(o.id);
+  return res.json({ success: true });
+});
+
 // GET /api/settings/tip-values — the tip buttons of the Pay window (any signed-in user)
 router.get('/tip-values', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute('SELECT id, type, value FROM tip_values WHERE branch_id = ? AND is_active = 1 ORDER BY sort_order, value', [req.user!.branchId]);

@@ -91,6 +91,8 @@ export const vatApi = {
 
 export const settingsApi = {
   tips: () => api.get<TipSettings>('/settings/tips').then(r => r.data),
+  rounding: () => api.get<{ step: number }>('/settings/rounding').then(r => r.data),
+  saveRounding: (step: number) => api.put('/settings/rounding', { step }).then(r => r.data),
   saveTips: (d: TipSettings) => api.put('/settings/tips', d).then(r => r.data),
   tipValues: () => api.get<{ id: number; type: 'percent' | 'fixed'; value: number }[]>('/settings/tip-values').then(r => r.data),
   saveTipValues: (values: { type: 'percent' | 'fixed'; value: number }[]) => api.put('/settings/tip-values', { values }).then(r => r.data),

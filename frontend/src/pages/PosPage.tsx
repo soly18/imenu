@@ -154,7 +154,7 @@ export default function PosPage() {
     const on = () => { if (mq.matches) setCartOpen(false); };
     mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
   }, []);
-  const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, subtotal, tableLabel, setTable } = usePosStore();
+  const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, roundingTotal, subtotal, tableLabel, setTable } = usePosStore();
   const employee = useAuthStore((s) => s.employee);
   const { data: board = [] } = useQuery({ queryKey: ['open-orders'], queryFn: ordersApi.board, refetchInterval: 6000 });
   const others = board.filter((o: any) => ['open', 'sent'].includes(o.status) && o.id !== orderId && o.itemCount > 0);
@@ -175,7 +175,7 @@ export default function PosPage() {
       try {
         const o: any = await ordersApi.get(id);
         if (['open', 'sent'].includes(o.status)) {
-          setOrderId(id); setItems(o.items); setDiscounts(o.discounts || [], Number(o.discountTotal) || 0, Number(o.lineDiscountTotal) || 0);
+          setOrderId(id); setItems(o.items); setDiscounts(o.discounts || [], Number(o.discountTotal) || 0, Number(o.lineDiscountTotal) || 0, Number(o.roundingTotal) || 0);
           if (o.tableId) setTable(o.tableId, o.tableLabel ?? ''); else setTable(null as any, null as any);
         }
         else toast.error(t('pos.orderClosed'));
@@ -246,7 +246,7 @@ export default function PosPage() {
     try {
       const o: any = await ordersApi.get(id);
       if (!['open', 'sent'].includes(o.status)) { toast.error(t('pos.orderClosed')); qc.invalidateQueries({ queryKey: ['open-orders'] }); return; }
-      setOrderId(id); setItems(o.items); setDiscounts(o.discounts || [], Number(o.discountTotal) || 0, Number(o.lineDiscountTotal) || 0);
+      setOrderId(id); setItems(o.items); setDiscounts(o.discounts || [], Number(o.discountTotal) || 0, Number(o.lineDiscountTotal) || 0, Number(o.roundingTotal) || 0);
       if (o.tableId) setTable(o.tableId, o.tableLabel ?? ''); else setTable(null as any, null as any);
     } catch { toast.error(t('common.error')); }
   };
@@ -255,7 +255,7 @@ export default function PosPage() {
     qc.invalidateQueries({ queryKey: ['open-orders'] });
     const order: any = await ordersApi.get(id);
     setItems(order.items);
-    setDiscounts(order.discounts || [], Number(order.discountTotal) || 0, Number(order.lineDiscountTotal) || 0);
+    setDiscounts(order.discounts || [], Number(order.discountTotal) || 0, Number(order.lineDiscountTotal) || 0, Number(order.roundingTotal) || 0);
   };
 
   const [editing, setEditing] = useState<{ line: any; groups: any[] } | null>(null);
@@ -315,7 +315,7 @@ export default function PosPage() {
 
   const sub = subtotal();
   const orderDiscount = Math.max(0, discountTotal - lineDiscountTotal);
-  const total = Math.max(0, Math.round((sub - discountTotal) * 100) / 100);
+  const total = Math.max(0, Math.round((sub - discountTotal + roundingTotal) * 100) / 100);
 
   return (
     <div className="flex h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)] overflow-hidden">
@@ -500,6 +500,12 @@ export default function PosPage() {
               ➕ {t('pos.generalBtn')}
             </button>
           </div>
+          {roundingTotal !== 0 && (
+            <div className="flex justify-between text-sm text-gray-500 dark:text-gray-400">
+              <span>{t('pos.rounding')}</span>
+              <bdi dir="ltr">{roundingTotal > 0 ? '+' : '−'}₪{Math.abs(roundingTotal).toFixed(2)}</bdi>
+            </div>
+          )}
           <div className="flex justify-between font-bold text-lg">
             <span>{t('pos.total')}</span>
             <span className="text-brand-600 dark:text-brand-400">₪{total.toFixed(2)}</span>

@@ -44,6 +44,7 @@
     "zReport": "Z Report"
   },
   "pos": {
+    "rounding": "Rounding",
     "title": "POS",
     "newOrder": "New Order",
     "sendToKitchen": "Send to Kitchen",
@@ -850,5 +851,6 @@
     "older": "Older",
     "newer": "Newer",
     "close": "Close"
-  }
+  },
+  "rounding": {"title": "Bill rounding", "help": "The bill total is rounded to the nearest step. A separate \"Rounding\" line shows on the bill and the documents.", "none": "No rounding"}
 }

@@ -195,7 +195,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   );
 
   const o = orders[0];
-  return res.json({ ...o, orderNumber: o.seq ? String(o.seq) : o.order_number, openedAt: o.opened_at, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), lineDiscountTotal: Number(o.line_discount_total || 0), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
+  return res.json({ ...o, orderNumber: o.seq ? String(o.seq) : o.order_number, openedAt: o.opened_at, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), roundingTotal: Number(o.rounding_total || 0), lineDiscountTotal: Number(o.line_discount_total || 0), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
 });
 
 // POST /api/orders  (open new order)
@@ -611,6 +611,7 @@ const insertChoice = (orderItemId: number, o: any) => pool.execute(
   'INSERT INTO order_item_choices (order_item_id, choice_id, name_primary, extra_price, slices, slice_total) VALUES (?, ?, ?, ?, ?, ?)',
   [orderItemId, o.id, o.name_primary, o.extra_price, o.slices ?? null, o.slice_total ?? null]);
 
+export const recalcOrderTotals = (orderId: string | number) => recalcOrder(orderId);
 async function recalcOrder(orderId: string | number) {
   const [lines]: any = await pool.execute(
     `SELECT oi.id, oi.total_price + COALESCE(ex.extras, 0) * oi.quantity AS gross, COALESCE(oi.vat_rate, mi.vat_rate, 0) AS rate, oi.discount_type AS dtype, oi.discount_value AS dvalue
@@ -646,12 +647,17 @@ async function recalcOrder(orderId: string | number) {
   orderDisc = round2(Math.min(orderDisc, base));
 
   const discount = round2(lineDisc + orderDisc);
-  const total = round2(subtotal - discount);
+  const exact = round2(subtotal - discount);
+  // 3) round the bill to the branch's step (0.10 / 0.50 / 1.00), to the nearest value
+  const [[br]]: any = await pool.execute('SELECT b.rounding_step AS step FROM orders o JOIN branches b ON b.id = o.branch_id WHERE o.id = ?', [orderId]);
+  const step = Number(br?.step) > 0.011 ? Number(br.step) : 0;
+  const total = step && exact > 0 ? round2(Math.round(exact / step + 1e-9) * step) : exact;
+  const rounding = round2(total - exact);
   const vat = base > 0 ? round2(vatIncluded * (total / base)) : 0;
 
   await pool.execute(
-    `UPDATE orders SET subtotal = ?, line_discount_total = ?, discount_total = ?, vat_total = ?, total = ? WHERE id = ?`,
-    [subtotal, lineDisc, discount, vat, total, orderId]
+    `UPDATE orders SET subtotal = ?, line_discount_total = ?, discount_total = ?, rounding_total = ?, vat_total = ?, total = ? WHERE id = ?`,
+    [subtotal, lineDisc, discount, rounding, vat, total, orderId]
   );
 }
 

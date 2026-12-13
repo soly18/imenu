@@ -10,6 +10,7 @@ interface OrderDraft {
   items: OrderItem[];
   discounts: OrderDiscount[];
   discountTotal: number;
+  roundingTotal: number;
   lineDiscountTotal: number;
 }
 
@@ -17,7 +18,7 @@ interface PosState extends OrderDraft {
   setOrderId: (id: number) => void;
   setTable: (tableId: number, label: string) => void;
   setItems: (items: OrderItem[]) => void;
-  setDiscounts: (discounts: OrderDiscount[], discountTotal: number, lineDiscountTotal?: number) => void;
+  setDiscounts: (discounts: OrderDiscount[], discountTotal: number, lineDiscountTotal?: number, roundingTotal?: number) => void;
   addItem: (item: OrderItem) => void;
   removeItem: (itemId: number) => void;
   updateQuantity: (itemId: number, qty: number) => void;
@@ -35,6 +36,7 @@ const EMPTY: OrderDraft = {
   items: [],
   discounts: [],
   discountTotal: 0,
+  roundingTotal: 0,
   lineDiscountTotal: 0,
 };
 
@@ -45,7 +47,7 @@ export const usePosStore = create<PosState>()((set, get) => ({
   setTable: (tableId, tableLabel) => set({ tableId, tableLabel }),
 
   setItems: (items) => set({ items }),
-  setDiscounts: (discounts, discountTotal, lineDiscountTotal = 0) => set({ discounts, discountTotal, lineDiscountTotal }),
+  setDiscounts: (discounts, discountTotal, lineDiscountTotal = 0, roundingTotal = 0) => set({ discounts, discountTotal, lineDiscountTotal, roundingTotal }),
 
   addItem: (item) => set((s) => {
     const existing = s.items.find(i => i.menuItemId === item.menuItemId && !i.choices?.length);

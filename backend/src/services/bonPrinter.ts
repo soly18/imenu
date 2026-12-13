@@ -54,7 +54,7 @@ function mixedRuns(txt: string, x: number, anchor: string, size: number, bold: n
 const RTL = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]!));
 
-const NUM = /^-?[\d,]*\.?\d*$/;       // "1234.50", "-69.50", "18"
+const NUM = /^[-+]?[\d,]*\.?\d*$/;       // "1234.50", "-69.50", "+0.10", "18"
 const INT_ZONE = 112, FRAC_ZONE = 66;    // px left of the point (up to ~5 digits) and from the point on (".50", even in big type)
 
 export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; tail?: string; rule?: boolean; pizza?: { n: number; marks: { slices: number[]; glyph: number }[] }; glyphs?: number[]; align?: 'start' | 'center' | 'end' };

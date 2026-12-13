@@ -75,6 +75,33 @@ function TipButtons() {
   );
 }
 
+const ROUND_STEPS = [0.01, 0.1, 0.5, 1];
+function RoundingSetting() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ['rounding'], queryFn: settingsApi.rounding });
+  const save = useMutation({
+    mutationFn: (step: number) => settingsApi.saveRounding(step),
+    onSuccess: () => { toast.success(t('common.save')); qc.invalidateQueries({ queryKey: ['rounding'] }); },
+    onError: () => toast.error(t('common.error')),
+  });
+  const cur = data?.step ?? 0.01;
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 space-y-3 max-w-xl">
+      <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('rounding.title')}</h2>
+      <p className="text-sm text-gray-500 dark:text-gray-400">{t('rounding.help')}</p>
+      <div className="flex flex-wrap gap-2">
+        {ROUND_STEPS.map((v) => (
+          <button key={v} type="button" aria-pressed={cur === v} disabled={save.isPending} onClick={() => save.mutate(v)}
+            className={`min-h-[48px] min-w-[84px] px-4 rounded-xl border-2 font-semibold ${cur === v ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>
+            {v === 0.01 ? t('rounding.none') : v === 1 ? '1.00' : v.toFixed(2)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function TipSettingsEditor() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -92,6 +119,7 @@ export default function TipSettingsEditor() {
   return (
     <div className="space-y-4">
     <TipButtons />
+    <RoundingSetting />
     <VatRates />
     <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 space-y-4 max-w-xl">
       <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('tipSplit.title')}</h2>
