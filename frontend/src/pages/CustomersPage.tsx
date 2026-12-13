@@ -41,6 +41,12 @@ function BalanceText({ v, lng }: { v: number; lng: string }) {
   return <span className={`font-bold ${v > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`} dir="ltr">{fmtMoney(Math.abs(v), lng)} <span className="text-xs font-medium">{v > 0 ? t('customers.owes') : t('customers.inCredit')}</span></span>;
 }
 
+/** A labelled field. Defined at the top level on purpose: inside the form it would be a new component on every keystroke and the input would lose focus. */
+function L({ k, children }: { k: string; children: React.ReactNode }) {
+  const { t } = useTranslation();
+  return <label className="block text-sm"><span className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t(`customers.${k}`)}</span>{children}</label>;
+}
+
 // ── create / edit ───────────────────────────────────────────────────────
 function CustomerForm({ customer, onClose, onSaved }: { customer?: Customer; onClose: () => void; onSaved: (c: Customer) => void }) {
   const { t, i18n } = useTranslation();
@@ -56,7 +62,6 @@ function CustomerForm({ customer, onClose, onSaved }: { customer?: Customer; onC
     onError: (e) => toast.error(err(e)),
   });
   const lock = !!customer && customer.openCount > 0;
-  const L = ({ k, children }: { k: string; children: React.ReactNode }) => <label className="block text-sm"><span className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t(`customers.${k}`)}</span>{children}</label>;
   return (
     <Modal title={t(customer ? 'customers.edit' : 'customers.new')} onClose={onClose}>
       <div className="space-y-3">
