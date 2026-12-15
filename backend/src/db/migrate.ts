@@ -580,6 +580,11 @@ async function upgrades(conn: any) {
                             ['smtp_user', 'VARCHAR(150) NULL'], ['smtp_pass', 'VARCHAR(200) NULL'], ['mail_from', 'VARCHAR(150) NULL']] as const) {
     if (!(await columnExists(conn, 'messaging_settings', col))) { await conn.execute(`ALTER TABLE messaging_settings ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ messaging_settings.${col} added`); }
   }
+  // Publishing pages (statements) to a website folder over FTP/FTPS, so a message can carry a link without the app itself being on the internet
+  for (const [col, ddl] of [['ftp_on', 'TINYINT(1) NOT NULL DEFAULT 0'], ['ftp_host', 'VARCHAR(150) NULL'], ['ftp_port', 'INT NOT NULL DEFAULT 21'], ['ftp_secure', 'TINYINT(1) NOT NULL DEFAULT 0'], ['ftp_self_signed', 'TINYINT(1) NOT NULL DEFAULT 0'],
+                            ['ftp_user', 'VARCHAR(150) NULL'], ['ftp_pass', 'VARCHAR(200) NULL'], ['ftp_dir', 'VARCHAR(200) NULL'], ['ftp_url', 'VARCHAR(200) NULL'], ['ftp_keep_days', 'INT NOT NULL DEFAULT 14']] as const) {
+    if (!(await columnExists(conn, 'messaging_settings', col))) { await conn.execute(`ALTER TABLE messaging_settings ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ messaging_settings.${col} added`); }
+  }
   await conn.execute(`CREATE TABLE IF NOT EXISTS customer_statements (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     branch_id   INT NOT NULL,

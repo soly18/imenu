@@ -234,7 +234,8 @@ export interface DocSettings {
   terminals: { id: number; name: string; map: Partial<Record<DocType, number>> }[];
   business: { name: string; legalName: string; taxId: string; address: string; phone: string; email: string; footer: string };
 }
-export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; waFrom: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string; mail?: MailSettings }
+export interface MessagingSettings { baseUrl: string; authHeader: string; apiKey: string; username: string; password: string; sender: string; waFrom: string; smsOn: boolean; smsPath: string; smsBody: string; waOn: boolean; waPath: string; waBody: string; publicUrl: string; mail?: MailSettings; ftp?: FtpSettings }
+export interface FtpSettings { ftpOn: boolean; ftpHost: string; ftpPort: number; ftpSecure: boolean; ftpSelfSigned: boolean; ftpUser: string; ftpPass: string; ftpDir: string; ftpUrl: string; ftpKeepDays: number }
 export interface MailSettings { mailOn: boolean; smtpHost: string; smtpPort: number; smtpSecure: boolean; smtpUser: string; smtpPass: string; mailFrom: string }
 export const documentsApi = {
   settings: () => api.get<DocSettings>('/documents/settings').then(r => r.data),
@@ -242,6 +243,7 @@ export const documentsApi = {
   messaging: () => api.get<MessagingSettings & { defaults: Partial<MessagingSettings> }>('/documents/messaging').then(r => r.data),
   saveMessaging: (d: Partial<MessagingSettings>) => api.put('/documents/messaging', d).then(r => r.data),
   testMessaging: (channel: 'sms' | 'whatsapp', phone: string) => api.post<{ ok: boolean; status: number; response: string }>('/documents/messaging/test', { channel, phone }).then(r => r.data),
+  testFtp: () => api.post<{ ok: boolean; response: string }>('/documents/messaging/test', { channel: 'ftp' }).then(r => r.data),
   testEmail: (to: string) => api.post<{ ok: boolean; response: string }>('/documents/messaging/test', { channel: 'email', to }).then(r => r.data),
   list: (orderId: number) => api.get<{ id: number; type: DocType; number: number; customerName: string | null; customerPhone: string | null; total: number; sent: number }[]>('/documents', { params: { orderId } }).then(r => r.data),
   issue: (d: { orderId: number; type: DocType; lang: string; customer?: { name?: string; taxId?: string; phone?: string } }) => api.post<{ id: number; number: number }>('/documents', d).then(r => r.data),

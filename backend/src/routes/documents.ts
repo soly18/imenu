@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { resolvePrinter, DOC_TYPES, REPORT_TYPES, PRINTABLE_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money } from '../services/documents';
+import { loadFtp, publishPage } from '../services/ftpPublish';
 import { loadSettings, loadMail, sendEmail, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
 const router = Router();
@@ -53,6 +54,18 @@ router.put('/settings', authenticate, MGR, async (req: AuthRequest, res: Respons
   return res.json({ success: true });
 });
 
+async function saveFtp(b: number, f: any) {
+  const cur = await loadFtp(b);
+  const pass = typeof f.ftpPass === 'string' && !f.ftpPass.startsWith('••••') ? f.ftpPass : cur.ftpPass;
+  const url = String(f.ftpUrl || '').trim().replace(/\/+$/, '');
+  if (url && !/^https?:\/\//i.test(url)) throw new Error('BAD_URL');
+  await pool.execute(
+    `INSERT INTO messaging_settings (branch_id, ftp_on, ftp_host, ftp_port, ftp_secure, ftp_self_signed, ftp_user, ftp_pass, ftp_dir, ftp_url, ftp_keep_days) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE ftp_on=VALUES(ftp_on), ftp_host=VALUES(ftp_host), ftp_port=VALUES(ftp_port), ftp_secure=VALUES(ftp_secure), ftp_self_signed=VALUES(ftp_self_signed), ftp_user=VALUES(ftp_user), ftp_pass=VALUES(ftp_pass), ftp_dir=VALUES(ftp_dir), ftp_url=VALUES(ftp_url), ftp_keep_days=VALUES(ftp_keep_days)`,
+    [b, f.ftpOn ? 1 : 0, String(f.ftpHost || '').trim().slice(0, 150), Math.max(1, Math.min(65535, Number(f.ftpPort) || 21)), f.ftpSecure ? 1 : 0, f.ftpSelfSigned ? 1 : 0, String(f.ftpUser || '').trim().slice(0, 150), pass.slice(0, 200),
+     String(f.ftpDir || '/').trim().slice(0, 200), url.slice(0, 200), Math.max(1, Math.min(365, Number(f.ftpKeepDays) || 14))]);
+}
+
 async function saveMail(b: number, m: any) {
   const cur = await loadMail(b);
   const pass = typeof m.smtpPass === 'string' && !m.smtpPass.startsWith('••••') ? m.smtpPass : cur.smtpPass;
@@ -67,11 +80,13 @@ async function saveMail(b: number, m: any) {
 router.get('/messaging', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const s = await loadSettings(req.user!.branchId);
   const mail = await loadMail(req.user!.branchId);
-  return res.json({ mail: { ...mail, smtpPass: mail.smtpPass ? '••••' : '' }, defaults: { baseUrl: DEFAULT_BASE_URL, authHeader: 'APIKey', smsPath: '/api/v1/SmsApi/SendSms', smsBody: DEFAULT_SMS_BODY, waPath: DEFAULT_WA_PATH, waBody: DEFAULT_WA_BODY }, ...s, apiKey: s.apiKey ? '••••' + s.apiKey.slice(-4) : '', password: s.password ? '••••' : '', hasApiKey: !!s.apiKey });
+  const ftpS = await loadFtp(req.user!.branchId);
+  return res.json({ ftp: { ...ftpS, ftpPass: ftpS.ftpPass ? '••••' : '' }, mail: { ...mail, smtpPass: mail.smtpPass ? '••••' : '' }, defaults: { baseUrl: DEFAULT_BASE_URL, authHeader: 'APIKey', smsPath: '/api/v1/SmsApi/SendSms', smsBody: DEFAULT_SMS_BODY, waPath: DEFAULT_WA_PATH, waBody: DEFAULT_WA_BODY }, ...s, apiKey: s.apiKey ? '••••' + s.apiKey.slice(-4) : '', password: s.password ? '••••' : '', hasApiKey: !!s.apiKey });
 });
 router.put('/messaging', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const b = req.user!.branchId, x = req.body || {}, cur = await loadSettings(b);
   if (x.mail) await saveMail(b, x.mail);
+  if (x.ftp) { try { await saveFtp(b, x.ftp); } catch { return res.status(400).json({ code: 'BAD_URL' }); } }
   const secret = (nv: any, old: string) => (typeof nv === 'string' && !nv.startsWith('••••') ? nv.trim() : old);
   const base = String(x.baseUrl || cur.baseUrl).trim();
   if (!/^https?:\/\//i.test(base)) return res.status(400).json({ code: 'BAD_URL' });
@@ -85,6 +100,11 @@ router.put('/messaging', authenticate, MGR, async (req: AuthRequest, res: Respon
   return res.json({ success: true });
 });
 router.post('/messaging/test', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  if (req.body?.channel === 'ftp') {
+    const name = require('crypto').randomBytes(16).toString('hex') + '.html';
+    const r = await publishPage(req.user!.branchId, name, '<!doctype html><meta charset="utf-8"><title>iMenu</title><p style="font-family:sans-serif">iMenu test ✔</p>');
+    return res.json({ ok: r.ok, response: r.ok ? `${r.url}` : r.response });
+  }
   if (req.body?.channel === 'email') return res.json(await sendEmail(req.user!.branchId, String(req.body?.to || ''), 'iMenu test', '<p>iMenu test ✔</p>', 'iMenu test ✔'));
   const ch: Channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
   const r = await sendMessage(req.user!.branchId, ch, String(req.body?.phone || ''), 'iMenu test ✔', 'https://example.com');

@@ -773,7 +773,20 @@
     "smtpPass": "סיסמה",
     "mailFrom": "כתובת השולח",
     "testEmail": "בדיקת אימייל",
-    "emailTo": "כתובת לבדיקה"
+    "emailTo": "כתובת לבדיקה",
+    "ftpHead": "פרסום כרטסות באתר (FTP)",
+    "ftpHelp": "כשהאפליקציה אינה זמינה באינטרנט, כל כרטסת נשלחת כעמוד לתיקיית האתר, וב-SMS/WhatsApp נשלח קישור אליו. לא מעלים אליו שום דבר אחר.",
+    "ftpOn": "פרסום דרך FTP פעיל",
+    "ftpHost": "שרת FTP",
+    "ftpPort": "פורט",
+    "ftpUser": "שם משתמש",
+    "ftpPass": "סיסמה",
+    "ftpDir": "תיקייה בשרת (למשל /statements)",
+    "ftpUrl": "הכתובת הציבורית של התיקייה (למשל https://analyzadata.co.il/statements)",
+    "ftpSecure": "FTPS (הצפנה)",
+    "ftpSelf": "אישור SSL לא חתום (עצמי)",
+    "ftpKeep": "ימים עד מחיקת קבצים ישנים",
+    "testFtp": "בדיקת FTP"
   },
   "search": {
     "title": "חיפוש הזמנות",

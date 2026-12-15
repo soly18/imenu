@@ -115,6 +115,12 @@ function Messaging() {
   const mono = `${inp} font-mono text-sm`;
   const mail = m.mail || { mailOn: false, smtpHost: '', smtpPort: 587, smtpSecure: false, smtpUser: '', smtpPass: '', mailFrom: '' };
   const setMail = (patch: Partial<typeof mail>) => set({ mail: { ...mail, ...patch } });
+  const ftp = m.ftp || { ftpOn: false, ftpHost: '', ftpPort: 21, ftpSecure: false, ftpSelfSigned: false, ftpUser: '', ftpPass: '', ftpDir: '/', ftpUrl: '', ftpKeepDays: 14 };
+  const setFtp = (patch: Partial<typeof ftp>) => set({ ftp: { ...ftp, ...patch } });
+  const testFtp = async () => {
+    setResult('…');
+    try { await documentsApi.saveMessaging(m); const r = await documentsApi.testFtp(); setResult(`${r.ok ? '✅' : '❌'} ${r.response}`); } catch { setResult('❌ ' + t('common.error')); }
+  };
   const testMail = async () => {
     setResult('…');
     try { await documentsApi.saveMessaging(m); const r = await documentsApi.testEmail(mailTo); setResult(`${r.ok ? '✅' : '❌'} ${r.response}`); } catch { setResult('❌ ' + t('common.error')); }
@@ -159,6 +165,23 @@ function Messaging() {
           <input className={`${inp} !w-56`} dir="ltr" inputMode="email" placeholder={t('docs.emailTo')} value={mailTo} onChange={(e) => setMailTo(e.target.value)} />
           <button className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100 disabled:opacity-40" disabled={!mailTo} onClick={testMail}>{t('docs.testEmail')}</button>
         </div>
+      </div>
+      <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+        <Check on={ftp.ftpOn} set={(v) => setFtp({ ftpOn: v })} label={t('docs.ftpOn')} />
+        <h3 className="font-semibold text-gray-900 dark:text-gray-100">{t('docs.ftpHead')}</h3>
+        <p className="text-xs text-gray-500">{t('docs.ftpHelp')}</p>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div><span className={lab}>{t('docs.ftpHost')}</span><input className={inp} dir="ltr" placeholder="ftp.example.com" value={ftp.ftpHost} onChange={(e) => setFtp({ ftpHost: e.target.value })} /></div>
+          <div><span className={lab}>{t('docs.ftpPort')}</span><input className={inp} dir="ltr" inputMode="numeric" value={ftp.ftpPort} onChange={(e) => setFtp({ ftpPort: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></div>
+          <div><span className={lab}>{t('docs.ftpUser')}</span><input className={inp} dir="ltr" autoComplete="off" value={ftp.ftpUser} onChange={(e) => setFtp({ ftpUser: e.target.value })} /></div>
+          <div><span className={lab}>{t('docs.ftpPass')}</span><input className={inp} dir="ltr" type="password" autoComplete="new-password" value={ftp.ftpPass} onChange={(e) => setFtp({ ftpPass: e.target.value })} /></div>
+          <div><span className={lab}>{t('docs.ftpDir')}</span><input className={inp} dir="ltr" placeholder="/statements" value={ftp.ftpDir} onChange={(e) => setFtp({ ftpDir: e.target.value })} /></div>
+          <div><span className={lab}>{t('docs.ftpKeep')}</span><input className={inp} dir="ltr" inputMode="numeric" value={ftp.ftpKeepDays} onChange={(e) => setFtp({ ftpKeepDays: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></div>
+        </div>
+        <div><span className={lab}>{t('docs.ftpUrl')}</span><input className={inp} dir="ltr" placeholder="https://analyzadata.co.il/statements" value={ftp.ftpUrl} onChange={(e) => setFtp({ ftpUrl: e.target.value })} /></div>
+        <Check on={ftp.ftpSecure} set={(v) => setFtp({ ftpSecure: v })} label={t('docs.ftpSecure')} />
+        {ftp.ftpSecure && <Check on={ftp.ftpSelfSigned} set={(v) => setFtp({ ftpSelfSigned: v })} label={t('docs.ftpSelf')} />}
+        <button className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100" onClick={testFtp}>{t('docs.testFtp')}</button>
       </div>
       {defaults && <button type="button" className="min-h-[44px] px-4 rounded-xl border border-amber-500 text-amber-700 dark:text-amber-300 font-semibold" onClick={() => set({ ...defaults })}>{t('docs.resetPulseem')}</button>}
       <p className="text-xs text-gray-400" dir="ltr">{'{{phone}} {{phoneIntl}} {{message}} {{link}} {{sender}} {{user}} {{pass}} {{ref}}'}</p>

@@ -5,6 +5,7 @@ import { listCustomers, getCustomer, statement, adjust, settle, SETTLE_METHODS }
 import { langOf, resolvePrinter } from '../services/documents';
 import { buildStatement, saveStatement, printStatement, statementHtml, statementSummary, statementTitle, StatementSelection } from '../services/statements';
 import { loadSettings, sendMessage, sendEmail, normalizePhone } from '../services/messaging';
+import { loadFtp, publishPage } from '../services/ftpPublish';
 
 const router = Router();
 export const publicStatementRouter = Router();
@@ -133,7 +134,13 @@ router.post('/:id(\\d+)/statement/send', authenticate, async (req: AuthRequest, 
     const snap = await buildStatement(b, id, selOf(req.body), req.body?.lang);
     const token = await saveStatement(b, id, snap, req.user!.employeeId);
     const base = (await loadSettings(b)).publicUrl || process.env.PUBLIC_URL || '';
-    const link = base ? `${base.replace(/\/+$/, '')}/s/${token}` : '';
+    let link = base ? `${base.replace(/\/+$/, '')}/s/${token}` : '';
+    // The app is not on the internet: put the page in the website folder (FTP) and send that link
+    if (!link && ch !== 'email' && (await loadFtp(b)).ftpOn) {
+      const up = await publishPage(b, `${token}.html`, statementHtml(snap));
+      if (!up.ok) return res.status(502).json({ success: false, response: `FTP: ${up.response}` });
+      link = up.url!;
+    }
     if (ch === 'email') {
       const r = await sendEmail(b, to, statementTitle(snap), statementHtml(snap, true), `${statementSummary(snap)}${link ? `\n${link}` : ''}`);
       return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });

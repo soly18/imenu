@@ -773,7 +773,20 @@
     "smtpPass": "Password",
     "mailFrom": "From address",
     "testEmail": "Test email",
-    "emailTo": "Address for the test"
+    "emailTo": "Address for the test",
+    "ftpHead": "Publish statements to a website (FTP)",
+    "ftpHelp": "When the app itself is not on the internet, each statement is uploaded as a page to a website folder and the SMS/WhatsApp carries the link. Nothing else is uploaded.",
+    "ftpOn": "FTP publishing is on",
+    "ftpHost": "FTP server",
+    "ftpPort": "Port",
+    "ftpUser": "User name",
+    "ftpPass": "Password",
+    "ftpDir": "Folder on the server (e.g. /statements)",
+    "ftpUrl": "Public address of that folder (e.g. https://analyzadata.co.il/statements)",
+    "ftpSecure": "FTPS (encrypted)",
+    "ftpSelf": "Accept a self-signed SSL certificate",
+    "ftpKeep": "Days before old files are deleted",
+    "testFtp": "Test FTP"
   },
   "search": {
     "title": "Search orders",
