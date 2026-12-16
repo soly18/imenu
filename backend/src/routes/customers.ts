@@ -134,13 +134,14 @@ router.post('/:id(\\d+)/statement/send', authenticate, async (req: AuthRequest, 
     const snap = await buildStatement(b, id, selOf(req.body), req.body?.lang);
     const token = await saveStatement(b, id, snap, req.user!.employeeId);
     const base = (await loadSettings(b)).publicUrl || process.env.PUBLIC_URL || '';
-    let link = base ? `${base.replace(/\/+$/, '')}/s/${token}` : '';
-    // The app is not on the internet: put the page in the website folder (FTP) and send that link
-    if (!link && ch !== 'email' && (await loadFtp(b)).ftpOn) {
+    // If FTP publishing is on, the app is not the one serving pages: the page goes to the website folder and that link is sent.
+    // (A Public URL is only right when the app itself is reachable at that address.)
+    let link = '';
+    if (ch !== 'email' && (await loadFtp(b)).ftpOn) {
       const up = await publishPage(b, `${token}.html`, statementHtml(snap));
       if (!up.ok) return res.status(502).json({ success: false, response: `FTP: ${up.response}` });
       link = up.url!;
-    }
+    } else if (base) link = `${base.replace(/\/+$/, '')}/s/${token}`;
     if (ch === 'email') {
       const r = await sendEmail(b, to, statementTitle(snap), statementHtml(snap, true), `${statementSummary(snap)}${link ? `\n${link}` : ''}`);
       return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
