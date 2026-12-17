@@ -161,8 +161,15 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
   const s = await loadSettings(b);
   // A link works only when the system has a public address; otherwise (a till on the local network) the message carries the document as text.
   const base = s.publicUrl || process.env.PUBLIC_URL || '';
-  const link = base ? `${base.replace(/\/+$/, '')}/d/${d.token}` : '';
   const snap = JSON.parse(d.snapshot);
+  // With FTP publishing on, the app is not the one serving pages: the document page goes to the website folder and that link is sent.
+  if ((ch === 'sms' && !s.smsOn) || (ch === 'whatsapp' && !s.waOn)) return res.status(502).json({ success: false, response: `${ch === 'sms' ? 'sms' : 'whatsapp'} sending is switched off (Back Office → Documents → Messaging)` });
+  let link = '';
+  if ((await loadFtp(b)).ftpOn) {
+    const up = await publishPage(b, `${d.token}.html`, docHtml(snap));
+    if (!up.ok) return res.status(502).json({ success: false, response: `FTP: ${up.response}` });
+    link = up.url!;
+  } else if (base) link = `${base.replace(/\/+$/, '')}/d/${d.token}`;
   const text = link ? `${snap.business.name}\n${docName(langOf(d.lang), d.doc_type)} ${d.seq} · ₪${money(Number(d.total))}\n${link}` : docSummary(snap);
   const r = await sendMessage(b, ch, ph.local, text, link);
   await pool.execute('INSERT INTO document_messages (document_id, channel, phone, status, response) VALUES (?,?,?,?,?)', [d.id, ch, ph.local, r.ok ? 'sent' : 'failed', r.response.slice(0, 500)]);

@@ -136,6 +136,8 @@ router.post('/:id(\\d+)/statement/send', authenticate, async (req: AuthRequest, 
     const base = (await loadSettings(b)).publicUrl || process.env.PUBLIC_URL || '';
     // If FTP publishing is on, the app is not the one serving pages: the page goes to the website folder and that link is sent.
     // (A Public URL is only right when the app itself is reachable at that address.)
+    const cfg = await loadSettings(b);
+    if ((ch === 'sms' && !cfg.smsOn) || (ch === 'whatsapp' && !cfg.waOn)) return res.status(502).json({ success: false, response: `${ch} sending is switched off (Back Office → Documents → Messaging)` });
     let link = '';
     if (ch !== 'email' && (await loadFtp(b)).ftpOn) {
       const up = await publishPage(b, `${token}.html`, statementHtml(snap));
