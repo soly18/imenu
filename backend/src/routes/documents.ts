@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
-import { resolvePrinter, DOC_TYPES, REPORT_TYPES, PRINTABLE_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money } from '../services/documents';
+import { resolvePrinter, DOC_TYPES, REPORT_TYPES, PRINTABLE_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money, MARK } from '../services/documents';
 import { loadFtp, publishPage } from '../services/ftpPublish';
 import { loadSettings, loadMail, sendEmail, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
@@ -164,14 +164,22 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
   const snap = JSON.parse(d.snapshot);
   // With FTP publishing on, the app is not the one serving pages: the document page goes to the website folder and that link is sent.
   if ((ch === 'sms' && !s.smsOn) || (ch === 'whatsapp' && !s.waOn)) return res.status(502).json({ success: false, response: `${ch === 'sms' ? 'sms' : 'whatsapp'} sending is switched off (Back Office → Documents → Messaging)` });
+  // The same rule as on paper: the first time a document leaves the system (printed OR sent) it is the ORIGINAL, every time after that a COPY.
+  const [claim]: any = await pool.execute('UPDATE documents SET original_printed_at = NOW() WHERE id = ? AND original_printed_at IS NULL', [d.id]);
+  const claimed = claim.affectedRows === 1, mark = claimed ? 'original' : 'copy';
+  const giveBack = async () => { if (claimed) await pool.execute('UPDATE documents SET original_printed_at = NULL WHERE id = ?', [d.id]); };
   let link = '';
   if ((await loadFtp(b)).ftpOn) {
-    const up = await publishPage(b, `${d.token}.html`, docHtml(snap));
-    if (!up.ok) return res.status(502).json({ success: false, response: `FTP: ${up.response}` });
+    // the original keeps its link for good; a copy gets a link of its own, so a later copy never changes what the customer already holds
+    const file = claimed ? d.token : require('crypto').randomBytes(16).toString('hex');
+    const up = await publishPage(b, `${file}.html`, docHtml(snap, mark));
+    if (!up.ok) { await giveBack(); return res.status(502).json({ success: false, response: `FTP: ${up.response}` }); }
     link = up.url!;
   } else if (base) link = `${base.replace(/\/+$/, '')}/d/${d.token}`;
-  const text = link ? `${snap.business.name}\n${docName(langOf(d.lang), d.doc_type)} ${d.seq} · ₪${money(Number(d.total))}\n${link}` : docSummary(snap);
+  const markName = MARK[langOf(d.lang)][mark];
+  const text = link ? `${snap.business.name}\n${docName(langOf(d.lang), d.doc_type)} ${d.seq} · ₪${money(Number(d.total))} · ${markName}\n${link}` : `${docSummary(snap)}\n${markName}`;
   const r = await sendMessage(b, ch, ph.local, text, link);
+  if (!r.ok) await giveBack();
   await pool.execute('INSERT INTO document_messages (document_id, channel, phone, status, response) VALUES (?,?,?,?,?)', [d.id, ch, ph.local, r.ok ? 'sent' : 'failed', r.response.slice(0, 500)]);
   if (r.ok) await pool.execute('UPDATE documents SET customer_phone = COALESCE(customer_phone, ?) WHERE id = ?', [ph.local, d.id]);
   return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
