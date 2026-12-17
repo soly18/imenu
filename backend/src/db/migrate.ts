@@ -601,6 +601,15 @@ async function upgrades(conn: any) {
                             ['doc_mode', "VARCHAR(20) NOT NULL DEFAULT 'delivery_note'"], ['lang', "VARCHAR(5) NOT NULL DEFAULT 'he'"]] as const) {
     if (!(await columnExists(conn, 'tab_clients', col))) { await conn.execute(`ALTER TABLE tab_clients ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ tab_clients.${col} added`); }
   }
+  await conn.execute(`CREATE TABLE IF NOT EXISTS customer_groups (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id  INT NOT NULL,
+    name       VARCHAR(100) NOT NULL,
+    name2      VARCHAR(100) NULL,
+    is_active  BOOLEAN NOT NULL DEFAULT TRUE,
+    KEY ix_cg_branch (branch_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  if (!(await columnExists(conn, 'tab_clients', 'group_id'))) { await conn.execute('ALTER TABLE tab_clients ADD COLUMN group_id INT NULL'); console.log('  ↑ tab_clients.group_id added'); }
   await conn.execute(`CREATE TABLE IF NOT EXISTS customer_ledger (
     id            INT AUTO_INCREMENT PRIMARY KEY,
     branch_id     INT NOT NULL,

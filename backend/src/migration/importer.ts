@@ -690,6 +690,78 @@ export async function importMasters(opts: {
     }
   }
 
+  // ── Customers on account (tabclientgroups + tabclients) ───────────────────────────────────────
+  // Name comes from tabclients; phone / e-mail / tax id / street live in `address` (tabAddressID).
+  // Every customer is imported (platforms with a negative id as INACTIVE); credit limits of 999999+ mean "no limit" (0 here);
+  // a non-zero openCredit becomes ONE opening-balance line in the customer ledger (positive = he owes us).
+  {
+    const rg = blank('customergroups'), rc = blank('customers'); report.entities.push(rg, rc);
+    const tg = findTable(profile, ['tabclientgroups']), tc = findTable(profile, ['tabclients']), ta = findTable(profile, ['address']);
+    if (!tg || !tc) rc.notes.push('No legacy table found (looked for: tabclientgroups, tabclients)');
+    else {
+      const has = (t: { columns: { name: string }[] }, c: string) => t.columns.some((x) => x.name.toLowerCase() === c.toLowerCase());
+      rg.source = tg.name; rc.source = tc.name;
+      // groups
+      const grows = await q(`SELECT * FROM \`${tg.name}\``); rg.found = grows.length;
+      const gseen = new Set<string>();
+      for (const g of grows) {
+        const id = str(g.tabClientGroupID), name = str(g.groupPrimeLang, 100); if (!id || !name) { rg.skipped++; continue; }
+        const name2 = str(g.groupSecLang, 100) || null, active = truthy(g.groupActive) ? 1 : 0; gseen.add(id);
+        let nid = await map.get('customergroup', id);
+        if (nid) { if (!dryRun) await db.execute('UPDATE customer_groups SET name=?, name2=?, is_active=? WHERE id=?', [name, name2, active, nid]); rg.updated++; }
+        else { if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO customer_groups (branch_id, name, name2, is_active) VALUES (?,?,?,?)', [branchId, name, name2, active]); nid = ins.insertId; } rg.created++; }
+        if (nid) await map.set('customergroup', id, nid);
+        sample(rg, { name, active: !!active });
+      }
+      // customers
+      const addr = new Map<string, any>();
+      if (ta && has(ta, 'addressID')) for (const a of await q(`SELECT * FROM \`${ta.name}\``)) addr.set(str(a.addressID), a);
+      const crows = await q(`SELECT * FROM \`${tc.name}\``); rc.found = crows.length;
+      const seen = new Set<string>(); let opening = 0, openSum = 0, noLimit = 0, platforms = 0;
+      for (const c of crows) {
+        const id = str(c.TabClientID), name = str(c.primeLang, 100); if (!id || !name) { rc.skipped++; continue; }
+        seen.add(id);
+        const a = addr.get(str(c.tabAddressID)) || {};
+        const phone = str(a.mobilePhone || a.primPhone || a.secPhone, 50) || null;
+        const email = str(a.eMail, 120) || null;
+        const taxId = Number(a.idNumber) > 0 ? String(a.idNumber) : null;
+        const street = str(a.street, 150) || null;
+        const notes = str(a.contactPerson, 255) || null;
+        const isPlatform = Number(c.TabClientID) < 0; if (isPlatform) platforms++;
+        const active = !isPlatform && truthy(c.Active) && !(c.ArchiveTime && String(c.ArchiveTime) !== '0000-00-00 00:00:00') ? 1 : 0;
+        let limit = num(c.creditSumGeneral); if (!(limit > 0) || limit >= 999999) { limit = 0; noLimit++; }
+        const gid = c.GroupID != null ? await map.get('customergroup', str(c.GroupID)) : null;
+        let nid = await map.get('customer', id);
+        if (nid) {
+          if (!dryRun) await db.execute('UPDATE tab_clients SET name=?, phone=?, tax_id=?, address=?, email=?, notes=?, credit_limit=?, is_active=?, group_id=? WHERE id=?',
+            [name, phone, taxId, street, email, notes, limit, active, gid, nid]);
+          rc.updated++;
+        } else {
+          if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO tab_clients (branch_id, name, phone, tax_id, address, email, notes, credit_limit, doc_mode, lang, is_active, group_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+            [branchId, name, phone, taxId, street, email, notes, limit, 'delivery_note', 'he', active, gid]); nid = ins.insertId; }
+          rc.created++;
+        }
+        if (nid) await map.set('customer', id, nid);
+        // opening balance: written once, never overwritten (the ledger is the truth once the customer is used here)
+        const oc = num(c.openCredit);
+        if (oc && Number.isFinite(oc)) {
+          opening++; openSum = Math.round((openSum + oc) * 100) / 100;
+          if (nid && !(await map.get('customeropen', id))) {
+            if (!dryRun) {
+              const [ins]: any = await db.execute("INSERT INTO customer_ledger (branch_id, customer_id, kind, amount, note) VALUES (?,?,?,?,?)",
+                [branchId, nid, oc > 0 ? 'charge' : 'adjust', oc, 'יתרת פתיחה (מערכת ישנה)']);
+              await map.set('customeropen', id, ins.insertId);
+            }
+          }
+        }
+        sample(rc, { name, phone, taxId, limit, active: !!active, opening: oc || 0 });
+      }
+      await deactivateMissing(rc, 'customer', seen, 'tab_clients');
+      rc.notes.push(`${platforms} platform accounts (negative id: Wolt, 10bis…) are imported INACTIVE; ${noLimit} customers have no credit limit (999999 in the old system).`);
+      rc.notes.push(`${opening} customers have an opening balance (total ${openSum}), imported once as one ledger line each. All customers get "delivery note" as document type — change per customer in Customers.`);
+    }
+  }
+
   report.ok = report.entities.some((e) => e.found > 0);
   return report;
 }
