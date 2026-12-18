@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { Plus, Search as SearchIcon, X as XIcon, Pencil, HandCoins, ArrowLeft } from 'lucide-react';
-import { customersApi, settingsApi, deviceTerminal, type Customer, type LedgerLine } from '@/api';
+import { Plus, Tags, Trash2, Search as SearchIcon, X as XIcon, Pencil, HandCoins, ArrowLeft } from 'lucide-react';
+import { customersApi, settingsApi, deviceTerminal, type Customer, type CustomerGroup, type LedgerLine } from '@/api';
 import { Printer, Send, FileStack } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
@@ -54,11 +54,12 @@ function CustomerForm({ customer, onClose, onSaved }: { customer?: Customer; onC
   const err = useErr();
   const [f, setF] = useState({
     name: customer?.name || '', phone: customer?.phone || '', taxId: customer?.taxId || '', address: customer?.address || '', email: customer?.email || '', notes: customer?.notes || '',
-    creditLimit: String(customer?.creditLimit ?? 0), docMode: customer?.docMode || 'delivery_note', lang: customer?.lang || i18n.language.slice(0, 2), isActive: customer?.isActive ?? true,
+    creditLimit: String(customer?.creditLimit ?? 0), docMode: customer?.docMode || 'delivery_note', lang: customer?.lang || i18n.language.slice(0, 2), isActive: customer?.isActive ?? true, groupId: String(customer?.groupId ?? ''),
   });
+  const { data: groups = [] } = useQuery({ queryKey: ['customer-groups'], queryFn: customersApi.groups });
   const set = (k: string, v: any) => setF((x) => ({ ...x, [k]: v }));
   const save = useMutation({
-    mutationFn: () => { const body = { ...f, creditLimit: Number(f.creditLimit) || 0 } as any; return customer ? customersApi.update(customer.id, body) : customersApi.create(body); },
+    mutationFn: () => { const body = { ...f, creditLimit: Number(f.creditLimit) || 0, groupId: f.groupId ? Number(f.groupId) : null } as any; return customer ? customersApi.update(customer.id, body) : customersApi.create(body); },
     onSuccess: (c) => { toast.success('✅'); onSaved(c); },
     onError: (e) => toast.error(err(e)),
   });
@@ -71,6 +72,12 @@ function CustomerForm({ customer, onClose, onSaved }: { customer?: Customer; onC
           <L k="phone"><input className={field} inputMode="tel" dir="ltr" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></L>
           <L k="taxId"><input className={field} dir="ltr" value={f.taxId} onChange={(e) => set('taxId', e.target.value)} /></L>
         </div>
+        <L k="group">
+          <select className={field} value={f.groupId} onChange={(e) => set('groupId', e.target.value)}>
+            <option value="">{t('customers.noGroup')}</option>
+            {groups.filter((g) => g.isActive || String(g.id) === f.groupId).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
+        </L>
         <L k="address"><input className={field} value={f.address} onChange={(e) => set('address', e.target.value)} /></L>
         <L k="email"><input className={field} type="email" dir="ltr" value={f.email} onChange={(e) => set('email', e.target.value)} /></L>
         <L k="creditLimit"><NumInput inputMode="decimal" min="0" className={field} value={f.creditLimit} onChange={(e) => set('creditLimit', e.target.value)} /></L>
@@ -98,6 +105,51 @@ function CustomerForm({ customer, onClose, onSaved }: { customer?: Customer; onC
         )}
         <button disabled={save.isPending || !f.name.trim()} onClick={() => save.mutate()} className={`${btn} w-full bg-brand-500 text-white disabled:opacity-50`}>{t('common.save')}</button>
       </div>
+    </Modal>
+  );
+}
+
+function GroupsModal({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const err = useErr(), qc = useQueryClient();
+  const { data: groups = [] } = useQuery({ queryKey: ['customer-groups'], queryFn: customersApi.groups });
+  const [edit, setEdit] = useState<{ id?: number; name: string; name2: string; isActive: boolean } | null>(null);
+  const done = () => { qc.invalidateQueries({ queryKey: ['customer-groups'] }); qc.invalidateQueries({ queryKey: ['customers'] }); };
+  const save = useMutation({
+    mutationFn: () => customersApi.saveGroup({ id: edit!.id, name: edit!.name, name2: edit!.name2, isActive: edit!.isActive }),
+    onSuccess: () => { toast.success('✅'); setEdit(null); done(); }, onError: (e) => toast.error(err(e)),
+  });
+  const del = useMutation({ mutationFn: (id: number) => customersApi.deleteGroup(id), onSuccess: done, onError: (e) => toast.error(err(e)) });
+  return (
+    <Modal title={t('customers.groups')} onClose={onClose}>
+      {edit ? (
+        <div className="space-y-3">
+          <L k="groupName"><input className={field} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus /></L>
+          <L k="nameSecond"><input className={field} value={edit.name2} onChange={(e) => setEdit({ ...edit, name2: e.target.value })} /></L>
+          <label className="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-100"><input type="checkbox" checked={edit.isActive} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> {t('customers.active')}</label>
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => setEdit(null)} className={`${btn} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100`}>{t('common.cancel')}</button>
+            <button disabled={save.isPending || !edit.name.trim()} onClick={() => save.mutate()} className={`${btn} bg-brand-500 text-white disabled:opacity-50`}>{t('common.save')}</button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="divide-y divide-gray-100 dark:divide-gray-700 border border-gray-100 dark:border-gray-700 rounded-xl overflow-hidden">
+            {groups.length === 0 && <div className="p-4 text-center text-sm text-gray-500">{t('customers.noGroup')}</div>}
+            {groups.map((g) => (
+              <div key={g.id} className="flex items-center gap-2 px-3 py-2 min-h-[52px]">
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-gray-900 dark:text-gray-100 truncate">{g.name}{!g.isActive && <span className="ms-2 text-xs font-normal text-gray-500">({t('customers.inactive')})</span>}</div>
+                  <div className="text-xs text-gray-500">{g.customers} {t('customers.customersCount')}</div>
+                </div>
+                <button aria-label="edit" onClick={() => setEdit({ id: g.id, name: g.name, name2: g.name2 || '', isActive: g.isActive })} className="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"><Pencil className="w-4 h-4" /></button>
+                <button aria-label="delete" onClick={() => { if (window.confirm(t('customers.deleteGroup'))) del.mutate(g.id); }} className="p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-gray-700"><Trash2 className="w-4 h-4" /></button>
+              </div>
+            ))}
+          </div>
+          <button onClick={() => setEdit({ name: '', name2: '', isActive: true })} className={`${btn} w-full bg-brand-500 text-white flex items-center justify-center gap-2`}><Plus className="w-5 h-5" />{t('customers.newGroup')}</button>
+        </div>
+      )}
     </Modal>
   );
 }
@@ -369,9 +421,10 @@ export default function CustomersPage() {
   const { t, i18n } = useTranslation();
   const lng = i18n.language, qc = useQueryClient();
   const isManager = ['admin', 'manager'].includes(useAuthStore((s) => s.employee?.role) || '');
-  const [q, setQ] = useState(''), [sel, setSel] = useState<number | null>(null), [creating, setCreating] = useState(false), [showInactive, setShowInactive] = useState(false);
+  const [q, setQ] = useState(''), [sel, setSel] = useState<number | null>(null), [creating, setCreating] = useState(false), [showInactive, setShowInactive] = useState(false), [groupsOpen, setGroupsOpen] = useState(false), [grp, setGrp] = useState('');
+  const { data: groups = [] } = useQuery({ queryKey: ['customer-groups'], queryFn: customersApi.groups });
   const { data: list = [] } = useQuery({ queryKey: ['customers', q], queryFn: () => customersApi.list(q) });
-  const rows = list.filter((c) => showInactive || c.isActive);
+  const rows = list.filter((c) => (showInactive || c.isActive) && (!grp || (grp === 'none' ? !c.groupId : String(c.groupId) === grp)));
   const owed = Math.round(list.filter((c) => c.balance > 0).reduce((n, c) => n + c.balance, 0) * 100) / 100;
   const owing = list.filter((c) => c.balance > 0.004).length;
 
@@ -380,7 +433,12 @@ export default function CustomersPage() {
     <div className="p-3 md:p-6 max-w-4xl mx-auto space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('customers.title')}</h1>
-        {isManager && <button onClick={() => setCreating(true)} className={`${btn} bg-brand-500 text-white flex items-center gap-2`}><Plus className="w-5 h-5" />{t('customers.new')}</button>}
+        {isManager && (
+          <div className="flex gap-2">
+            <button onClick={() => setGroupsOpen(true)} className={`${btn} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 flex items-center gap-2`}><Tags className="w-5 h-5" />{t('customers.groups')}</button>
+            <button onClick={() => setCreating(true)} className={`${btn} bg-brand-500 text-white flex items-center gap-2`}><Plus className="w-5 h-5" />{t('customers.new')}</button>
+          </div>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
@@ -397,6 +455,13 @@ export default function CustomersPage() {
           <SearchIcon className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-gray-400" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('customers.search')} className={`${field} ps-9`} />
         </div>
+        {groups.length > 0 && (
+          <select value={grp} onChange={(e) => setGrp(e.target.value)} className={`${field} !w-auto`} aria-label={t('customers.group')}>
+            <option value="">{t('customers.allGroups')}</option>
+            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            <option value="none">{t('customers.noGroup')}</option>
+          </select>
+        )}
         <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />{t('customers.inactive')}</label>
       </div>
       <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm divide-y divide-gray-100 dark:divide-gray-700 overflow-hidden">
@@ -405,12 +470,13 @@ export default function CustomersPage() {
           <button key={c.id} onClick={() => setSel(c.id)} className="w-full text-start flex items-center gap-3 px-4 py-3 min-h-[60px] hover:bg-gray-50 dark:hover:bg-gray-700/40">
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-gray-900 dark:text-gray-100 truncate">{c.name}{!c.isActive && <span className="ms-2 text-xs font-normal text-gray-500">({t('customers.inactive')})</span>}</div>
-              <div className="text-xs text-gray-500 truncate" dir="auto">{[c.phone, t(c.docMode === 'invoice' ? 'customers.modeInvoice' : 'customers.modeDeliveryNote'), c.creditLimit > 0 && `${t('customers.limitShort')} ${fmtMoney(c.creditLimit, lng)}`].filter(Boolean).join(' · ')}</div>
+              <div className="text-xs text-gray-500 truncate" dir="auto">{[c.groupName, c.phone, t(c.docMode === 'invoice' ? 'customers.modeInvoice' : 'customers.modeDeliveryNote'), c.creditLimit > 0 && `${t('customers.limitShort')} ${fmtMoney(c.creditLimit, lng)}`].filter(Boolean).join(' · ')}</div>
             </div>
             <div className="text-end"><BalanceText v={c.balance} lng={lng} /></div>
           </button>
         ))}
       </div>
+      {groupsOpen && <GroupsModal onClose={() => setGroupsOpen(false)} />}
       {creating && <CustomerForm onClose={() => setCreating(false)} onSaved={(c) => { setCreating(false); qc.invalidateQueries({ queryKey: ['customers'] }); setSel(c.id); }} />}
     </div>
   );

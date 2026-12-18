@@ -20,8 +20,47 @@ function fields(b: any) {
     name, phone: clip(b?.phone, 50), taxId: clip(b?.taxId, 30), address: clip(b?.address, 200), email: clip(b?.email, 120), notes: clip(b?.notes, 255),
     creditLimit: Number.isFinite(limit) && limit >= 0 ? Math.round(limit * 100) / 100 : NaN,
     docMode: b?.docMode === 'invoice' ? 'invoice' : 'delivery_note', lang: langOf(b?.lang), isActive: b?.isActive === undefined ? true : !!b.isActive,
+    groupId: Number(b?.groupId) > 0 ? Number(b.groupId) : null,
   };
 }
+
+const groupOk = async (branchId: number, id: number | null) => {
+  if (!id) return true;
+  const [g]: any = await pool.execute('SELECT id FROM customer_groups WHERE id = ? AND branch_id = ?', [id, branchId]);
+  return g.length > 0;
+};
+
+// ── customer groups (categories) ──
+router.get('/groups', authenticate, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute(
+    `SELECT g.id, g.name, g.name2, g.is_active AS isActive, (SELECT COUNT(*) FROM tab_clients c WHERE c.group_id = g.id) AS customers
+       FROM customer_groups g WHERE g.branch_id = ? ORDER BY g.name`, [req.user!.branchId]);
+  return res.json(rows.map((r: any) => ({ ...r, isActive: !!r.isActive, customers: Number(r.customers) })));
+});
+router.post('/groups', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const name = clip(req.body?.name, 100); if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
+  const b = req.user!.branchId;
+  const [dup]: any = await pool.execute('SELECT id FROM customer_groups WHERE branch_id = ? AND name = ?', [b, name]);
+  if (dup.length) return res.status(409).json({ code: 'DUPLICATE_NAME' });
+  const [r]: any = await pool.execute('INSERT INTO customer_groups (branch_id, name, name2, is_active) VALUES (?,?,?,?)', [b, name, clip(req.body?.name2, 100), req.body?.isActive === false ? 0 : 1]);
+  return res.status(201).json({ id: r.insertId });
+});
+router.put('/groups/:id(\\d+)', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, id = Number(req.params.id);
+  const name = clip(req.body?.name, 100); if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
+  const [dup]: any = await pool.execute('SELECT id FROM customer_groups WHERE branch_id = ? AND name = ? AND id <> ?', [b, name, id]);
+  if (dup.length) return res.status(409).json({ code: 'DUPLICATE_NAME' });
+  const [r]: any = await pool.execute('UPDATE customer_groups SET name=?, name2=?, is_active=? WHERE id=? AND branch_id=?', [name, clip(req.body?.name2, 100), req.body?.isActive === false ? 0 : 1, id, b]);
+  if (!r.affectedRows) return res.status(404).json({ code: 'NOT_FOUND' });
+  return res.json({ ok: true });
+});
+router.delete('/groups/:id(\\d+)', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, id = Number(req.params.id);
+  const [[u]]: any = await pool.execute('SELECT COUNT(*) AS n FROM tab_clients WHERE group_id = ? AND branch_id = ?', [id, b]);
+  if (Number(u.n) > 0) return res.status(409).json({ code: 'GROUP_IN_USE' });
+  await pool.execute('DELETE FROM customer_groups WHERE id = ? AND branch_id = ?', [id, b]);
+  return res.json({ ok: true });
+});
 
 router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
   return res.json(await listCustomers(req.user!.branchId, String(req.query.q || ''), req.query.active === '1'));
@@ -32,11 +71,12 @@ router.post('/', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   if (!f.name) return res.status(400).json({ code: 'NAME_REQUIRED' });
   if (Number.isNaN(f.creditLimit)) return res.status(400).json({ code: 'BAD_LIMIT' });
   const b = req.user!.branchId;
+  if (!(await groupOk(b, f.groupId))) return res.status(400).json({ code: 'BAD_GROUP' });
   const [dup]: any = await pool.execute('SELECT id FROM tab_clients WHERE branch_id = ? AND name = ? AND is_active = 1', [b, f.name]);
   if (dup.length) return res.status(409).json({ code: 'DUPLICATE_NAME' });
   const [r]: any = await pool.execute(
-    `INSERT INTO tab_clients (branch_id, name, phone, tax_id, address, email, notes, credit_limit, doc_mode, lang, is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-    [b, f.name, f.phone, f.taxId, f.address, f.email, f.notes, f.creditLimit, f.docMode, f.lang, f.isActive ? 1 : 0]);
+    `INSERT INTO tab_clients (branch_id, name, phone, tax_id, address, email, notes, credit_limit, doc_mode, lang, is_active, group_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [b, f.name, f.phone, f.taxId, f.address, f.email, f.notes, f.creditLimit, f.docMode, f.lang, f.isActive ? 1 : 0, f.groupId]);
   return res.status(201).json(await getCustomer(b, r.insertId));
 });
 
@@ -47,12 +87,13 @@ router.put('/:id(\\d+)', authenticate, MGR, async (req: AuthRequest, res: Respon
   const f = fields({ ...cur, ...req.body });
   if (!f.name) return res.status(400).json({ code: 'NAME_REQUIRED' });
   if (Number.isNaN(f.creditLimit)) return res.status(400).json({ code: 'BAD_LIMIT' });
+  if (!(await groupOk(b, f.groupId))) return res.status(400).json({ code: 'BAD_GROUP' });
   // while a customer owes money, how he is managed cannot change (his open documents are of the old kind)
   if (f.docMode !== cur.docMode && cur.openCount > 0) return res.status(409).json({ code: 'MODE_LOCKED' });
   if (!f.isActive && Math.abs(cur.balance) > 0.004) return res.status(409).json({ code: 'HAS_BALANCE' });
   await pool.execute(
-    `UPDATE tab_clients SET name=?, phone=?, tax_id=?, address=?, email=?, notes=?, credit_limit=?, doc_mode=?, lang=?, is_active=? WHERE id=? AND branch_id=?`,
-    [f.name, f.phone, f.taxId, f.address, f.email, f.notes, f.creditLimit, f.docMode, f.lang, f.isActive ? 1 : 0, id, b]);
+    `UPDATE tab_clients SET name=?, phone=?, tax_id=?, address=?, email=?, notes=?, credit_limit=?, doc_mode=?, lang=?, is_active=?, group_id=? WHERE id=? AND branch_id=?`,
+    [f.name, f.phone, f.taxId, f.address, f.email, f.notes, f.creditLimit, f.docMode, f.lang, f.isActive ? 1 : 0, f.groupId, id, b]);
   return res.json(await getCustomer(b, id));
 });
 

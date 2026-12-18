@@ -8,11 +8,11 @@ export const SETTLE_METHODS = ['cash', 'credit_card', 'cheque', 'voucher', 'gift
 
 export interface CustomerRow {
   id: number; name: string; phone: string | null; taxId: string | null; address: string | null; email: string | null; notes: string | null;
-  creditLimit: number; docMode: 'delivery_note' | 'invoice'; lang: string; isActive: boolean; balance: number; openCount: number; lastActivity: string | null;
+  groupId: number | null; groupName: string | null; creditLimit: number; docMode: 'delivery_note' | 'invoice'; lang: string; isActive: boolean; balance: number; openCount: number; lastActivity: string | null;
 }
 
 const SELECT_CUSTOMERS = `
-  SELECT c.id, c.name, c.phone, c.tax_id AS taxId, c.address, c.email, c.notes, c.credit_limit AS creditLimit, c.doc_mode AS docMode, c.lang, c.is_active AS isActive,
+  SELECT c.id, c.name, c.phone, c.tax_id AS taxId, c.address, c.email, c.notes, c.group_id AS groupId, (SELECT g.name FROM customer_groups g WHERE g.id = c.group_id) AS groupName, c.credit_limit AS creditLimit, c.doc_mode AS docMode, c.lang, c.is_active AS isActive,
          COALESCE((SELECT SUM(l.amount) FROM customer_ledger l WHERE l.customer_id = c.id), 0) AS balance,
          (SELECT COUNT(*) FROM customer_ledger l WHERE l.customer_id = c.id AND l.kind = 'charge' AND l.amount - l.paid_amount > 0.004) AS openCount,
          (SELECT MAX(l.created_at) FROM customer_ledger l WHERE l.customer_id = c.id) AS lastActivity

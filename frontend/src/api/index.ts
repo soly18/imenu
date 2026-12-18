@@ -85,14 +85,19 @@ export const ordersApi = {
 // ── Customers on account (הקפה) ─────────────────────────────────
 export interface Customer {
   id: number; name: string; phone: string | null; taxId: string | null; address: string | null; email: string | null; notes: string | null;
-  creditLimit: number; docMode: 'delivery_note' | 'invoice'; lang: string; isActive: boolean; balance: number; openCount: number; lastActivity: string | null;
+  groupId: number | null; groupName: string | null; creditLimit: number; docMode: 'delivery_note' | 'invoice'; lang: string; isActive: boolean; balance: number; openCount: number; lastActivity: string | null;
 }
+export interface CustomerGroup { id: number; name: string; name2: string | null; isActive: boolean; customers: number }
 export interface LedgerLine {
   id: number; kind: 'charge' | 'payment' | 'adjust'; docType: string | null; documentId: number | null; docNo: number | null; orderNo: string | null; invoiceId: number | null; invoiceNo: number | null;
   amount: number; paidAmount: number; open: number; method: string | null; note: string | null; createdAt: string; byName: string | null; balanceAfter: number;
 }
 export interface StatementSel { ids?: number[]; from?: string; to?: string }
 export const customersApi = {
+  groups: () => api.get<CustomerGroup[]>('/customers/groups').then(r => r.data),
+  saveGroup: (g: { id?: number; name: string; name2?: string; isActive?: boolean }) =>
+    (g.id ? api.put(`/customers/groups/${g.id}`, g) : api.post('/customers/groups', g)).then(r => r.data),
+  deleteGroup: (id: number) => api.delete(`/customers/groups/${id}`).then(r => r.data),
   list: (q = '', active = false) => api.get<Customer[]>('/customers', { params: { q: q || undefined, active: active ? 1 : undefined } }).then(r => r.data),
   get: (id: number) => api.get<{ customer: Customer; ledger: LedgerLine[]; open: LedgerLine[] }>(`/customers/${id}`).then(r => r.data),
   create: (c: Partial<Customer>) => api.post<Customer>('/customers', c).then(r => r.data),
