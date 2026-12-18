@@ -1055,6 +1055,21 @@
       "ok": "Scale",
       "nodata": "No data from the scale",
       "error": "Scale error"
-    }
+    },
+    "connection": "How the scale is connected",
+    "builtin": "Built-in (inside the terminal)",
+    "external": "External (COM / USB port)",
+    "usbDevice": "USB device",
+    "usbFirst": "The first USB serial device",
+    "usbHelp": "Plug the scale (or its USB-serial cable) in, then pick it. Android asks once to allow it. ✕ = no serial driver for this device.",
+    "comPort": "COM / USB port",
+    "choosePort": "Choose the port…",
+    "comHelp": "Windows, Mac, Linux: use Chrome or Edge. The browser lists the COM / USB ports (e.g. \"COM3 – USB Serial Port\"); choose the scale once, it is remembered.",
+    "stopBits": "Stop bits",
+    "flow": "Flow control",
+    "flowNone": "None",
+    "bitsParity": "bits · parity",
+    "testNeedsBrowser": "Test it in Chrome / Edge on the computer the scale is connected to, or in the Android app.",
+    "connect": "Connect scale"
   }
 }

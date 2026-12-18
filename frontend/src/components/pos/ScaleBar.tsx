@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Settings2 } from 'lucide-react';
 import ScaleSetup from './ScaleSetup';
 import { useScale, useDeviceScale } from '@/hooks/useScale';
-import { clearTare, netOf, tareScale, zeroScale, type ScaleConfig, type ScaleStatus } from '@/utils/scale';
+import { chooseWebPort, clearTare, netOf, saveLocalScale, tareScale, zeroScale, type ScaleConfig, type ScaleStatus } from '@/utils/scale';
 
 const DOT: Record<ScaleStatus, string> = { off: 'bg-gray-400', connecting: 'bg-amber-400 animate-pulse', waiting: 'bg-amber-400 animate-pulse', ok: 'bg-green-500', nodata: 'bg-red-500', error: 'bg-red-500' };
 
@@ -28,6 +28,9 @@ export function ScaleStatusBar({ cfg, compact = false }: { cfg: ScaleConfig; com
           </span>
         )}
         {ok && (s.tare > 0 || s.hwNet) && <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">{t('scale.tare')} {s.tare > 0 ? s.tare.toFixed(3) : 'NET'}</span>}
+        {s.needsPort && (
+          <button type="button" className={btn} onClick={async () => { try { const usb = await chooseWebPort(); saveLocalScale({ ...cfg, on: true, usb }); window.dispatchEvent(new Event('imenu-scale')); } catch { /* cancelled */ } }}>{t('scale.connect')}</button>
+        )}
         <span className="flex-1" />
         <button type="button" className={btn} disabled={!ok} onClick={() => tareScale()}>{t('scale.tareKey')}</button>
         <button type="button" className={btn} disabled={!ok} onClick={() => zeroScale()}>{t('scale.zeroKey')}</button>

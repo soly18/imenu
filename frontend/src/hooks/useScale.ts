@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { printersApi, deviceTerminal } from '@/api';
-import { loadLocalScale, scaleState, scaleSupported, startScale, stopScale, subscribeScale, withModelDefaults, type ScaleConfig } from '@/utils/scale';
+import { loadLocalScale, scaleState, startScale, stopScale, subscribeScale, withModelDefaults, type ScaleConfig } from '@/utils/scale';
 
 /** The scale settings of THIS device: the ones made on the device (⚙) or else those of its terminal in Back Office; null when it has no scale. */
 export function useDeviceScale(): ScaleConfig | null {
-  const native = scaleSupported();
   const id = deviceTerminal.get();
-  const { data } = useQuery({ queryKey: ['print-terminals'], queryFn: () => printersApi.terminals(), enabled: native, staleTime: 60_000 });
+  const { data } = useQuery({ queryKey: ['print-terminals'], queryFn: () => printersApi.terminals(), enabled: !!id, staleTime: 60_000 });
   const [local, setLocal] = useState(loadLocalScale);
   useEffect(() => { const on = () => setLocal(loadLocalScale()); window.addEventListener('imenu-scale', on); return () => window.removeEventListener('imenu-scale', on); }, []);
   return useMemo(() => {
-    if (!native) return null;
     if (local?.on) return withModelDefaults(local);
     const t = data?.terminals.find((x) => x.id === id);
     return t?.scale?.on ? withModelDefaults(t.scale) : null;
-  }, [native, local, data, id]);
+  }, [local, data, id]);
 }
 
 /** Keeps the scale open while the screen is shown (cfg null = closed) and gives the live state. */

@@ -39,5 +39,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" android:maxSdkVersion="28" />
 </manifest>

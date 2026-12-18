@@ -1055,6 +1055,21 @@
       "ok": "משקל",
       "nodata": "אין נתונים מהמשקל",
       "error": "שגיאת משקל"
-    }
+    },
+    "connection": "איך המשקל מחובר",
+    "builtin": "מובנה (בתוך המסוף)",
+    "external": "חיצוני (פורט COM / USB)",
+    "usbDevice": "התקן USB",
+    "usbFirst": "התקן ה-USB הטורי הראשון",
+    "usbHelp": "חבר את המשקל (או את כבל ה-USB-טורי שלו) ובחר אותו. אנדרואיד שואל פעם אחת אם לאשר. ✕ = אין דרייבר טורי להתקן הזה.",
+    "comPort": "פורט COM / USB",
+    "choosePort": "בחר פורט…",
+    "comHelp": "ב-Windows, Mac, Linux: השתמש ב-Chrome או Edge. הדפדפן מציג את פורטי ה-COM / USB (למשל \"COM3 – USB Serial Port\"); בחר את המשקל פעם אחת והוא יזכר.",
+    "stopBits": "סיביות עצירה",
+    "flow": "בקרת זרימה",
+    "flowNone": "ללא",
+    "bitsParity": "סיביות · זוגיות",
+    "testNeedsBrowser": "בדוק ב-Chrome / Edge במחשב שאליו מחובר המשקל, או באפליקציית האנדרואיד.",
+    "connect": "חבר משקל"
   }
 }

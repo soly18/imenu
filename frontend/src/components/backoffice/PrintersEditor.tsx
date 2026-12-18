@@ -5,7 +5,8 @@ import toast from 'react-hot-toast';
 import { Plus } from 'lucide-react';
 import { printersApi, deviceTerminal, type Printer, type PrintFunction } from '@/api';
 import ScaleSetup from '@/components/pos/ScaleSetup';
-import { EMPTY_SCALE, SCALE_MODELS, scaleSupported, withModelDefaults } from '@/utils/scale';
+import ScaleFields from '@/components/pos/ScaleFields';
+import { EMPTY_SCALE, SCALE_MODELS, modelDefaults, scaleSupportedFor, withModelDefaults } from '@/utils/scale';
 
 const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
 const label = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
@@ -115,24 +116,12 @@ function TerminalsSection() {
             </div>
             {edit.id !== 0 && (
               <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
-                <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={!!edit.scale?.on} onChange={(e) => setScale(e.target.checked ? { on: true, ...(edit.scale.model ? {} : (() => { const m = SCALE_MODELS[0]; return { model: m.id, port: m.port, baud: m.baud, format: m.format }; })()) } : { on: false })} /> ⚖️ {t('scale.scaleTerminal')}</label>
+                <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={!!edit.scale?.on} onChange={(e) => setScale(e.target.checked ? { on: true, ...(edit.scale.model ? {} : modelDefaults(SCALE_MODELS[0].id)) } : { on: false })} /> ⚖️ {t('scale.scaleTerminal')}</label>
                 {edit.scale?.on && (
                   <>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="col-span-2"><label className={label}>{t('scale.model')}</label>
-                        <select className={field} value={edit.scale.model} onChange={(e) => { const m = SCALE_MODELS.find((x) => x.id === e.target.value); setScale({ model: e.target.value, ...(m ? { port: m.port, baud: m.baud, format: m.format } : {}) }); }}>
-                          {SCALE_MODELS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
-                      <div><label className={label}>{t('scale.port')}</label><input className={field} dir="ltr" value={edit.scale.port} onChange={(e) => setScale({ port: e.target.value })} /></div>
-                      <div><label className={label}>{t('scale.baud')}</label><input className={field} dir="ltr" inputMode="numeric" value={edit.scale.baud || ''} onChange={(e) => setScale({ baud: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></div>
-                      <div><label className={label}>{t('scale.format')}</label>
-                        <select className={field} value={edit.scale.format} onChange={(e) => setScale({ format: e.target.value })}><option value="8none">8-N-1</option><option value="7even">7-E-1</option><option value="7odd">7-O-1</option><option value="8even">8-E-1</option></select></div>
-                      <div><label className={label}>{t('scale.query')}</label><input className={field} dir="ltr" value={edit.scale.query} onChange={(e) => setScale({ query: e.target.value })} /></div>
-                      <div><label className={label}>{t('scale.tareCmd')}</label><input className={field} dir="ltr" value={edit.scale.tareCmd} onChange={(e) => setScale({ tareCmd: e.target.value })} /></div>
-                      <div><label className={label}>{t('scale.zeroCmd')}</label><input className={field} dir="ltr" value={edit.scale.zeroCmd} onChange={(e) => setScale({ zeroCmd: e.target.value })} /></div>
-                    </div>
-                    <p className="text-xs text-gray-400">{t('scale.cmdHelp')}</p>
-                    <button type="button" onClick={() => setScaleTest(true)} disabled={!scaleSupported() || !edit.thisDevice} className="min-h-[44px] px-4 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 font-semibold disabled:opacity-40">⚖️ {t('scale.testConnection')}</button>
-                    {(!scaleSupported() || !edit.thisDevice) && <p className="text-xs text-amber-700 dark:text-amber-300">{scaleSupported() ? t('scale.testNeedsThisDevice') : t('scale.testNeedsApp')}</p>}
+                    <ScaleFields cfg={{ ...EMPTY_SCALE, ...edit.scale }} patch={setScale} />
+                    <button type="button" onClick={() => setScaleTest(true)} disabled={!scaleSupportedFor(edit.scale) || !edit.thisDevice} className="min-h-[44px] px-4 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 font-semibold disabled:opacity-40">⚖️ {t('scale.testConnection')}</button>
+                    {(!scaleSupportedFor(edit.scale) || !edit.thisDevice) && <p className="text-xs text-amber-700 dark:text-amber-300">{scaleSupportedFor(edit.scale) ? t('scale.testNeedsThisDevice') : t(edit.scale.connection === 'external' ? 'scale.testNeedsBrowser' : 'scale.testNeedsApp')}</p>}
                   </>
                 )}
               </div>
