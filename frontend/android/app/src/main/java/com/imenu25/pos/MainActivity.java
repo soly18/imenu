@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DeviceSerialPlugin.class);
+        registerPlugin(ScalePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -37,3 +37,9 @@ Copy `app-debug.apk` to the device (USB / cloud), open it, allow "install unknow
 
 Note: the APK build has not been run in the development sandbox (no Android SDK there); the CI workflow is the
 first real build.
+
+## Built-in scale (scale terminals, e.g. Wintec on `/dev/ttySAC4`)
+
+The APK has a native **Scale** plugin: it sets the baud rate (`stty`), reads the serial port and sends the raw bytes to the web app, which finds the weight in them (`frontend/src/utils/scale.ts`, `parseWeight`).
+At the register: open an item sold by weight → in the weight window tap the **⚙** → tick *This terminal has a built-in scale*, choose the port / baud rate → **Test**, put something on the scale: the raw data and the detected weight show live.
+If the port is refused ("NO_PERMISSION") the vendor's firmware does not let normal apps open it: ask the vendor for the scale SDK / protocol; if the data looks like text but no weight is found, send the raw lines and `parseWeight` is adjusted.

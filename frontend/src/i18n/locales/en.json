@@ -1014,6 +1014,22 @@
     "perKg": "₪{{price}} per 1 kg",
     "kg": "kg",
     "add": "Add",
-    "perKgShort": "/kg"
+    "perKgShort": "/kg",
+    "waitingScale": "Waiting for the scale…",
+    "manual": "Enter the weight by hand",
+    "take": "Take weight"
+  },
+  "scale": {
+    "title": "Built-in scale",
+    "use": "This terminal has a built-in scale",
+    "port": "Serial port",
+    "baud": "Baud rate",
+    "format": "Data format",
+    "query": "Request text (only if the scale answers a request)",
+    "queryHelp": "Leave empty when the scale sends the weight by itself. Use \\r and \\n for Enter characters.",
+    "test": "Test",
+    "stop": "Stop",
+    "opened": "Port opened",
+    "rawHint": "The data the scale sends shows here. Put something on the scale."
   }
 }
