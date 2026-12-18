@@ -59,14 +59,26 @@ export async function chooseWebPort(): Promise<string> {
   return i.usbVendorId != null ? `${i.usbVendorId.toString(16).padStart(4, '0')}:${(i.usbProductId ?? 0).toString(16).padStart(4, '0')}` : '';
 }
 
-/** The last weight in a piece of scale text: "ST,GS,  0.118kg", "= 0.118", "+000.118 kg", "0.118" … ('?' / 'US' / 'M' = still moving, 'NT' / 'NET' = tare is on). */
-export function parseWeight(text: string): { kg: number; stable: boolean | null; net: boolean } | null {
+/**
+ * The last weight in a piece of scale text. Known forms:
+ *  - Wintec built-in scale:  "WGT:1 0.116P 0.000\r\n"  = status code, weight, mode letter, then a second number (the tare held by the scale)
+ *  - generic: "ST,GS,  0.118kg", "= 0.118", "+000.118 kg", "0.118" ('?' / 'US' / 'M' = still moving, 'NT' / 'NET' = tare is on)
+ */
+export function parseWeight(text: string): { kg: number; stable: boolean | null; net: boolean; tare?: number; code?: number } | null {
   const frames = text.split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean);
+  if (frames.length > 1 && !/[\r\n]$/.test(text)) frames.pop();          // the last line is still arriving: use the last complete one
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i];
+    if (/^WGT\b/i.test(f) && !/^WGT\s*:\s*\d+\s+[-+]?\d/i.test(f)) continue;           // a broken / half line of the Wintec format
+    const w = f.match(/^WGT\s*:\s*(\d+)\s+([-+]?\d+(?:\.\d+)?)\s*([A-Za-z]*)\s+([-+]?\d+(?:\.\d+)?)\b/i);
+    if (w) {
+      const kg = parseFloat(w[2]), tare = parseFloat(w[4]);
+      if (Number.isFinite(kg)) return { kg: Math.round(kg * 1000) / 1000, stable: null, net: false, tare: Number.isFinite(tare) ? Math.round(tare * 1000) / 1000 : undefined, code: Number(w[1]) };
+    }
     const m = f.match(/[-+]?\s?\d{1,3}\.\d{1,3}/g);
     if (!m) continue;
-    let kg = parseFloat(m[m.length - 1].replace(/\s/g, ''));
+    // the weight is the first number of the line (a second number, if any, is something else: tare, count …)
+    let kg = parseFloat(m[0].replace(/\s/g, ''));
     if (!Number.isFinite(kg)) continue;
     if (/\d\s*g\b/i.test(f) && !/kg/i.test(f)) kg = kg / 1000;          // grams
     const stable = /\b(US|MOT)\b|\?/i.test(f) ? false : /\b(ST|STABLE)\b/i.test(f) ? true : null;
@@ -81,10 +93,10 @@ export interface ScaleState {
   status: ScaleStatus; error: string; needsPort?: boolean;
   gross: number | null;        // what the scale sends
   zeroOff: number; tare: number;   // taken off by the app (software Zero / Tare)
-  stable: boolean; hwNet: boolean; at: number;
+  stable: boolean; hwNet: boolean; hwTare: number; code: number | null; at: number;
 }
 export const netOf = (s: ScaleState) => (s.gross == null ? null : Math.round((s.gross - s.zeroOff - s.tare) * 1000) / 1000);
-const blank = (): ScaleState => ({ status: 'off', error: '', gross: null, zeroOff: 0, tare: 0, stable: false, hwNet: false, at: 0 });
+const blank = (): ScaleState => ({ status: 'off', error: '', gross: null, zeroOff: 0, tare: 0, stable: false, hwNet: false, hwTare: 0, code: null, at: 0 });
 let state: ScaleState = blank();
 const subs = new Set<() => void>();
 const set = (p: Partial<ScaleState>) => { state = { ...state, ...p }; subs.forEach((f) => f()); };
@@ -145,7 +157,7 @@ const onData = (d: { hex: string; text: string }) => {
   if (!p) { if (state.status !== 'ok') set({ status: 'waiting', at: Date.now() }); return; }
   // no stability flag in the data: the same value several times in a row is stable
   same = state.gross === p.kg ? same + 1 : 0;
-  set({ status: 'ok', error: '', gross: p.kg, stable: p.stable ?? same >= 2, hwNet: p.net, at: Date.now() });
+  set({ status: 'ok', error: '', gross: p.kg, stable: p.stable ?? same >= 3, hwNet: p.net, hwTare: p.tare ?? 0, code: p.code ?? null, at: Date.now() });
 };
 const unescape = (s: string) => s.replace(/\\r/g, '\r').replace(/\\n/g, '\n').replace(/\\t/g, '\t');
 const send = async (cmd: string) => {

@@ -44,7 +44,7 @@ export function ScaleStatusBar({ cfg, compact = false }: { cfg: ScaleConfig; com
           {/* stability + tare */}
           <div className="flex items-center gap-2 flex-wrap">
             {ok && <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${tone.pill}`}>{s.stable ? '● ' + t('scale.stable') : '≈ ' + t('scale.unstable')}</span>}
-            {ok && (s.tare > 0 || s.hwNet) && <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-sky-400/15 text-sky-300 ring-1 ring-sky-400/40">{t('scale.tare')} {s.tare > 0 ? s.tare.toFixed(3) : 'NET'}</span>}
+            {ok && (s.tare > 0 || s.hwTare > 0 || s.hwNet) && <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-sky-400/15 text-sky-300 ring-1 ring-sky-400/40">{t('scale.tare')} {s.tare > 0 ? s.tare.toFixed(3) : s.hwTare > 0 ? s.hwTare.toFixed(3) : 'NET'}</span>}
           </div>
           <span className="flex-1" />
           {/* keys */}
