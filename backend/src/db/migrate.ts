@@ -601,6 +601,11 @@ async function upgrades(conn: any) {
                             ['doc_mode', "VARCHAR(20) NOT NULL DEFAULT 'delivery_note'"], ['lang', "VARCHAR(5) NOT NULL DEFAULT 'he'"]] as const) {
     if (!(await columnExists(conn, 'tab_clients', col))) { await conn.execute(`ALTER TABLE tab_clients ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ tab_clients.${col} added`); }
   }
+  // Terminals with a built-in scale (scale terminals): which model, and how the serial port is set
+  for (const [col, ddl] of [['is_scale', 'TINYINT(1) NOT NULL DEFAULT 0'], ['scale_model', 'VARCHAR(40) NULL'], ['scale_port', 'VARCHAR(60) NULL'], ['scale_baud', 'INT NULL'],
+                            ['scale_format', "VARCHAR(10) NOT NULL DEFAULT '8none'"], ['scale_query', 'VARCHAR(60) NULL'], ['scale_tare_cmd', 'VARCHAR(60) NULL'], ['scale_zero_cmd', 'VARCHAR(60) NULL']] as const) {
+    if (!(await columnExists(conn, 'terminals', col))) { await conn.execute(`ALTER TABLE terminals ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ terminals.${col} added`); }
+  }
   await conn.execute(`CREATE TABLE IF NOT EXISTS customer_groups (
     id         INT AUTO_INCREMENT PRIMARY KEY,
     branch_id  INT NOT NULL,

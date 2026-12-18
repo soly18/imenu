@@ -25,21 +25,33 @@ router.get('/functions', authenticate, async (req: AuthRequest, res: Response) =
 // map: { [functionId]: printerIds[] }.  `defaults` is what terminals without settings of their own use.
 router.get('/terminals', authenticate, async (req: AuthRequest, res: Response) => {
   const all = req.query.all === '1' && ['admin', 'manager'].includes(req.user!.role);
-  const [terms]: any = await pool.execute(`SELECT id, name, ip_address AS ip, is_active AS isActive FROM terminals WHERE branch_id = ? ${all ? '' : 'AND is_active = 1'} ORDER BY id`, [req.user!.branchId]);
+  const [terms]: any = await pool.execute(`SELECT id, name, ip_address AS ip, is_active AS isActive, is_scale AS isScale, scale_model AS scaleModel, scale_port AS scalePort, scale_baud AS scaleBaud, scale_format AS scaleFormat, scale_query AS scaleQuery, scale_tare_cmd AS scaleTareCmd, scale_zero_cmd AS scaleZeroCmd FROM terminals WHERE branch_id = ? ${all ? '' : 'AND is_active = 1'} ORDER BY id`, [req.user!.branchId]);
   const [rows]: any = await pool.execute(`SELECT fp.terminal_id AS t, fp.function_id AS f, fp.printer_id AS p FROM function_printers fp JOIN print_functions pf ON pf.id = fp.function_id WHERE pf.branch_id = ? ORDER BY fp.sort_order, fp.id`, [req.user!.branchId]);
   const mapOf = (t: number | null) => { const m: Record<number, number[]> = {}; for (const r of rows) if ((r.t ?? null) === t) (m[r.f] || (m[r.f] = [])).push(r.p); return m; };
-  return res.json({ defaults: mapOf(null), terminals: terms.map((x: any) => { const map = mapOf(x.id); return { ...x, isActive: !!x.isActive, configured: Object.keys(map).length > 0, map }; }) });
+  return res.json({ defaults: mapOf(null), terminals: terms.map((x: any) => { const map = mapOf(x.id);
+    const { isScale, scaleModel, scalePort, scaleBaud, scaleFormat, scaleQuery, scaleTareCmd, scaleZeroCmd, ...rest } = x;
+    return { ...rest, isActive: !!x.isActive, scale: { on: !!isScale, model: scaleModel || '', port: scalePort || '', baud: scaleBaud ? Number(scaleBaud) : 0, format: scaleFormat || '8none', query: scaleQuery || '', tareCmd: scaleTareCmd || '', zeroCmd: scaleZeroCmd || '' }, configured: Object.keys(map).length > 0, map }; }) });
 });
 
-const termBody = (b: any) => ({ name: String(b?.name ?? '').trim().slice(0, 100), ip: b?.ip ? String(b.ip).trim().slice(0, 45) : null });
+const clipT = (v: any, n: number) => { const t = String(v ?? '').trim().slice(0, n); return t || null; };
+const termBody = (b: any) => {
+  const sc = b?.scale || {}; const baud = Number(sc.baud);
+  return {
+    name: String(b?.name ?? '').trim().slice(0, 100), ip: b?.ip ? String(b.ip).trim().slice(0, 45) : null,
+    scaleOn: sc.on ? 1 : 0, scaleModel: clipT(sc.model, 40), scalePort: clipT(sc.port, 60), scaleBaud: Number.isFinite(baud) && baud >= 300 && baud <= 921600 ? Math.round(baud) : null,
+    scaleFormat: ['8none', '7even', '7odd', '8even'].includes(sc.format) ? sc.format : '8none', scaleQuery: clipT(sc.query, 60), scaleTare: clipT(sc.tareCmd, 60), scaleZero: clipT(sc.zeroCmd, 60),
+  };
+};
 router.post('/terminals', authenticate, MGR, async (req: AuthRequest, res: Response) => {
-  const { name, ip } = termBody(req.body); if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
-  const [r]: any = await pool.execute('INSERT INTO terminals (branch_id, name, ip_address) VALUES (?,?,?)', [req.user!.branchId, name, ip]);
+  const b = termBody(req.body); if (!b.name) return res.status(400).json({ code: 'NAME_REQUIRED' });
+  const [r]: any = await pool.execute('INSERT INTO terminals (branch_id, name, ip_address, is_scale, scale_model, scale_port, scale_baud, scale_format, scale_query, scale_tare_cmd, scale_zero_cmd) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    [req.user!.branchId, b.name, b.ip, b.scaleOn, b.scaleModel, b.scalePort, b.scaleBaud, b.scaleFormat, b.scaleQuery, b.scaleTare, b.scaleZero]);
   return res.json({ id: r.insertId });
 });
 router.put('/terminals/:id', authenticate, MGR, async (req: AuthRequest, res: Response) => {
-  const { name, ip } = termBody(req.body); if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
-  await pool.execute('UPDATE terminals SET name = ?, ip_address = ?, is_active = ? WHERE id = ? AND branch_id = ?', [name, ip, req.body?.isActive === false ? 0 : 1, req.params.id, req.user!.branchId]);
+  const b = termBody(req.body); if (!b.name) return res.status(400).json({ code: 'NAME_REQUIRED' });
+  await pool.execute('UPDATE terminals SET name = ?, ip_address = ?, is_active = ?, is_scale = ?, scale_model = ?, scale_port = ?, scale_baud = ?, scale_format = ?, scale_query = ?, scale_tare_cmd = ?, scale_zero_cmd = ? WHERE id = ? AND branch_id = ?',
+    [b.name, b.ip, req.body?.isActive === false ? 0 : 1, b.scaleOn, b.scaleModel, b.scalePort, b.scaleBaud, b.scaleFormat, b.scaleQuery, b.scaleTare, b.scaleZero, req.params.id, req.user!.branchId]);
   return res.json({ success: true });
 });
 // PUT /api/printers/terminals/:id/map { map: { [functionId]: printerIds[] } } — id 0 = the defaults. Replaces the terminal's settings.

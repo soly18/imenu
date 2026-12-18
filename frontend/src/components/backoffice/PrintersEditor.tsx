@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Plus } from 'lucide-react';
 import { printersApi, deviceTerminal, type Printer, type PrintFunction } from '@/api';
+import ScaleSetup from '@/components/pos/ScaleSetup';
+import { EMPTY_SCALE, SCALE_MODELS, scaleSupported, withModelDefaults } from '@/utils/scale';
 
 const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
 const label = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
@@ -38,7 +40,7 @@ function TerminalsSection() {
   const save = useMutation({
     mutationFn: async () => {
       let id = edit.id;
-      if (id !== 0) { const r = await printersApi.saveTerminal(id || null, { name: edit.name, ip: edit.ip || null, isActive: edit.isActive !== false }); id = id || r.id; }
+      if (id !== 0) { const r = await printersApi.saveTerminal(id || null, { name: edit.name, ip: edit.ip || null, isActive: edit.isActive !== false, scale: edit.scale }); id = id || r.id; }
       await printersApi.saveTerminalMap(id, edit.map);
       return id as number;
     },
@@ -46,13 +48,16 @@ function TerminalsSection() {
     onError: () => toast.error(t('common.error')),
   });
   const toggle = (fid: number, pid: number) => { const cur: number[] = edit.map[fid] || []; setEdit({ ...edit, map: { ...edit.map, [fid]: cur.includes(pid) ? cur.filter((x) => x !== pid) : [...cur, pid] } }); };
-  const open = (x: any) => setEdit({ ...x, map: { ...x.map }, thisDevice: x.id !== 0 && x.id === device });
+  const open = (x: any) => setEdit({ ...x, map: { ...x.map }, scale: { ...EMPTY_SCALE, ...(x.scale || {}) }, thisDevice: x.id !== 0 && x.id === device });
+  const [scaleTest, setScaleTest] = useState(false);
+  const setScale = (p: any) => setEdit((e: any) => ({ ...e, scale: { ...e.scale, ...p } }));
 
-  const card = (id: number, title: string, sub: string | null, map: Record<number, number[]>, configured: boolean, active = true) => (
-    <button key={id} onClick={() => open({ id, name: title, ip: sub || '', isActive: active, map })} className={`w-full text-start bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-4 ${active ? '' : 'opacity-50'}`}>
+  const card = (id: number, title: string, sub: string | null, map: Record<number, number[]>, configured: boolean, active = true, scale = EMPTY_SCALE) => (
+    <button key={id} onClick={() => open({ id, name: title, ip: sub || '', isActive: active, map, scale })} className={`w-full text-start bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-4 ${active ? '' : 'opacity-50'}`}>
       <div className="flex items-center gap-2 flex-wrap">
         <span className="font-semibold text-gray-900 dark:text-gray-100">{title}</span>
         {sub && id !== 0 && <span className="text-xs text-gray-400" dir="ltr">{sub}</span>}
+        {scale.on && <span className="text-xs px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300">⚖️ {SCALE_MODELS.find((m) => m.id === scale.model)?.name.split(' (')[0] || t('scale.scaleTerminal')}</span>}
         {id !== 0 && id === device && <span className="text-xs px-2 py-0.5 rounded-full bg-brand-100 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300">{t('printers.thisDeviceBadge')}</span>}
         {id !== 0 && !configured && <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">{t('printers.usesDefault')}</span>}
       </div>
@@ -68,7 +73,7 @@ function TerminalsSection() {
     <section className="space-y-3">
       <div className="flex items-center gap-3">
         <h3 className="flex-1 font-bold text-lg text-gray-900 dark:text-gray-100">{t('printers.terminals')}</h3>
-        <button onClick={() => setEdit({ id: null, name: '', ip: '', isActive: true, map: { ...(setup?.defaults || {}) }, thisDevice: false })} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-semibold flex items-center gap-2"><Plus className="w-5 h-5" strokeWidth={2} /> {t('printers.addTerminal')}</button>
+        <button onClick={() => setEdit({ id: null, name: '', ip: '', isActive: true, map: { ...(setup?.defaults || {}) }, thisDevice: false, scale: { ...EMPTY_SCALE } })} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-semibold flex items-center gap-2"><Plus className="w-5 h-5" strokeWidth={2} /> {t('printers.addTerminal')}</button>
       </div>
       <p className="text-sm text-gray-500 dark:text-gray-400">{t('printers.terminalsHelp')}</p>
       <div className={`rounded-2xl border p-3 space-y-2 ${device ? 'border-brand-300 dark:border-brand-700 bg-brand-50 dark:bg-brand-900/20' : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20'}`}>
@@ -79,9 +84,10 @@ function TerminalsSection() {
         </div>
         {!device && <p className="text-xs text-gray-500 dark:text-gray-400">{t('printers.thisDeviceNoneHelp')}</p>}
       </div>
-      {(setup?.terminals || []).map((x) => card(x.id, x.name, x.ip, x.map, x.configured, x.isActive))}
+      {(setup?.terminals || []).map((x) => card(x.id, x.name, x.ip, x.map, x.configured, x.isActive, x.scale))}
       {card(0, t('printers.defaults'), null, setup?.defaults || {}, true)}
       <p className="text-xs text-gray-400">{t('printers.defaultsHelp')}</p>
+      {scaleTest && edit?.scale && <ScaleSetup initial={withModelDefaults(edit.scale)} onClose={() => setScaleTest(false)} />}
       {edit && (
         <div className={overlay} onClick={() => setEdit(null)}>
           <div className={sheet} onClick={(e) => e.stopPropagation()}>
@@ -107,6 +113,30 @@ function TerminalsSection() {
               </div>
               {edit.id !== 0 && <button type="button" onClick={() => setEdit({ ...edit, map: { ...(setup?.defaults || {}) } })} className="mt-2 text-sm text-brand-600 dark:text-brand-300 underline">{t('printers.copyDefaults')}</button>}
             </div>
+            {edit.id !== 0 && (
+              <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+                <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={!!edit.scale?.on} onChange={(e) => setScale(e.target.checked ? { on: true, ...(edit.scale.model ? {} : (() => { const m = SCALE_MODELS[0]; return { model: m.id, port: m.port, baud: m.baud, format: m.format }; })()) } : { on: false })} /> ⚖️ {t('scale.scaleTerminal')}</label>
+                {edit.scale?.on && (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="col-span-2"><label className={label}>{t('scale.model')}</label>
+                        <select className={field} value={edit.scale.model} onChange={(e) => { const m = SCALE_MODELS.find((x) => x.id === e.target.value); setScale({ model: e.target.value, ...(m ? { port: m.port, baud: m.baud, format: m.format } : {}) }); }}>
+                          {SCALE_MODELS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>
+                      <div><label className={label}>{t('scale.port')}</label><input className={field} dir="ltr" value={edit.scale.port} onChange={(e) => setScale({ port: e.target.value })} /></div>
+                      <div><label className={label}>{t('scale.baud')}</label><input className={field} dir="ltr" inputMode="numeric" value={edit.scale.baud || ''} onChange={(e) => setScale({ baud: Number(e.target.value.replace(/\D/g, '')) || 0 })} /></div>
+                      <div><label className={label}>{t('scale.format')}</label>
+                        <select className={field} value={edit.scale.format} onChange={(e) => setScale({ format: e.target.value })}><option value="8none">8-N-1</option><option value="7even">7-E-1</option><option value="7odd">7-O-1</option><option value="8even">8-E-1</option></select></div>
+                      <div><label className={label}>{t('scale.query')}</label><input className={field} dir="ltr" value={edit.scale.query} onChange={(e) => setScale({ query: e.target.value })} /></div>
+                      <div><label className={label}>{t('scale.tareCmd')}</label><input className={field} dir="ltr" value={edit.scale.tareCmd} onChange={(e) => setScale({ tareCmd: e.target.value })} /></div>
+                      <div><label className={label}>{t('scale.zeroCmd')}</label><input className={field} dir="ltr" value={edit.scale.zeroCmd} onChange={(e) => setScale({ zeroCmd: e.target.value })} /></div>
+                    </div>
+                    <p className="text-xs text-gray-400">{t('scale.cmdHelp')}</p>
+                    <button type="button" onClick={() => setScaleTest(true)} disabled={!scaleSupported() || !edit.thisDevice} className="min-h-[44px] px-4 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 font-semibold disabled:opacity-40">⚖️ {t('scale.testConnection')}</button>
+                    {(!scaleSupported() || !edit.thisDevice) && <p className="text-xs text-amber-700 dark:text-amber-300">{scaleSupported() ? t('scale.testNeedsThisDevice') : t('scale.testNeedsApp')}</p>}
+                  </>
+                )}
+              </div>
+            )}
             {edit.id !== 0 && <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={!!edit.thisDevice} onChange={(e) => setEdit({ ...edit, thisDevice: e.target.checked })} /> {t('printers.thisDevice')} <span className="text-xs text-gray-400">({t('printers.thisDeviceHelp')})</span></label>}
             {!!edit.id && <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={edit.isActive !== false} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> {t('menuEditor.visible')}</label>}
             <div className="flex gap-2 pt-1">

@@ -1030,6 +1030,31 @@
     "test": "Test",
     "stop": "Stop",
     "opened": "Port opened",
-    "rawHint": "The data the scale sends shows here. Put something on the scale."
+    "rawHint": "The data the scale sends shows here. Put something on the scale.",
+    "scaleTerminal": "Scale terminal (has a built-in scale)",
+    "model": "Scale model",
+    "setup": "Scale settings / test",
+    "saveHere": "Save on this device",
+    "close": "Close",
+    "tareCmd": "Tare key command (optional)",
+    "zeroCmd": "Zero key command (optional)",
+    "cmdHelp": "Text such as \\r or hex such as 0x1B74 sent to the scale. Empty: the app takes the tare / zero off by itself.",
+    "testConnection": "Test the scale connection",
+    "testNeedsThisDevice": "Tick \"This device is this terminal\" below, then test here.",
+    "testNeedsApp": "The test runs only in the Android app on the scale terminal itself.",
+    "stable": "Stable",
+    "unstable": "Moving",
+    "tare": "Tare",
+    "tareKey": "Tare",
+    "zeroKey": "Zero",
+    "clearTare": "Clear tare",
+    "status": {
+      "off": "Scale off",
+      "connecting": "Connecting…",
+      "waiting": "Connected, waiting for data",
+      "ok": "Scale",
+      "nodata": "No data from the scale",
+      "error": "Scale error"
+    }
   }
 }

@@ -11,6 +11,7 @@ import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
 import GeneralItemModal from '@/components/pos/GeneralItemModal';
 import WeightModal from '@/components/pos/WeightModal';
+import ScaleBar from '@/components/pos/ScaleBar';
 import { useAuthStore } from '@/store/authStore';
 import { usePosStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
@@ -28,6 +29,9 @@ import { fmtMoney } from '@/utils/format';
 const money = (n: number) => (Math.abs(n % 1) > 0.004 ? n.toFixed(2) : n.toFixed(0));
 const clock = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 const dayAndClock = (iso?: string | null) => { if (!iso) return ''; const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { day: '2-digit', month: '2-digit' }) + ' ') + clock(iso); };
+
+/** The scale terminal's scale: always visible above the menu (nothing on a terminal without a scale). */
+function ScaleBarRow() { return <div className="empty:hidden px-3 pt-2 bg-white dark:bg-gray-800"><ScaleBar /></div>; }
 
 // ── Order Item Row ────────────────────────────────────────────
 function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount, onWeight }: {
@@ -441,6 +445,7 @@ export default function PosPage() {
             {q && <button type="button" onClick={() => setQ('')} aria-label={t('picker.clear')} className="absolute top-1/2 -translate-y-1/2 end-1 w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center"><XIcon className="w-5 h-5" /></button>}
           </div>
         </div>
+        <ScaleBarRow />
         {/* Group bars: top groups, then the sub-groups of the selected one */}
         {levels.map((lvl, li) => (
           <DragScroll key={li} className={`flex gap-2 overflow-x-auto bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700 ${li ? 'px-3 py-2 bg-gray-50 dark:bg-gray-900/60' : 'p-3'}`}>
