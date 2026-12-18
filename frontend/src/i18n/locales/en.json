@@ -1020,7 +1020,7 @@
     "take": "Take weight"
   },
   "scale": {
-    "title": "Built-in scale",
+    "title": "Scale",
     "use": "This terminal has a built-in scale",
     "port": "Serial port",
     "baud": "Baud rate",
