@@ -37,7 +37,7 @@ export default function WeightModal({ name, pricePerKg, initial, onClose, onOk }
         <p className="text-sm text-gray-500">{t('weight.perKg', { price: pricePerKg.toFixed(2) })}</p>
         <div className="my-3 rounded-2xl bg-gray-50 dark:bg-gray-900 p-3 text-center" dir="ltr">
           <div className="text-4xl font-bold text-gray-900 dark:text-gray-100">{digits || '0'} <span className="text-lg font-semibold text-gray-500">{t('weight.kg')}</span></div>
-          <div className="text-xl font-bold text-brand-600 dark:text-brand-400 mt-1">\u20AA{total.toFixed(2)}</div>
+          <div className="text-xl font-bold text-brand-600 dark:text-brand-400 mt-1">₪{total.toFixed(2)}</div>
         </div>
         <div className="grid grid-cols-3 gap-2" dir="ltr">
           {['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '\u232B'].map((k) => (
