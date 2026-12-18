@@ -169,7 +169,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu,
             oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice,
             oi.discount_type AS discountType, oi.discount_value AS discountValue, oi.discount_amount AS discountAmount, oi.discount_label AS discountLabel,
-            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate, mi.is_pizza AS isPizza, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
+            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate, mi.is_pizza AS isPizza, mi.weight_item AS weightItem, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
             (SELECT MAX(kt.created_at) FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id) AS printedAt,
             (SELECT kt.print_status FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id AND kt.print_status IS NOT NULL ORDER BY kt.id DESC LIMIT 1) AS printStatus,
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = oi.menu_item_id AND cg.is_active = 1) AS hasChoices
@@ -245,17 +245,19 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
 
   const { menuItemId, choices, notes } = req.body;
-  const quantity = Number(req.body.quantity ?? 1);
+  let quantity = Number(req.body.quantity ?? 1);
   if (!(quantity > 0)) return res.status(400).json({ error: 'Quantity must be positive' });
 
   const [menu]: any = await pool.execute(
-    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_share
+    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_share, mi.weight_item AS weightItem
      FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id
      WHERE mi.id = ? AND mi.is_active = 1 AND mg.branch_id = ?`,
     [menuItemId, req.user!.branchId]
   );
   if (!menu.length) return res.status(404).json({ error: 'Menu item not found' });
   const m = menu[0];
+  quantity = m.weightItem ? Math.round(quantity * 1000) / 1000 : Math.round(quantity);       // a weight item: kilograms with grams; any other dish: whole units
+  if (!(quantity > 0) || quantity > 99999) return res.status(400).json({ error: 'Quantity must be positive' });
 
   // Validate the selected options against the item's option groups (mandatory / max rules) before creating the line
   const chk = await pickOptions(m.id, toPicks(choices));
@@ -295,8 +297,11 @@ router.post('/:id/items/general', authenticate, async (req: AuthRequest, res: Re
 
 router.put('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
-  const quantity = Number(req.body.quantity);
+  let quantity = Number(req.body.quantity);
   if (!(quantity > 0)) return res.status(400).json({ error: 'Quantity must be positive' });
+  { const [w]: any = await pool.execute('SELECT mi.weight_item AS w FROM order_items oi JOIN menu_items mi ON mi.id = oi.menu_item_id WHERE oi.id = ? AND oi.order_id = ?', [req.params.itemId, req.params.id]);
+    quantity = w.length && w[0].w ? Math.round(quantity * 1000) / 1000 : Math.round(quantity);       // weight items keep grams, other dishes whole units
+    if (!(quantity > 0) || quantity > 99999) return res.status(400).json({ error: 'Quantity must be positive' }); }
   { const [g]: any = await pool.execute('SELECT 1 FROM order_items WHERE id = ? AND order_id = ? AND menu_item_id IS NULL', [req.params.itemId, req.params.id]); if (g.length) return res.status(400).json({ code: 'GENERAL_ITEM' }); }   // a general amount has no quantity
   // a line the kitchen already has: remember the quantity (and add-ons) they were told before it changes
   await pool.execute(

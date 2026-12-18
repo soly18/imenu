@@ -10,6 +10,7 @@ import { menuApi, ordersApi, settingsApi, deviceTerminal, printPreviewApi, custo
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
 import GeneralItemModal from '@/components/pos/GeneralItemModal';
+import WeightModal from '@/components/pos/WeightModal';
 import { useAuthStore } from '@/store/authStore';
 import { usePosStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
@@ -29,7 +30,8 @@ const clock = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString([
 const dayAndClock = (iso?: string | null) => { if (!iso) return ''; const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { day: '2-digit', month: '2-digit' }) + ' ') + clock(iso); };
 
 // ── Order Item Row ────────────────────────────────────────────
-function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
+function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount, onWeight }: {
+  onWeight: () => void;
   item: any;
   onEdit: () => void;
   onDiscount: () => void;
@@ -46,7 +48,12 @@ function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount }: {
             {!!item.hasChoices && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} data-hint={t('hints.editChoices')} />}
           </p>
         </div>
-        {item.menuItemId != null && <div className="flex items-center gap-1">
+        {item.menuItemId != null && !!item.weightItem && (
+          <button onClick={onWeight} title={t('weight.title')} className="px-2 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-semibold hover:bg-gray-200 dark:hover:bg-gray-500" dir="ltr">
+            ⚖️ {Number(item.quantity).toFixed(3)} {t('weight.kg')}
+          </button>
+        )}
+        {item.menuItemId != null && !item.weightItem && <div className="flex items-center gap-1">
           <button onClick={() => onQty(item.quantity - 1)} title={t('hints.qtyMinus')} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">−</button>
           <span className="w-6 text-center text-sm font-semibold">{item.quantity}</span>
           <button onClick={() => onQty(item.quantity + 1)} title={t('hints.qtyPlus')} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">+</button>
@@ -337,9 +344,10 @@ export default function PosPage() {
       if (groups.length) setEditing({ line, groups });
     } catch { toast.error(t('common.error')); }
   };
-  const [picking, setPicking] = useState<{ item: MenuItem; groups: any[] } | null>(null);
+  const [picking, setPicking] = useState<{ item: MenuItem; groups: any[]; qty?: number } | null>(null);
+  const [weighing, setWeighing] = useState<{ item: MenuItem; line?: any } | null>(null);
 
-  const addToOrder = async (item: MenuItem, choices: (number | PizzaPick)[] = []) => {
+  const addToOrder = async (item: MenuItem, choices: (number | PizzaPick)[] = [], qty = 1) => {
     try {
       let currentOrderId = orderId;
       if (!currentOrderId) {
@@ -347,7 +355,7 @@ export default function PosPage() {
         currentOrderId = res.id as number;
         setOrderId(currentOrderId);
       }
-      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: 1, unitPrice: item.price, choices: choices.map((c) => (typeof c === 'number' ? { choiceId: c } : c)) });
+      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: qty, unitPrice: item.price, choices: choices.map((c) => (typeof c === 'number' ? { choiceId: c } : c)) });
       await refresh(currentOrderId);
     } catch {
       toast.error(t('common.error'));
@@ -363,14 +371,44 @@ export default function PosPage() {
     } catch (e) { toast.error(t('common.error')); throw e; }
   };
 
-  const handleAddItem = async (item: MenuItem) => {
+  const handleAddItem = async (item: MenuItem, qty?: number) => {
     if (q) setQ('');                                   // the search box is cleared for the next search; the category that was open stays as it was
-    if (!item.hasChoices) return addToOrder(item);
+    if (item.weightItem && qty == null) { setWeighing({ item }); return; }     // sold by weight: ask for the kilograms first
+    const n = qty ?? 1;
+    if (!item.hasChoices) return addToOrder(item, [], n);
     try {
       const groups = await menuApi.choices(item.id);
-      if (groups.length) setPicking({ item, groups }); else await addToOrder(item);
+      if (groups.length) setPicking({ item, groups, qty: n }); else await addToOrder(item, [], n);
     } catch { toast.error(t('common.error')); }
   };
+
+  /** A barcode (from a reader or typed): the item that has exactly this code goes into the order. Returns whether one was found. */
+  const scanBarcode = async (code: string, quiet = false): Promise<boolean> => {
+    try {
+      const item = await menuApi.byBarcode(code);
+      if (item) { await handleAddItem(item); return true; }
+      if (!quiet) toast.error(t('pos.barcodeUnknown', { code }));
+    } catch { if (!quiet) toast.error(t('common.error')); }
+    return false;
+  };
+
+  // A barcode reader types the digits very fast and ends with Enter. When no field has the focus and no window is open, that is a scan.
+  const busyRef = useMemo(() => ({ v: false }), []);
+  busyRef.v = !!(picking || weighing || showPay || showGeneral || discountLine || editing || docsFor);
+  useEffect(() => {
+    let buf = '', last = 0, fast = true;
+    const on = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (busyRef.v || e.ctrlKey || e.metaKey || e.altKey || (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) || el?.isContentEditable) { buf = ''; return; }
+      const now = Date.now();
+      if (e.key === 'Enter') { const code = buf; buf = ''; if (code.length >= 4 && fast) { e.preventDefault(); scanBarcode(code); } return; }
+      if (e.key.length !== 1) return;
+      if (buf && now - last > 80) { buf = ''; }                       // a person typing, not a reader: start again
+      fast = true; last = now; buf += e.key;
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  });
 
   const handleVoid = async (itemId: number) => {
     if (!orderId) return;
@@ -398,6 +436,7 @@ export default function PosPage() {
           <div className="relative">
             <SearchIcon className="w-5 h-5 absolute top-1/2 -translate-y-1/2 start-4 text-gray-400 pointer-events-none" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('pos.searchItems')} aria-label={t('pos.searchItems')}
+              onKeyDown={(e) => { if (e.key === 'Enter' && q.trim().length >= 4 && !/\s/.test(q.trim())) { e.preventDefault(); scanBarcode(q.trim(), true); } }}
               className="w-full min-h-[52px] ps-12 pe-12 rounded-2xl border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-base" />
             {q && <button type="button" onClick={() => setQ('')} aria-label={t('picker.clear')} className="absolute top-1/2 -translate-y-1/2 end-1 w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center"><XIcon className="w-5 h-5" /></button>}
           </div>
@@ -454,7 +493,7 @@ export default function PosPage() {
                   <p className="font-semibold text-gray-800 dark:text-gray-100 text-xs leading-tight mb-1 line-clamp-2">
                     {localName(item, i18n.language)}
                   </p>
-                  <p className="text-brand-600 dark:text-brand-400 font-bold text-sm">₪{item.price}</p>
+                  <p className="text-brand-600 dark:text-brand-400 font-bold text-sm">₪{item.price}{item.weightItem && <span className="text-[10px] font-semibold"> {t('weight.perKgShort')}</span>}</p>
                 </button>
               ))}
             </div>
@@ -482,7 +521,9 @@ export default function PosPage() {
         ? <PizzaBuilder item={picking.item} slices={picking.item.pizzaSlices || 8} pricing={picking.item.pizzaPricing || 'proportional'} groups={picking.groups} onCancel={() => setPicking(null)}
             onConfirm={(picks) => { const it = picking.item; setPicking(null); addToOrder(it, picks); }} />
         : <ChoicePicker item={picking.item} groups={picking.groups} onCancel={() => setPicking(null)}
-            onConfirm={(ids) => { const it = picking.item; setPicking(null); addToOrder(it, ids); }} />)}
+            onConfirm={(ids) => { const it = picking.item, n = picking.qty ?? 1; setPicking(null); addToOrder(it, ids, n); }} />)}
+      {weighing && <WeightModal name={localName(weighing.line ?? weighing.item, i18n.language)} pricePerKg={Number(weighing.line ? weighing.line.unitPrice : weighing.item.price)} initial={weighing.line ? Number(weighing.line.quantity) : undefined}
+        onClose={() => setWeighing(null)} onOk={async (kg) => { const w = weighing; if (w.line) await handleQty(w.line.id, kg); else await handleAddItem(w.item, kg); }} />}
 
       {!cartOpen && (
         <button onClick={() => setCartOpen(true)}
@@ -537,6 +578,7 @@ export default function PosPage() {
                 item={item}
                 onVoid={() => handleVoid(item.id)}
                 onQty={(q) => handleQty(item.id, q)}
+                onWeight={() => setWeighing({ item: item as any, line: item })}
                 onEdit={() => editLine(item)}
                 onDiscount={() => setDiscountLine(item)}
               />

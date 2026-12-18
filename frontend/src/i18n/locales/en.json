@@ -77,7 +77,8 @@
     "newOrderBtn": "New order",
     "generalBtn": "General item",
     "searchItems": "Search the whole menu…",
-    "noItemsFound": "No item found"
+    "noItemsFound": "No item found",
+    "barcodeUnknown": "Unknown barcode {{code}}"
   },
   "backoffice": {
     "title": "Back Office",
@@ -424,7 +425,8 @@
       "BAD_PRICE": "Enter a valid price",
       "BAD_GROUP": "Choose a group",
       "BAD_IMAGE": "Could not read this picture",
-      "IMAGE_TOO_BIG": "Picture is too big"
+      "IMAGE_TOO_BIG": "Picture is too big",
+      "DUPLICATE_BARCODE": "Another item already has this barcode"
     },
     "pop": "Pop-out style (picture rises above the button)",
     "cut": "Cut out background",
@@ -459,7 +461,9 @@
       "proportional": "An add-on costing ₪8 costs ₪4 on a half and ₪2 on a quarter.",
       "per_part": "Type the whole, half and quarter price on each add-on (Back Office → Options). A missing price falls back to half / quarter of the whole price.",
       "same": "An add-on costs its full price even when it covers only one slice."
-    }
+    },
+    "weightItem": "Sold by weight (the price is for 1 kg)",
+    "weightItemHelp": "At the register you enter the weight in kg and the line price is price × weight. The barcode above is what a barcode reader matches to this item."
   },
   "choices": {
     "required": "Required",
@@ -1004,5 +1008,12 @@
     "title": "Bill rounding",
     "help": "The bill total is rounded to the nearest step. A separate \"Rounding\" line shows on the bill and the documents.",
     "none": "No rounding"
+  },
+  "weight": {
+    "title": "Weight",
+    "perKg": "₪{{price}} per 1 kg",
+    "kg": "kg",
+    "add": "Add",
+    "perKgShort": "/kg"
   }
 }

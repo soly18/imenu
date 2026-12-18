@@ -24,6 +24,7 @@ export const menuApi = {
   groups: (all = false) => api.get<MenuGroup[]>('/menu/groups', { params: all ? { all: 1 } : {} }).then(r => r.data),
   items: (groupId?: number, all = false) =>
     api.get<MenuItem[]>('/menu/items', { params: { ...(groupId ? { groupId } : {}), ...(all ? { all: 1 } : {}) } }).then(r => r.data),
+  byBarcode: (code: string) => api.get<MenuItem[]>('/menu/items', { params: { barcode: code } }).then(r => r.data[0] ?? null),
   choices: (itemId: number) => api.get(`/menu/items/${itemId}/choices`).then(r => r.data),
   choiceGroups: () => api.get<any[]>('/menu/choice-groups').then(r => r.data),
   createChoiceGroup: (data: any) => api.post<{ id: number }>('/menu/choice-groups', data).then(r => r.data),

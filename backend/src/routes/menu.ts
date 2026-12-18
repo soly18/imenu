@@ -31,10 +31,11 @@ router.get('/groups', authenticate, async (req: AuthRequest, res: Response) => {
 
 // GET /api/menu/items?groupId=X
 router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
-  const { groupId } = req.query;
+  const { groupId, barcode } = req.query;
   const params: any[] = [req.user!.branchId];
   let where = `mg.branch_id = ?${isEditor(req) && req.query.all ? '' : ' AND mi.is_active = 1'}`;
   if (groupId) { where += ' AND mi.group_id = ?'; params.push(groupId); }
+  if (barcode) { where += ' AND mi.barcode = ?'; params.push(String(barcode).trim()); }       // the barcode reader: the exact code of one item
 
   const [rows] = await pool.execute(
     `SELECT mi.id, mi.group_id AS groupId, mi.code, mi.name_primary AS namePrimary,
@@ -52,7 +53,7 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
     params
   );
   const rate = await vatRateAt(req.user!.branchId);
-  return res.json((rows as any[]).map((r) => ({ ...r, vatShare: Number(r.vatShare), vatPercent: effectiveRate(rate, Number(r.vatShare)), hasChoices: !!r.hasChoices, imagePop: !!r.imagePop, isPizza: !!r.isPizza, pizzaSlices: r.isPizza ? Number(r.pizzaSlices) || 8 : null, pizzaPricing: r.pizzaPricing || 'proportional' })));
+  return res.json((rows as any[]).map((r) => ({ ...r, vatShare: Number(r.vatShare), vatPercent: effectiveRate(rate, Number(r.vatShare)), hasChoices: !!r.hasChoices, weightItem: !!r.weightItem, imagePop: !!r.imagePop, isPizza: !!r.isPizza, pizzaSlices: r.isPizza ? Number(r.pizzaSlices) || 8 : null, pizzaPricing: r.pizzaPricing || 'proportional' })));
 });
 
 // GET /api/menu/items/:id/choices  → option groups of the item, each with its options
@@ -253,6 +254,13 @@ router.post('/groups/:id/apply-printers', authenticate, requireRole('admin', 'ma
   return res.json({ success: true, items: items.length, printers: ps.length });
 });
 
+/** Another dish of this branch already has this barcode (the reader could not tell them apart). */
+async function barcodeTaken(branchId: number, code: string | null, exceptId?: number) {
+  if (!code) return false;
+  const [r]: any = await pool.execute('SELECT mi.id FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mg.branch_id = ? AND mi.barcode = ? AND mi.id <> ? LIMIT 1', [branchId, code, exceptId ?? 0]);
+  return r.length > 0;
+}
+
 // POST /api/menu/items  (back office)
 router.post('/items', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const b = req.body || {}; const name = clip(b.namePrimary, 100); const price = Number(b.price);
@@ -260,15 +268,16 @@ router.post('/items', authenticate, requireRole('admin', 'manager'), async (req:
   if (!Number.isFinite(price) || price < 0) return res.status(400).json({ code: 'BAD_PRICE' });
   const [g]: any = await pool.execute('SELECT id FROM menu_groups WHERE id = ? AND branch_id = ?', [b.groupId, req.user!.branchId]);
   if (!g.length) return res.status(400).json({ code: 'BAD_GROUP' });
+  if (await barcodeTaken(req.user!.branchId, clip(b.barcode, 100))) return res.status(409).json({ code: 'DUPLICATE_BARCODE' });
   const code = clip(b.code, 30) || `N${Date.now().toString(36).toUpperCase()}`;
   const [[gs]]: any = await pool.execute('SELECT vat_share AS s FROM menu_groups WHERE id = ? AND branch_id = ?', [b.groupId, req.user!.branchId]);
   const share = shareIn(b.vatShare) ?? (gs?.s != null ? Number(gs.s) : 100);       // a new dish starts with its group's VAT share
   const pct = effectiveRate(await vatRateAt(req.user!.branchId), share);
   const [r]: any = await pool.execute(
-    `INSERT INTO menu_items (group_id, code, name_primary, name_secondary, name_ar, name_ru, price, price_takeaway, vat_share, vat_rate, barcode, icon, sort_order, is_pizza, pizza_slices, pizza_pricing)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO menu_items (group_id, code, name_primary, name_secondary, name_ar, name_ru, price, price_takeaway, vat_share, vat_rate, barcode, icon, sort_order, is_pizza, pizza_slices, pizza_pricing, weight_item)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [b.groupId, code, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
-     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), share, pct, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0, b.isPizza ? 1 : 0, b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, pricingOf(b.pizzaPricing)]);
+     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), share, pct, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0, b.isPizza ? 1 : 0, b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, pricingOf(b.pizzaPricing), b.weightItem && !b.isPizza ? 1 : 0]);
   if (Array.isArray(b.functionIds)) await setRouting(pool, 'item_print_functions', 'item_id', r.insertId, b.functionIds, req.user!.branchId);
   else await pool.execute('INSERT INTO item_print_functions (item_id, function_id) SELECT ?, gp.function_id FROM group_print_functions gp JOIN print_functions p ON p.id = gp.function_id WHERE gp.group_id = ? AND p.is_active = 1', [r.insertId, b.groupId]);   // a new dish starts with its group's stations
   return res.status(201).json({ id: r.insertId });
@@ -279,15 +288,16 @@ router.put('/items/:id', authenticate, requireRole('admin', 'manager'), async (r
   const b = req.body || {}; const name = clip(b.namePrimary, 100); const price = Number(b.price);
   if (!name) return res.status(400).json({ code: 'NAME_REQUIRED' });
   if (!Number.isFinite(price) || price < 0) return res.status(400).json({ code: 'BAD_PRICE' });
+  if (await barcodeTaken(req.user!.branchId, clip(b.barcode, 100), Number(req.params.id))) return res.status(409).json({ code: 'DUPLICATE_BARCODE' });
   await pool.execute(
     `UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id AND mg.branch_id = ?
         SET mi.group_id = COALESCE(?, mi.group_id), mi.name_primary=?, mi.name_secondary=?, mi.name_ar=?, mi.name_ru=?, mi.price=?, mi.price_takeaway=?,
-            mi.vat_share=COALESCE(?, mi.vat_share), mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.is_pizza=COALESCE(?, mi.is_pizza), mi.pizza_slices=?, mi.pizza_pricing=COALESCE(?, mi.pizza_pricing), mi.updated_at=NOW()
+            mi.vat_share=COALESCE(?, mi.vat_share), mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.is_pizza=COALESCE(?, mi.is_pizza), mi.pizza_slices=?, mi.pizza_pricing=COALESCE(?, mi.pizza_pricing), mi.weight_item=COALESCE(?, mi.weight_item), mi.updated_at=NOW()
       WHERE mi.id = ?`,
     [req.user!.branchId, b.groupId || null, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
      b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), shareIn(b.vatShare), shareIn(b.vatShare) == null ? null : effectiveRate(await vatRateAt(req.user!.branchId), shareIn(b.vatShare)!),
      clip(b.barcode, 100), iconOf(b.icon), b.isActive === false ? 0 : 1, Number(b.sortOrder) || 0,
-     b.isPizza === undefined ? null : (b.isPizza ? 1 : 0), b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, b.isPizza ? pricingOf(b.pizzaPricing) : null, req.params.id]);
+     b.isPizza === undefined ? null : (b.isPizza ? 1 : 0), b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, b.isPizza ? pricingOf(b.pizzaPricing) : null, b.weightItem === undefined ? null : (b.weightItem && !b.isPizza ? 1 : 0), req.params.id]);
   const [own]: any = await pool.execute('SELECT 1 FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mi.id = ? AND mg.branch_id = ?', [req.params.id, req.user!.branchId]);
   if (own.length) await setRouting(pool, 'item_print_functions', 'item_id', Number(req.params.id), b.functionIds, req.user!.branchId);
   return res.json({ success: true });

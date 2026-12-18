@@ -81,7 +81,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
     namePrimary: row.namePrimary || '', nameSecondary: row.nameSecondary || '', nameAr: row.nameAr || '', nameRu: row.nameRu || '',
     icon: row.icon || '', color: row.color || '', parentId: row.parentId || 0, groupId: row.groupId || groups[0]?.id || 0,
     price: row.price ?? '', vatShare: row.vatShare == null ? (row.id ? '100' : '') : String(Number(row.vatShare)), priceTakeaway: row.priceTakeaway ?? '', barcode: row.barcode || '', isActive: row.isActive !== false && row.isActive !== 0,
-    isPizza: !!row.isPizza, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
+    isPizza: !!row.isPizza, weightItem: !!row.weightItem, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
   });
   const vatField = (
     <div>
@@ -231,6 +231,12 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
             <div><span className={label}>{t('menuEditor.barcode')}</span><input className={field} dir="ltr" value={f.barcode} onChange={(e) => set('barcode', e.target.value)} /></div>
             <div><span className={label}>{t('menuEditor.price')}</span><NumInput className={field} dir="ltr" inputMode="decimal" value={f.price} onChange={(e) => set('price', e.target.value)} /></div>
             <div><span className={label}>{t('menuEditor.takeawayPrice')}</span><NumInput className={field} dir="ltr" inputMode="decimal" value={f.priceTakeaway} onChange={(e) => set('priceTakeaway', e.target.value)} /></div>
+            <div className="col-span-full">
+              <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100">
+                <input type="checkbox" className="w-5 h-5" checked={f.weightItem && !f.isPizza} disabled={f.isPizza} onChange={(e) => set('weightItem', e.target.checked)} /> ⚖️ {t('menuEditor.weightItem')}
+              </label>
+              <p className="text-xs text-gray-400">{t('menuEditor.weightItemHelp')}</p>
+            </div>
             <div className="col-span-full">{vatField}</div>
             <div className="col-span-full rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-3">
               <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100">
