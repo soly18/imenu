@@ -68,18 +68,18 @@ export default function TaresEditor() {
       </div>
 
       <div className="space-y-2">
-        <div className="grid grid-cols-[1fr_5.5rem_5.5rem_auto] gap-2 text-xs font-medium text-gray-500 dark:text-gray-400 px-1">
+        <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_10.5rem] gap-2 text-xs font-medium text-gray-500 dark:text-gray-400 px-1">
           <span>{t('tares.name')}</span><span>{t('tares.weightKg')}</span><span>{t('tares.price')}</span><span />
         </div>
         {rows.map((r) => {
           const orig = data?.tares.find((x) => x.id === r.id);
           const dirty = !!orig && !same(r, orig);
           return (
-            <div key={r.id} className={`grid grid-cols-[1fr_5.5rem_5.5rem_auto] gap-2 items-center ${r.isActive ? '' : 'opacity-60'}`}>
+            <div key={r.id} className={`grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_10.5rem] gap-2 items-center ${r.isActive ? '' : 'opacity-60'}`}>
               <input className={`${inp} min-w-0`} value={r.name} onChange={(e) => set(r.id, { name: e.target.value })} maxLength={60} />
               <NumInput inputMode="decimal" dir="ltr" className={`${inp} w-full`} value={r.tareKg} onChange={(e) => set(r.id, { tareKg: e.target.value })} />
               <NumInput inputMode="decimal" dir="ltr" className={`${inp} w-full`} value={r.price} onChange={(e) => set(r.id, { price: e.target.value })} />
-              <div className="flex gap-1">
+              <div className="flex gap-1 justify-end">
                 <button type="button" disabled={!dirty || save.isPending} onClick={() => save.mutate(r)} className="min-h-[44px] px-3 rounded-xl bg-brand-600 text-white font-semibold disabled:opacity-30">{t('common.save')}</button>
                 <button type="button" title={r.isActive ? t('tares.hide') : t('tares.show')} aria-label={r.isActive ? t('tares.hide') : t('tares.show')} onClick={() => save.mutate({ ...r, isActive: !r.isActive })} className="min-h-[44px] min-w-[44px] rounded-xl text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700">{r.isActive ? '👁' : '🚫'}</button>
                 <button type="button" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => window.confirm(t('tares.deleteConfirm', { name: r.name })) && del.mutate(r.id)} className="min-h-[44px] min-w-[44px] rounded-xl text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">🗑</button>
@@ -88,11 +88,11 @@ export default function TaresEditor() {
           );
         })}
         {data && !rows.length && <p className="text-sm text-gray-500 dark:text-gray-400 px-1">{t('tares.empty')}</p>}
-        <div className="grid grid-cols-[1fr_5.5rem_5.5rem_auto] gap-2 items-center pt-2 border-t border-gray-100 dark:border-gray-700">
+        <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_10.5rem] gap-2 items-center pt-2 border-t border-gray-100 dark:border-gray-700">
           <input className={`${inp} min-w-0`} placeholder={t('tares.namePh')} value={nu.name} onChange={(e) => setNu({ ...nu, name: e.target.value })} maxLength={60} />
           <NumInput inputMode="decimal" dir="ltr" className={`${inp} w-full`} placeholder="0.050" value={nu.tareKg} onChange={(e) => setNu({ ...nu, tareKg: e.target.value })} />
           <NumInput inputMode="decimal" dir="ltr" className={`${inp} w-full`} placeholder="0.00" value={nu.price} onChange={(e) => setNu({ ...nu, price: e.target.value })} />
-          <button type="button" disabled={!canAdd} onClick={() => add.mutate()} className="min-h-[44px] px-4 rounded-xl bg-brand-600 text-white font-semibold disabled:opacity-50">{t('tares.add')}</button>
+          <button type="button" disabled={!canAdd} onClick={() => add.mutate()} className="min-h-[44px] px-4 rounded-xl bg-brand-600 text-white font-semibold disabled:opacity-50 justify-self-end">{t('tares.add')}</button>
         </div>
       </div>
       </>}
