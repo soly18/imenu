@@ -6,6 +6,7 @@ import { settingsApi, vatApi } from '@/api';
 import type { TipSettings, UserRole } from '@imenu25/shared';
 import NumInput from '@/components/common/NumInput';
 import TouchDateTime from '@/components/common/TouchDateTime';
+import QuickNotesEditor from '@/components/backoffice/QuickNotesEditor';
 import TaresEditor from '@/components/backoffice/TaresEditor';
 
 const ROLES: UserRole[] = ['waiter', 'cashier', 'kitchen', 'manager', 'admin'];
@@ -122,6 +123,7 @@ export default function TipSettingsEditor() {
     <TipButtons />
     <RoundingSetting />
     <TaresEditor />
+    <QuickNotesEditor />
     <VatRates />
     <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 space-y-4 max-w-xl">
       <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('tipSplit.title')}</h2>

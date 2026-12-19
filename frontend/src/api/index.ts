@@ -125,6 +125,11 @@ export const vatApi = {
 /** Packages (tares) of items sold by weight: the package weight and its price. `mode` says how the minus line of the order is worked out. */
 export type Tare = { id: number; name: string; tareKg: number; price: number; isActive: boolean };
 export type TareMode = 'price' | 'weight';
+export const quickNotesApi = {
+  get: () => api.get<{ phrases: string[] | null }>('/settings/quick-notes').then(r => r.data.phrases),
+  save: (phrases: string[] | null) => api.put('/settings/quick-notes', { phrases }).then(r => r.data),
+};
+
 export const taresApi = {
   list: (all = false) => api.get<{ enabled: boolean; mode: TareMode; tares: Tare[] }>('/tares', { params: all ? { all: 1 } : {} }).then(r => r.data),
   create: (d: { name: string; tareKg: number; price: number; isActive?: boolean }) => api.post('/tares', d).then(r => r.data),

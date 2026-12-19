@@ -753,6 +753,7 @@ async function upgrades(conn: any) {
     FOREIGN KEY (branch_id) REFERENCES branches(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'branches', 'tare_mode'))) { await conn.execute("ALTER TABLE branches ADD COLUMN tare_mode ENUM('price','weight') NOT NULL DEFAULT 'weight'"); console.log('  ↑ branches.tare_mode added (how the tare deduction is calculated)'); }
+  if (!(await columnExists(conn, 'branches', 'quick_notes'))) await conn.execute('ALTER TABLE branches ADD COLUMN quick_notes TEXT NULL');     // JSON list of the quick remark phrases of the POS (NULL = the built-in ones)
   if (!(await columnExists(conn, 'branches', 'tares_enabled'))) {
     await conn.execute('ALTER TABLE branches ADD COLUMN tares_enabled BOOLEAN NOT NULL DEFAULT 0');
     await conn.execute('UPDATE branches b SET tares_enabled = 1 WHERE EXISTS (SELECT 1 FROM tares t WHERE t.branch_id = b.id)');          // already working with packages: stays on

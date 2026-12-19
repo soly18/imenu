@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
+import { quickNotesApi } from '@/api';
 
 /** A remark on a dish in the order ("no onion", "well done"): free text, or a tap on a saved quick remark. It goes to the kitchen ticket with the dish. */
 export default function NoteModal({ name, initial, sent, onClose, onOk }: {
@@ -9,7 +11,8 @@ export default function NoteModal({ name, initial, sent, onClose, onOk }: {
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
   const save = async (text: string) => { setBusy(true); try { await onOk(text); onClose(); } catch { setBusy(false); } };
-  const quick = t('note.quick', { returnObjects: true }) as unknown as string[];
+  const { data: mine } = useQuery({ queryKey: ['quick-notes'], queryFn: quickNotesApi.get, staleTime: 60_000 });
+  const quick = mine ?? (t('note.quick', { returnObjects: true }) as unknown as string[]);
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[60] p-3" onClick={onClose}>
       <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-4" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('note.title')}>

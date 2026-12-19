@@ -54,6 +54,23 @@ router.put('/tare-mode', authenticate, requireRole('admin', 'manager'), async (r
   return res.json({ success: true });
 });
 
+// GET /api/settings/quick-notes — the quick remark phrases of the POS (null = the built-in ones)
+router.get('/quick-notes', authenticate, async (req: AuthRequest, res: Response) => {
+  const [[b]]: any = await pool.execute('SELECT quick_notes AS q FROM branches WHERE id = ?', [req.user!.branchId]);
+  let phrases: string[] | null = null;
+  try { if (b?.q) phrases = JSON.parse(b.q); } catch { /* keep the built-in ones */ }
+  return res.json({ phrases });
+});
+
+// PUT /api/settings/quick-notes { phrases: string[] | null } — null brings back the built-in phrases
+router.put('/quick-notes', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const v = req.body?.phrases;
+  if (v !== null && !Array.isArray(v)) return res.status(400).json({ code: 'BAD_PHRASES' });
+  const list = v === null ? null : [...new Set((v as any[]).map((x) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean))].slice(0, 30);
+  await pool.execute('UPDATE branches SET quick_notes = ? WHERE id = ?', [list ? JSON.stringify(list) : null, req.user!.branchId]);
+  return res.json({ success: true, phrases: list });
+});
+
 // GET /api/settings/tip-values — the tip buttons of the Pay window (any signed-in user)
 router.get('/tip-values', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute('SELECT id, type, value FROM tip_values WHERE branch_id = ? AND is_active = 1 ORDER BY sort_order, value', [req.user!.branchId]);

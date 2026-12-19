@@ -1135,6 +1135,11 @@
       "Extra spicy",
       "Not spicy",
       "Takeaway"
-    ]
+    ],
+    "editorTitle": "Quick remarks",
+    "editorHelp": "The phrases you tap in the remark window of an order line (📝). Edit, reorder, add or remove them.",
+    "newPhrase": "New phrase",
+    "addPhrase": "Add",
+    "defaults": "Back to the built-in phrases"
   }
 }
