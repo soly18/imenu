@@ -12,6 +12,7 @@ import DiscountModal from '@/components/pos/DiscountModal';
 import GeneralItemModal from '@/components/pos/GeneralItemModal';
 import WeightModal from '@/components/pos/WeightModal';
 import PriceModal from '@/components/pos/PriceModal';
+import NoteModal from '@/components/pos/NoteModal';
 import { taresApi } from '@/api';
 import ScaleBar from '@/components/pos/ScaleBar';
 import { useAuthStore } from '@/store/authStore';
@@ -36,8 +37,9 @@ const dayAndClock = (iso?: string | null) => { if (!iso) return ''; const d = ne
 function ScaleBarRow() { return <div className="empty:hidden px-3 pt-2 bg-white dark:bg-gray-800"><ScaleBar /></div>; }
 
 // ── Order Item Row ────────────────────────────────────────────
-function OrderItemRow({ item, tares = [], onVoidTare, onVoid, onQty, onEdit, onDiscount, onWeight }: {
+function OrderItemRow({ item, tares = [], onVoidTare, onVoid, onQty, onEdit, onDiscount, onWeight, onNote }: {
   onWeight: () => void;
+  onNote: () => void;
   tares?: any[];                       // the minus lines of the packages of this weighed item: shown under it
   onVoidTare?: (id: number) => void;
   item: any;
@@ -70,12 +72,13 @@ function OrderItemRow({ item, tares = [], onVoidTare, onVoid, onQty, onEdit, onD
           {item.discountAmount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">₪{money(item.totalPrice)}</span>}
           <bdi dir="ltr">{item.totalPrice - (item.discountAmount || 0) < 0 ? '−' : ''}₪{money(Math.abs(item.totalPrice - (item.discountAmount || 0)))}</bdi>
         </span>
+        {item.menuItemId != null && <button onClick={onNote} aria-label={t('note.title')} title={t('note.title')} className={`text-xs px-1 ${item.notes ? 'text-brand-600' : 'text-gray-400 hover:text-gray-600'}`}>📝</button>}
         {item.totalPrice > 0 && <button onClick={onDiscount} aria-label={t('pos.discount')} title={t('hints.discountLine')} className={`text-xs px-1 ${item.discountAmount > 0 ? 'text-green-600' : 'text-gray-400 hover:text-gray-600'}`}>🏷️</button>}
         <button onClick={onVoid} title={t('hints.voidLine')} className="text-red-400 hover:text-red-600 text-xs px-1">✕</button>
       </div>
       {/* details under the row, full width, so they are never hidden by the buttons */}
       <div className="mt-0.5 space-y-0.5 min-w-0">
-        {item.menuItemId == null && item.notes && <p className="text-xs text-gray-500 dark:text-gray-400 break-words italic">“{item.notes}”</p>}
+        {item.notes && <p className="text-xs text-gray-500 dark:text-gray-400 break-words italic">“{item.notes}”</p>}
         {item.vatRate != null && Number(item.vatRate) === 0 && <p className="text-xs text-gray-400" title={t('hints.noVat')}>{t('general.noVatShort')}</p>}
         {item.choices?.length > 0 && pricedChoices(t, item.choices, (c: any) => localName(c, i18n.language)).map((ln, k) => (
           <p key={k} className="text-xs text-gray-400 flex items-baseline justify-between gap-2">
@@ -368,6 +371,7 @@ export default function PosPage() {
   };
   const [picking, setPicking] = useState<{ item: MenuItem; groups: any[]; qty?: number; tareId?: number | null } | null>(null);
   const [weighing, setWeighing] = useState<{ item: MenuItem; line?: any } | null>(null);
+  const [noting, setNoting] = useState<any | null>(null);                         // the line whose remark is being edited
   const [pricing, setPricing] = useState<MenuItem | null>(null);                 // long-press on an item box: change its menu price (managers)
   const longPress = useRef<{ timer?: ReturnType<typeof setTimeout>; fired: boolean }>({ fired: false });
   const canPrice = ['admin', 'manager'].includes(employee?.role || '');
@@ -536,6 +540,10 @@ export default function PosPage() {
         </DragScroll>
       </div>
 
+      {noting && <NoteModal name={localName(noting, i18n.language)} initial={noting.notes || ''} sent={!!noting.sentToKitchen}
+        onClose={() => setNoting(null)}
+        onOk={async (note) => { try { await ordersApi.setItemNotes(orderId!, noting.id, note); await refresh(orderId!); } catch (e) { toast.error(t('common.error')); throw e; } }} />}
+
       {pricing && <PriceModal name={localName(pricing, i18n.language)} price={Number(pricing.price)} perKg={!!pricing.weightItem} onClose={() => setPricing(null)}
         onOk={async (price, scope) => {
           if (scope === 'now') { const it = { ...pricing, price, priceOnce: true } as MenuItem; setPricing(null); if (!(await handleAddItem(it))) throw new Error('not added'); return; }     // this sale only: the item goes in at the typed price
@@ -623,6 +631,7 @@ export default function PosPage() {
                 onVoid={() => handleVoid(item.id)}
                 onQty={(q) => handleQty(item.id, q)}
                 onWeight={() => setWeighing({ item: item as any, line: item })}
+                onNote={() => setNoting(item)}
                 onEdit={() => editLine(item)}
                 onDiscount={() => setDiscountLine(item)}
               />

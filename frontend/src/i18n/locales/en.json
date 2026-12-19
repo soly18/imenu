@@ -1122,5 +1122,19 @@
     "space": "Space",
     "language": "Keyboard language",
     "backspace": "Delete"
+  },
+  "note": {
+    "title": "Remark",
+    "placeholder": "e.g. no onion, well done",
+    "clear": "Remove",
+    "resend": "This dish was already sent to the kitchen: send it again so they see the remark.",
+    "quick": [
+      "No onion",
+      "No salt",
+      "Well done",
+      "Extra spicy",
+      "Not spicy",
+      "Takeaway"
+    ]
   }
 }

@@ -68,6 +68,8 @@ export const ordersApi = {
   addGeneralItem: (orderId: number, d: { amount: number; note?: string; vat: boolean; name?: string }) => api.post(`/orders/${orderId}/items/general`, d).then(r => r.data),
   updateItemQty: (orderId: number, itemId: number, quantity: number) =>
     api.put(`/orders/${orderId}/items/${itemId}`, { quantity }).then(r => r.data),
+  setItemNotes: (orderId: number, itemId: number, notes: string) =>
+    api.put(`/orders/${orderId}/items/${itemId}/notes`, { notes }).then(r => r.data),
   setItemChoices: (orderId: number, itemId: number, choices: (number | { choiceId: number; slices?: number[] })[]) =>
     api.put(`/orders/${orderId}/items/${itemId}/choices`, { choices }).then(r => r.data),
   voidItem: (orderId: number, itemId: number, reason?: string, lang?: string) =>

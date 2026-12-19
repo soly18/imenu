@@ -344,6 +344,17 @@ router.put('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: Res
   return res.json({ success: true });
 });
 
+// PUT /api/orders/:id/items/:itemId/notes  { notes }  (a remark on a dish: "no onion", "well done" — empty clears it). A line the kitchen already has is flagged to be sent again.
+router.put('/:id/items/:itemId/notes', authenticate, async (req: AuthRequest, res: Response) => {
+  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  const notes = String(req.body?.notes ?? '').replace(/\s+/g, ' ').trim().slice(0, 200) || null;
+  const [rows]: any = await pool.execute('SELECT id, notes, sent_to_kitchen AS sent FROM order_items WHERE id = ? AND order_id = ? AND is_voided = 0 AND menu_item_id IS NOT NULL', [req.params.itemId, req.params.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Item not found' });
+  if ((rows[0].notes || null) === notes) return res.json({ success: true });
+  await pool.execute('UPDATE order_items SET notes = ?, kitchen_dirty = IF(sent_to_kitchen = 1, 1, kitchen_dirty) WHERE id = ?', [notes, rows[0].id]);
+  return res.json({ success: true });
+});
+
 // PUT /api/orders/:id/items/:itemId/choices  { choices: [optionId…] }  (change the add-ons of a line not yet sent to the kitchen)
 router.put('/:id/items/:itemId/choices', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
