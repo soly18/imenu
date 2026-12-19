@@ -282,7 +282,7 @@ export async function importMasters(opts: {
   const addOnPrice = new Map<string, number>();
   if (items) {
     const { r, cols, rows } = items; const seen = new Set<string>();
-    let addOnPriced = 0;
+    let addOnPriced = 0, keptEdited = 0;
     let fallbackGroup: number | null = null;
     const ensureFallback = async () => {
       if (fallbackGroup || dryRun) return fallbackGroup;
@@ -312,11 +312,16 @@ export async function importMasters(opts: {
       const image = cols.image ? takeImage(row[cols.image], 'i', id) : null;
       seen.add(id);
       let nid = await map.get('item', id);
+      if (nid) {
+        const [[lk]]: any = await db.execute('SELECT legacy_locked AS l FROM menu_items WHERE id = ?', [nid]);
+        if (lk?.l) { keptEdited++; seen.add(id); sample(r, { item: name, kept: 'edited in the new system' }); continue; }       // saved in the new Back Office: not overwritten
+      }
       if (nid) { r.updated++; if (!dryRun) await db.execute('UPDATE menu_items SET group_id=?, name_primary=?, name_secondary=?, price=?, price_takeaway=?, vat_share=?, vat_rate=?, barcode=?, sort_order=?, image_url=COALESCE(?, image_url), is_active=? WHERE id=?', [gid, name, name2, price, takeaway, share, vat, barcode, sort, image, active ? 1 : 0, nid]); }
       else { r.created++; if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO menu_items (group_id, code, name_primary, name_secondary, price, price_takeaway, vat_share, vat_rate, barcode, sort_order, image_url, is_active) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [gid, `L${id}`, name, name2, price, takeaway, share, vat, barcode, sort, image, active ? 1 : 0]); nid = ins.insertId; } }
       if (nid) await map.set('item', id, nid);
       sample(r, { item: name, price });
     }
+    if (keptEdited) r.notes.push(`${keptEdited} items were edited in the new system (Back Office) and are not overwritten by the old database.`);
     if (addOnPriced) r.notes.push(`${addOnPriced} active items have price 0 in the old system and a price only as an add-on ("choicePrice"): that price is used for them.`);
     imageNote(r);
     // Names in other languages (Arabic / Russian): items_unicode holds one row per item and language

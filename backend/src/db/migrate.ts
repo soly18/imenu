@@ -781,6 +781,8 @@ async function upgrades(conn: any) {
   for (const [col, def] of [['image_url', 'VARCHAR(255) NULL'], ['icon', 'VARCHAR(40) NULL']]) {
     if (!(await columnExists(conn, 'choice_options', col))) { await conn.execute(`ALTER TABLE choice_options ADD COLUMN ${col} ${def}`); console.log(`  ↑ choice_options.${col} added`); }
   }
+  // An item saved in the new Back Office is no longer overwritten by the (automatic) sync from the old database
+  if (!(await columnExists(conn, 'menu_items', 'legacy_locked'))) { await conn.execute('ALTER TABLE menu_items ADD COLUMN legacy_locked BOOLEAN NOT NULL DEFAULT 0'); console.log('  ↑ menu_items.legacy_locked added (items edited in the new system keep their values)'); }
   if (!(await columnExists(conn, 'menu_items', 'image_pop'))) {      // picture with transparent background that "pops out" of the POS button
     await conn.execute('ALTER TABLE menu_items ADD COLUMN image_pop BOOLEAN NOT NULL DEFAULT 0');
     console.log('  ↑ menu_items.image_pop added');

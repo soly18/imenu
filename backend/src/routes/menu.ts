@@ -292,7 +292,7 @@ router.put('/items/:id', authenticate, requireRole('admin', 'manager'), async (r
   await pool.execute(
     `UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id AND mg.branch_id = ?
         SET mi.group_id = COALESCE(?, mi.group_id), mi.name_primary=?, mi.name_secondary=?, mi.name_ar=?, mi.name_ru=?, mi.price=?, mi.price_takeaway=?,
-            mi.vat_share=COALESCE(?, mi.vat_share), mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.is_pizza=COALESCE(?, mi.is_pizza), mi.pizza_slices=?, mi.pizza_pricing=COALESCE(?, mi.pizza_pricing), mi.weight_item=COALESCE(?, mi.weight_item), mi.updated_at=NOW()
+            mi.vat_share=COALESCE(?, mi.vat_share), mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.is_pizza=COALESCE(?, mi.is_pizza), mi.pizza_slices=?, mi.pizza_pricing=COALESCE(?, mi.pizza_pricing), mi.weight_item=COALESCE(?, mi.weight_item), mi.legacy_locked=1, mi.updated_at=NOW()
       WHERE mi.id = ?`,
     [req.user!.branchId, b.groupId || null, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
      b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), shareIn(b.vatShare), shareIn(b.vatShare) == null ? null : effectiveRate(await vatRateAt(req.user!.branchId), shareIn(b.vatShare)!),
