@@ -18,12 +18,14 @@ function body(b: any): { name: string; tareKg: number; price: number; isActive: 
   return { name, tareKg, price, isActive: b?.isActive !== false };
 }
 
-// GET /api/tares[?all=1] — the packages that can be chosen when weighing, and how the deduction is worked out (any signed-in user)
+// GET /api/tares[?all=1] — the packages that can be chosen when weighing, how the deduction is worked out, and whether the branch works with packages at all.
+// The POS gets no packages while the branch does not work with them (any signed-in user); ?all=1 (Back Office) always gets the whole table.
 router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
   const all = req.query.all === '1';
-  const [rows]: any = await pool.execute(`SELECT * FROM tares WHERE branch_id = ? ${all ? '' : 'AND is_active = 1'} ORDER BY sort_order, tare_kg, name`, [req.user!.branchId]);
-  const [[b]]: any = await pool.execute('SELECT tare_mode AS mode FROM branches WHERE id = ?', [req.user!.branchId]);
-  return res.json({ mode: b?.mode === 'price' ? 'price' : 'weight', tares: rows.map(row) });
+  const [[b]]: any = await pool.execute('SELECT tare_mode AS mode, tares_enabled AS enabled FROM branches WHERE id = ?', [req.user!.branchId]);
+  const enabled = !!b?.enabled;
+  const [rows]: any = all || enabled ? await pool.execute(`SELECT * FROM tares WHERE branch_id = ? ${all ? '' : 'AND is_active = 1'} ORDER BY sort_order, tare_kg, name`, [req.user!.branchId]) : [[]];
+  return res.json({ enabled, mode: b?.mode === 'price' ? 'price' : 'weight', tares: rows.map(row) });
 });
 
 // POST /api/tares { name, tareKg, price }

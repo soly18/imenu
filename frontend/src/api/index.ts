@@ -123,11 +123,12 @@ export const vatApi = {
 export type Tare = { id: number; name: string; tareKg: number; price: number; isActive: boolean };
 export type TareMode = 'price' | 'weight';
 export const taresApi = {
-  list: (all = false) => api.get<{ mode: TareMode; tares: Tare[] }>('/tares', { params: all ? { all: 1 } : {} }).then(r => r.data),
+  list: (all = false) => api.get<{ enabled: boolean; mode: TareMode; tares: Tare[] }>('/tares', { params: all ? { all: 1 } : {} }).then(r => r.data),
   create: (d: { name: string; tareKg: number; price: number; isActive?: boolean }) => api.post('/tares', d).then(r => r.data),
   update: (id: number, d: { name: string; tareKg: number; price: number; isActive?: boolean }) => api.put(`/tares/${id}`, d).then(r => r.data),
   remove: (id: number) => api.delete(`/tares/${id}`).then(r => r.data),
   saveMode: (mode: TareMode) => api.put('/settings/tare-mode', { mode }).then(r => r.data),
+  saveEnabled: (enabled: boolean) => api.put('/settings/tare-mode', { enabled }).then(r => r.data),
 };
 
 export const settingsApi = {

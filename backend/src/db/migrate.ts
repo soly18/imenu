@@ -753,6 +753,11 @@ async function upgrades(conn: any) {
     FOREIGN KEY (branch_id) REFERENCES branches(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'branches', 'tare_mode'))) { await conn.execute("ALTER TABLE branches ADD COLUMN tare_mode ENUM('price','weight') NOT NULL DEFAULT 'weight'"); console.log('  ↑ branches.tare_mode added (how the tare deduction is calculated)'); }
+  if (!(await columnExists(conn, 'branches', 'tares_enabled'))) {
+    await conn.execute('ALTER TABLE branches ADD COLUMN tares_enabled BOOLEAN NOT NULL DEFAULT 0');
+    await conn.execute('UPDATE branches b SET tares_enabled = 1 WHERE EXISTS (SELECT 1 FROM tares t WHERE t.branch_id = b.id)');          // already working with packages: stays on
+    console.log('  ↑ branches.tares_enabled added (off unless the branch already had packages)');
+  }
   if (!(await columnExists(conn, 'order_items', 'tare_of'))) { await conn.execute('ALTER TABLE order_items ADD COLUMN tare_of INT NULL, ADD INDEX idx_order_items_tare_of (tare_of)'); console.log('  ↑ order_items.tare_of added (the minus line of a package belongs to its weighed item)'); }
   // Tips: the tip is not part of the sales total; it is stored per payment (so cash tips and card tips can be told apart) and summed on the order
   if (!(await columnExists(conn, 'payments', 'tip'))) { await conn.execute('ALTER TABLE payments ADD COLUMN tip DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ payments.tip added'); }

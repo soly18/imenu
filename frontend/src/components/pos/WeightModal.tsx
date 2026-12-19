@@ -34,6 +34,7 @@ export default function WeightModal({ name, pricePerKg, initial, tares = [], tar
   const [busy, setBusy] = useState(false);
   const cfg = useDeviceScale();
   const sc = useSyncExternalStore(subscribeScale, scaleState);
+  const [manual, setManual] = useState(false);     // scale terminal: the numpad is folded away until the person wants to type the weight
   const touched = useRef(false);        // the person typed a weight: the scale no longer overwrites it and nothing is added by itself
   const done = useRef(false);           // already added (by the scale or by OK)
   const editing = initial != null;      // changing the weight of a line that is already in the order: no package, no automatic add
@@ -85,24 +86,27 @@ export default function WeightModal({ name, pricePerKg, initial, tares = [], tar
     };
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
   });
-  const key = 'min-h-[56px] rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-xl font-semibold active:bg-gray-200 dark:active:bg-gray-600';
-  const chip = (on: boolean) => `min-h-[48px] px-3 rounded-xl border-2 text-sm font-semibold text-start ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-200' : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`;
+  const key = 'min-h-[46px] rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-lg font-semibold active:bg-gray-200 dark:active:bg-gray-600';
+  const showPad = !cfg || manual;
+  const chip = (on: boolean) => `min-h-[40px] px-3 py-1 rounded-xl border-2 text-sm font-semibold text-start ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-200' : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`;
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-3" onClick={onClose}>
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md p-5 max-h-[96dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('weight.title')}>
-        <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 truncate">{name}</h2>
-        <p className="text-sm text-gray-500">{t('weight.perKg', { price: pricePerKg.toFixed(2) })}</p>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-4 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('weight.title')}>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 truncate">{name}</h2>
+          <p className="text-xs text-gray-500 flex-shrink-0">{t('weight.perKg', { price: pricePerKg.toFixed(2) })}</p>
+        </div>
         {cfg && (
           <div className="mt-2">
             <ScaleStatusBar cfg={cfg} compact />
             {sc.status === 'ok' && net != null && net > 0 && <button type="button" onClick={() => { touched.current = false; setDigits(String(net)); }} className="mt-1 text-xs text-brand-600 dark:text-brand-300 underline">{t('weight.take')}</button>}
-            {!editing && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{askTare && tareSel === null ? t('weight.autoNeedTare') : t('weight.autoHint')}</p>}
+            {!editing && <p className="mt-1 text-[11px] leading-tight text-gray-500 dark:text-gray-400">{askTare && tareSel === null ? t('weight.autoNeedTare') : t('weight.autoHint')}</p>}
           </div>
         )}
         {askTare && (
-          <div className="mt-3">
+          <div className="mt-2">
             <div className={`text-xs font-semibold mb-1 ${tareSel === null ? 'text-amber-700 dark:text-amber-300' : 'text-gray-500 dark:text-gray-400'}`}>{t('weight.tareAsk')}</div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               <button type="button" aria-pressed={tareSel === 0} onClick={() => setTareSel(0)} className={chip(tareSel === 0)}>{t('weight.noTare')}</button>
               {tares.map((x) => (
                 <button key={x.id} type="button" aria-pressed={tareSel === x.id} onClick={() => setTareSel(x.id)} className={chip(tareSel === x.id)}>
@@ -113,21 +117,22 @@ export default function WeightModal({ name, pricePerKg, initial, tares = [], tar
             </div>
           </div>
         )}
-        <div className="my-3 rounded-2xl bg-gray-50 dark:bg-gray-900 p-3 text-center" dir="ltr">
-          <div className="text-4xl font-bold text-gray-900 dark:text-gray-100">{digits || '0'} <span className="text-lg font-semibold text-gray-500">{t('weight.kg')}</span></div>
-          <div className="text-xl font-bold text-brand-600 dark:text-brand-400 mt-1">₪{total.toFixed(2)}</div>
+        <div className="my-2 rounded-2xl bg-gray-50 dark:bg-gray-900 px-3 py-2 text-center" dir="ltr">
+          <div className="text-3xl font-bold text-gray-900 dark:text-gray-100">{digits || '0'} <span className="text-lg font-semibold text-gray-500">{t('weight.kg')}</span></div>
+          <div className="text-lg font-bold text-brand-600 dark:text-brand-400">₪{total.toFixed(2)}</div>
           {minus > 0 && kg > 0 && (
             <div className="mt-1 text-sm font-semibold text-red-600 dark:text-red-400">{t('weight.tareLine', { name: tare?.name })}: −₪{minus.toFixed(2)} <span className="text-gray-700 dark:text-gray-200">= ₪{Math.max(0, Math.round((total - minus) * 100) / 100).toFixed(2)}</span></div>
           )}
         </div>
-        <div className="grid grid-cols-3 gap-2" dir="ltr">
+        {cfg && <button type="button" onClick={() => setManual((m) => !m)} className="w-full mb-1 text-xs font-semibold text-brand-600 dark:text-brand-300 underline">{manual ? t('weight.hidePad') : t('weight.typeByHand')}</button>}
+        {showPad && <div className="grid grid-cols-3 gap-1.5" dir="ltr">
           {['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '\u232B'].map((k) => (
             <button key={k} type="button" onClick={() => press(k)} className={key} aria-label={k === '\u232B' ? 'backspace' : k}>{k === '\u232B' ? <Delete className="w-6 h-6 mx-auto" /> : k}</button>
           ))}
-        </div>
-        <div className="grid grid-cols-2 gap-2 mt-3">
-          <button type="button" onClick={onClose} className="min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100">{t('common.cancel')}</button>
-          <button type="button" disabled={!ok} onClick={submit} className="min-h-[48px] rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-50">{t('weight.add')}</button>
+        </div>}
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          <button type="button" onClick={onClose} className="min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100">{t('common.cancel')}</button>
+          <button type="button" disabled={!ok} onClick={submit} className="min-h-[44px] rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-50">{t('weight.add')}</button>
         </div>
       </div>
     </div>

@@ -22,6 +22,8 @@ export default function TaresEditor() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ['tares'] }); };
   const fail = (e: any) => toast.error(e?.response?.data?.code === 'DUPLICATE_NAME' ? t('tares.duplicate') : e?.response?.data?.code === 'BAD_TARE' ? t('tares.bad') : t('common.error'));
   const mode = data?.mode ?? 'weight';
+  const enabled = !!data?.enabled;
+  const saveEnabled = useMutation({ mutationFn: (v: boolean) => taresApi.saveEnabled(v), onSuccess: refresh, onError: fail });
   const saveMode = useMutation({ mutationFn: (m: TareMode) => taresApi.saveMode(m), onSuccess: () => { toast.success(t('common.save')); refresh(); }, onError: fail });
   const add = useMutation({
     mutationFn: () => taresApi.create({ name: nu.name.trim(), tareKg: Number(nu.tareKg) || 0, price: Number(nu.price) || 0 }),
@@ -41,6 +43,18 @@ export default function TaresEditor() {
       <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('tares.title')}</h2>
       <p className="text-sm text-gray-500 dark:text-gray-400">{t('tares.help')}</p>
 
+      <button type="button" role="switch" aria-checked={enabled} disabled={!data || saveEnabled.isPending} onClick={() => saveEnabled.mutate(!enabled)}
+        className="w-full flex items-center justify-between gap-3 min-h-[52px] px-4 rounded-xl border-2 border-gray-200 dark:border-gray-600 text-start">
+        <span>
+          <span className="block font-semibold text-gray-900 dark:text-gray-100">{t('tares.enabled')}</span>
+          <span className="block text-xs text-gray-500 dark:text-gray-400">{enabled ? t('tares.enabledOn') : t('tares.enabledOff')}</span>
+        </span>
+        <span className={`relative w-12 h-7 rounded-full flex-shrink-0 transition-colors ${enabled ? 'bg-brand-600' : 'bg-gray-300 dark:bg-gray-600'}`}>
+          <span className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-all ${enabled ? 'start-[1.375rem]' : 'start-0.5'}`} />
+        </span>
+      </button>
+
+      {enabled && <>
       <div>
         <div className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('tares.mode')}</div>
         <div className="grid sm:grid-cols-2 gap-2">
@@ -81,6 +95,7 @@ export default function TaresEditor() {
           <button type="button" disabled={!canAdd} onClick={() => add.mutate()} className="min-h-[44px] px-4 rounded-xl bg-brand-600 text-white font-semibold disabled:opacity-50">{t('tares.add')}</button>
         </div>
       </div>
+      </>}
     </div>
   );
 }

@@ -280,8 +280,8 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   if (m.weightItem && Number.isInteger(tareId) && tareId > 0) {
     const [[tr]]: any = await pool.execute('SELECT name, tare_kg AS kg, price FROM tares WHERE id = ? AND branch_id = ?', [tareId, req.user!.branchId]);
     if (tr) {
-      const [[bm]]: any = await pool.execute('SELECT tare_mode AS mode FROM branches WHERE id = ?', [req.user!.branchId]);
-      const amount = bm?.mode === 'price' ? round2(Number(tr.price)) : round2(Number(tr.kg) * Number(m.price));
+      const [[bm]]: any = await pool.execute('SELECT tare_mode AS mode, tares_enabled AS enabled FROM branches WHERE id = ?', [req.user!.branchId]);
+      const amount = !bm?.enabled ? 0 : bm?.mode === 'price' ? round2(Number(tr.price)) : round2(Number(tr.kg) * Number(m.price));
       if (amount > 0) {
         const label = String(req.body.tareLabel ?? '').trim().slice(0, 20);
         const [t]: any = await pool.execute(

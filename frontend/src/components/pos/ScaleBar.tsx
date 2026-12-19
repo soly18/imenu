@@ -37,7 +37,7 @@ export function ScaleStatusBar({ cfg, compact = false }: { cfg: ScaleConfig; com
           </div>
           {/* the display */}
           <div className="flex items-baseline gap-2">
-            <span className={`font-mono font-bold tabular-nums leading-none transition-colors duration-300 [text-shadow:0_0_18px_currentColor] dark:[text-shadow:none] ${compact ? 'text-5xl' : 'text-6xl lg:text-7xl'} ${tone.digits}`}
+            <span className={`font-mono font-bold tabular-nums leading-none transition-colors duration-300 [text-shadow:0_0_18px_currentColor] dark:[text-shadow:none] ${compact ? 'text-4xl' : 'text-6xl lg:text-7xl'} ${tone.digits}`}
               style={ok ? undefined : { textShadow: 'none' }}>
               {net == null ? '–.–––' : net.toFixed(3)}
             </span>

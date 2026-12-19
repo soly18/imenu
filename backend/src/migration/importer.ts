@@ -278,8 +278,11 @@ export async function importMasters(opts: {
     await deactivateMissing(r, 'group', seen, 'menu_groups');
   }
   const items = await read('items', 'menu items');
+  // Old items that are only used as add-ons (options) keep their price in `choicePrice`, `price` is 0: it is the price used as a menu item, and as the add-on price
+  const addOnPrice = new Map<string, number>();
   if (items) {
     const { r, cols, rows } = items; const seen = new Set<string>();
+    let addOnPriced = 0;
     let fallbackGroup: number | null = null;
     const ensureFallback = async () => {
       if (fallbackGroup || dryRun) return fallbackGroup;
@@ -291,8 +294,10 @@ export async function importMasters(opts: {
     if (!cols.group || !groups) r.notes.push('Groups could not be linked: all items go to a group called "Imported".');
     for (const row of rows) {
       const id = str(row[cols.id]); const name = str(row[cols.name]);
-      const price = num(row[cols.price]);
+      let price = num(row[cols.price]);
       if (!name) { r.skipped++; continue; }
+      const cPrice = num(row.choicePrice);
+      if (Number.isFinite(cPrice) && cPrice > 0) { addOnPrice.set(id, cPrice); if (price === 0 && truthy(cols.active ? row[cols.active] : 1)) { price = cPrice; addOnPriced++; } }
       if (!Number.isFinite(price) || price < 0) { r.skipped++; r.notes.push(`Item ${id} "${name}": unreadable price "${row[cols.price]}"`); continue; }
       const gid = cols.group && groupIds.has(str(row[cols.group])) ? groupIds.get(str(row[cols.group]))! : await ensureFallback();
       if (!gid && !dryRun) { r.skipped++; continue; }
@@ -312,6 +317,7 @@ export async function importMasters(opts: {
       if (nid) await map.set('item', id, nid);
       sample(r, { item: name, price });
     }
+    if (addOnPriced) r.notes.push(`${addOnPriced} active items have price 0 in the old system and a price only as an add-on ("choicePrice"): that price is used for them.`);
     imageNote(r);
     // Names in other languages (Arabic / Russian): items_unicode holds one row per item and language
     const uni = profile.tables.find((t) => t.name.toLowerCase() === 'items_unicode');
@@ -447,7 +453,7 @@ export async function importMasters(opts: {
           const srcF = path.join(MENU_IMG_DIR, path.basename(mi.image_url)); const nm = `legacy-o-${gid}_${it}${path.extname(srcF).toLowerCase()}`;
           if (fs.existsSync(srcF)) { fs.copyFileSync(srcF, path.join(MENU_IMG_DIR, nm)); pic = `/uploads/menu/${nm}`; }
         }
-        const vals = [mi.name_primary, mi.name_secondary, mi.name_ar, mi.name_ru, Number(mi.price) || 0, i++, pic, mi.icon || null];
+        const vals = [mi.name_primary, mi.name_secondary, mi.name_ar, mi.name_ru, addOnPrice.get(it) ?? (Number(mi.price) || 0), i++, pic, mi.icon || null];
         if (nid) { if (!dryRun) await db.execute('UPDATE choice_options SET name_primary=?, name_secondary=?, name_ar=?, name_ru=?, extra_price=?, sort_order=?, image_url=COALESCE(?, image_url), icon=COALESCE(?, icon), is_active=1 WHERE id=?', [...vals, nid]); }
         else if (!dryRun && gn) { const [ins]: any = await db.execute('INSERT INTO choice_options (group_id, name_primary, name_secondary, name_ar, name_ru, extra_price, sort_order, image_url, icon) VALUES (?,?,?,?,?,?,?,?,?)', [gn, ...vals]); nid = ins.insertId; }
         if (nid) await map.set('choiceoption', key, nid);
@@ -788,6 +794,7 @@ export async function importMasters(opts: {
         sample(rt, { name, kg, price });
       }
       await deactivateMissing(rt, 'tare', seen, 'tares');
+      if (!dryRun && rt.created > 0) await db.execute('UPDATE branches SET tares_enabled = 1 WHERE id = ?', [branchId]);          // the old system worked with packages
       if (!rows.length) rt.notes.push('The legacy tares table is empty.');
     }
   }

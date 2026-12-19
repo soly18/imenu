@@ -1023,7 +1023,9 @@
     "tareWord": "Tare",
     "tareLine": "Tare {{name}}",
     "autoHint": "Put the item on the scale: it is added to the order by itself when the weight is stable.",
-    "autoNeedTare": "Choose the package first, then put the item on the scale: it is added by itself when the weight is stable."
+    "autoNeedTare": "Choose the package first, then put the item on the scale: it is added by itself when the weight is stable.",
+    "typeByHand": "Type the weight by hand",
+    "hidePad": "Hide the keypad"
   },
   "scale": {
     "title": "Scale",
@@ -1096,6 +1098,9 @@
     "deleteConfirm": "Delete the package \"{{name}}\"? Orders that already used it keep their lines.",
     "empty": "No packages yet. Without packages the weighing window does not ask for one.",
     "duplicate": "A package with this name already exists",
-    "bad": "Enter a name and a weight or a price"
+    "bad": "Enter a name and a weight or a price",
+    "enabled": "Work with packages (tares)",
+    "enabledOn": "On: weighing asks which package the item is in.",
+    "enabledOff": "Off: weighing never asks for a package. Turn on only if you sell weighed items in boxes or containers."
   }
 }

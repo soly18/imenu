@@ -40,12 +40,17 @@ router.put('/rounding', authenticate, requireRole('admin', 'manager'), async (re
   return res.json({ success: true });
 });
 
-// PUT /api/settings/tare-mode { mode: 'price' | 'weight' } — how the package of a weighed item is deducted:
-// 'price' = the package price from the tares table, 'weight' = the package weight x the item's price per kg
+// PUT /api/settings/tare-mode { mode?: 'price' | 'weight', enabled?: boolean }
+//   enabled: does the branch work with packages (tares) at all - when off, weighing never asks for a package
+//   mode: how the package of a weighed item is deducted: 'price' = the package price from the tares table, 'weight' = the package weight x the item's price per kg
 router.put('/tare-mode', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
-  const mode = req.body?.mode;
-  if (mode !== 'price' && mode !== 'weight') return res.status(400).json({ code: 'BAD_MODE' });
-  await pool.execute('UPDATE branches SET tare_mode = ? WHERE id = ?', [mode, req.user!.branchId]);
+  const { mode, enabled } = req.body ?? {};
+  if (mode === undefined && enabled === undefined) return res.status(400).json({ code: 'BAD_MODE' });
+  if (mode !== undefined) {
+    if (mode !== 'price' && mode !== 'weight') return res.status(400).json({ code: 'BAD_MODE' });
+    await pool.execute('UPDATE branches SET tare_mode = ? WHERE id = ?', [mode, req.user!.branchId]);
+  }
+  if (enabled !== undefined) await pool.execute('UPDATE branches SET tares_enabled = ? WHERE id = ?', [enabled ? 1 : 0, req.user!.branchId]);
   return res.json({ success: true });
 });
 
