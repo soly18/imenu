@@ -1310,5 +1310,40 @@
     "none": "No shifts in this month",
     "csv": "Export CSV",
     "note": "Daily norm {{daily}} h, weekly {{weekly}} h. Columns show hours at each percentage of the normal rate. Gross wage only."
+  },
+  "stmt": {
+    "title": "Attendance and wage statement",
+    "taxId": "Business ID",
+    "employee": "Employee",
+    "code": "Code",
+    "idNumber": "ID number",
+    "date": "Date",
+    "shifts": "Shifts",
+    "hours": "Hours",
+    "daysCount": "{{count}} days",
+    "category": "Pay category",
+    "ratePerHour": "Rate / hour",
+    "amount": "Amount",
+    "gross": "Gross wage for the month",
+    "baseRate": "Base hourly rate",
+    "norms": "daily norm {{daily}} h, weekly {{weekly}} h",
+    "openShifts": "{{count}} shift(s) have no exit and are not counted.",
+    "autoShifts": "{{count}} shift(s) were closed automatically and still need a manager's check.",
+    "notice": "This statement is based on the recorded attendance and the pay rules of the business. It is a gross summary only: it does not include travel, vacation, sick pay, bonuses, deductions or taxes, and is not a payslip under the law.",
+    "signEmployer": "Employer",
+    "signEmployee": "Employee",
+    "preview": "Wage statement",
+    "allCount": "{{count}} employees",
+    "close": "Close",
+    "open": "Wage statement",
+    "printAll": "All statements",
+    "cat": {
+      "n100": "Regular hours",
+      "n125": "Overtime, first hours",
+      "n150": "Overtime, further hours",
+      "r150": "Shabbat / holiday hours",
+      "r175": "Shabbat / holiday overtime, first hours",
+      "r200": "Shabbat / holiday overtime, further hours"
+    }
   }
 }

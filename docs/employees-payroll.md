@@ -8,6 +8,8 @@
 
 **Time clock:** `/clock` (link on the sign-in page): type the PIN, the screen offers only *Enter shift* or only *Exit shift*. A signed-in employee has the same on the dashboard. In a branch that approves devices, only an approved device can punch by PIN.
 
+**Wage statement:** in the month report, the 🧾 button of an employee (or *All statements*) opens a printable page per employee: days with shifts, hours by pay rate, gross wage and signature lines. It is a gross summary, not a legal payslip.
+
 **Month report:** Reports → *Employees month* (admin / manager). Per employee: days, total hours, hours at each percentage, hourly rate and gross wage; click a row for the days. CSV export. A shift belongs to the day it started. Gross only: no travel, vacation, sick pay or deductions. Check the percentages and norms with your accountant.
 
 **Fingerprint terminals (prepared):** add a terminal in Pay rules → it gets a key. The terminal (or a bridge next to it) calls `POST /api/attendance/device-punch` with header `x-device-key` and body `{ "deviceUserId": "12" }` (optional `time`, `direction`). The user number is matched to the employee's *Fingerprint user number*. A model that has to be polled implements `BiometricDriver` in `backend/src/services/biometric.ts`.

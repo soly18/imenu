@@ -26,7 +26,7 @@ export const pctOf = (s: PaySettings): Record<Cat, number> => ({ n100: 100, n125
 export interface DayRow { date: string; shifts: { id: number; clockIn: string; clockOut: string | null; autoClosed: boolean }[]; hours: number; cats: Record<Cat, number>; pay: number | null }
 export interface EmpRow {
   employeeId: number; code: string; name: string; hourlyRate: number | null; hours: number; days: number; cats: Record<Cat, number>;
-  gross: number | null; openShifts: number; autoClosed: number; noRate: boolean; dayRows: DayRow[];
+  idNumber: string | null; catPay: Record<Cat, number>; gross: number | null; openShifts: number; autoClosed: number; noRate: boolean; dayRows: DayRow[];
 }
 
 const zeroCats = (): Record<Cat, number> => ({ n100: 0, n125: 0, n150: 0, r150: 0, r175: 0, r200: 0 });
@@ -45,11 +45,11 @@ export function monthBounds(year: number, month: number): { from: Date; to: Date
  * already daily overtime are overtime too. Hours inside a Shabbat / holiday period use the rest-day rates.
  * The calculation runs minute by minute, so a shift that crosses the start or the end of Shabbat splits exactly.
  */
-export async function monthReport(branchId: number, year: number, month: number): Promise<{ settings: PaySettings; employees: EmpRow[] }> {
+export async function monthReport(branchId: number, year: number, month: number): Promise<{ settings: PaySettings; business: { name: string; address: string | null; taxId: string | null }; employees: EmpRow[] }> {
   const settings = await loadSettings(branchId);
   const { from, to } = monthBounds(year, month);
   const [emps]: any = await pool.execute(
-    `SELECT id, code, first_name AS fn, last_name AS ln, hourly_rate AS rate, daily_norm_hours AS norm FROM employees WHERE branch_id = ? ORDER BY last_name, first_name`, [branchId]);
+    `SELECT id, code, first_name AS fn, last_name AS ln, hourly_rate AS rate, daily_norm_hours AS norm, id_number AS idn FROM employees WHERE branch_id = ? ORDER BY last_name, first_name`, [branchId]);
   const [shifts]: any = await pool.execute(
     `SELECT id, employee_id AS eid, clock_in AS cin, clock_out AS cout, auto_closed AS ac FROM shifts WHERE branch_id = ? AND clock_in >= ? AND clock_in < ? ORDER BY clock_in`, [branchId, from, to]);
   // the weekly norm needs the earlier days of the first week, so the minutes of the days before the month are counted too (not paid)
@@ -74,7 +74,7 @@ export async function monthReport(branchId: number, year: number, month: number)
     if (!mine.length) continue;
     const norm = (e.norm != null ? Number(e.norm) : settings.dailyNorm) * 60, wnorm = settings.weeklyNorm * 60, ot1 = settings.ot1Hours * 60;
     const dayMin = new Map<string, number>(), wkReg = new Map<string, number>(), wkOt = new Map<string, number>();
-    const cats = zeroCats(); let gross = 0, noRate = false, hoursMin = 0;
+    const cats = zeroCats(), catPay = zeroCats(); let gross = 0, noRate = false, hoursMin = 0;
     const days = new Map<string, DayRow & { _min: Record<Cat, number> }>();
     const walk = (cin: Date, cout: Date, paid: boolean, shiftId?: number, ac?: boolean) => {
       const date = localDate(cin), wk = weekKey(date), rate = paid ? rateAt(e.id, date) : null;
@@ -93,7 +93,7 @@ export async function monthReport(branchId: number, year: number, month: number)
         if (!paid) continue;
         const c = catOf(tier, inRest(m * 60000));
         row!._min[c] += 1; cats[c] += 1; hoursMin += 1;
-        if (rate != null) gross += (rate / 60) * (pct[c] / 100);
+        if (rate != null) { const v = (rate / 60) * (pct[c] / 100); gross += v; catPay[c] += v; }
       }
     };
     for (const s of before) walk(new Date(s.cin), new Date(s.cout), false);
@@ -113,8 +113,10 @@ export async function monthReport(branchId: number, year: number, month: number)
     out.push({
       employeeId: e.id, code: e.code, name: `${e.fn} ${e.ln}`, hourlyRate: e.rate != null ? Number(e.rate) : null,
       hours: r2(hoursMin / 60), days: dayRows.length, cats: Object.fromEntries(CATS.map((k) => [k, r2(cats[k] / 60)])) as Record<Cat, number>,
+      idNumber: e.idn ?? null, catPay: Object.fromEntries(CATS.map((k) => [k, r2(catPay[k])])) as Record<Cat, number>,
       gross: noRate && gross === 0 ? null : r2(gross), openShifts: open, autoClosed: auto, noRate, dayRows,
     });
   }
-  return { settings, employees: out };
+  const [[br]]: any = await pool.execute('SELECT name, address, tax_id AS taxId FROM branches WHERE id = ?', [branchId]);
+  return { settings, business: { name: br?.name ?? '', address: br?.address ?? null, taxId: br?.taxId ?? null }, employees: out };
 }

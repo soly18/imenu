@@ -99,6 +99,13 @@ body {
 @media print {
   header, nav, .no-print { display: none !important; }
   body { background: white; }
+  @page { margin: 14mm; }
+  /* a wage statement window is open: print only it, one employee per page */
+  body.printing-stmt > *:not(.stmt-portal) { display: none !important; }
+  body.printing-stmt .stmt-portal { position: static !important; background: white !important; overflow: visible !important; }
+  body.printing-stmt .stmt-portal > div { max-width: none !important; margin: 0 !important; }
+  body.printing-stmt .stmt-page { page-break-after: always; break-after: page; padding: 0 !important; margin: 0 !important; }
+  body.printing-stmt .stmt-page:last-child { page-break-after: auto; break-after: auto; }
 }
 
 /* Arabic needs a font with Arabic glyphs */

@@ -210,7 +210,7 @@ export interface PaySettings {
 }
 export type PayCat = 'n100' | 'n125' | 'n150' | 'r150' | 'r175' | 'r200';
 export interface PayDay { date: string; shifts: { id: number; clockIn: string; clockOut: string | null; autoClosed: boolean }[]; hours: number; cats: Record<PayCat, number>; pay: number | null }
-export interface PayEmployee { employeeId: number; code: string; name: string; hourlyRate: number | null; hours: number; days: number; cats: Record<PayCat, number>; gross: number | null; openShifts: number; autoClosed: number; noRate: boolean; dayRows: PayDay[] }
+export interface PayEmployee { employeeId: number; code: string; name: string; hourlyRate: number | null; hours: number; days: number; cats: Record<PayCat, number>; idNumber: string | null; catPay: Record<PayCat, number>; gross: number | null; openShifts: number; autoClosed: number; noRate: boolean; dayRows: PayDay[] }
 export interface RestPeriod { id: number; kind: 'shabbat' | 'holiday'; label: string | null; startsAt: string; endsAt: string }
 export interface BioDevice { id: number; name: string; driver: string; host: string | null; port: number | null; deviceKey: string; isActive: boolean; lastSeenAt: string | null }
 export const attendanceApi = {
@@ -223,7 +223,7 @@ export const attendanceApi = {
   addShift: (d: { employeeId: number; clockIn: string; clockOut: string | null; notes?: string }) => api.post('/attendance/shifts', d).then(r => r.data),
   updateShift: (id: number, d: { clockIn: string; clockOut: string | null; notes?: string }) => api.put(`/attendance/shifts/${id}`, d).then(r => r.data),
   deleteShift: (id: number) => api.delete(`/attendance/shifts/${id}`).then(r => r.data),
-  report: (year: number, month: number) => api.get<{ settings: PaySettings; employees: PayEmployee[] }>('/attendance/report', { params: { year, month } }).then(r => r.data),
+  report: (year: number, month: number) => api.get<{ settings: PaySettings; business: { name: string; address: string | null; taxId: string | null }; employees: PayEmployee[] }>('/attendance/report', { params: { year, month } }).then(r => r.data),
   settings: () => api.get<PaySettings>('/attendance/settings').then(r => r.data),
   saveSettings: (d: PaySettings) => api.put('/attendance/settings', d).then(r => r.data),
   restPeriods: (year: number) => api.get<RestPeriod[]>('/attendance/rest-periods', { params: { year } }).then(r => r.data),
