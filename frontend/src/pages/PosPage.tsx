@@ -11,6 +11,7 @@ import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
 import GeneralItemModal from '@/components/pos/GeneralItemModal';
 import WeightModal from '@/components/pos/WeightModal';
+import { taresApi } from '@/api';
 import ScaleBar from '@/components/pos/ScaleBar';
 import { useAuthStore } from '@/store/authStore';
 import { usePosStore } from '@/store/posStore';
@@ -348,10 +349,11 @@ export default function PosPage() {
       if (groups.length) setEditing({ line, groups });
     } catch { toast.error(t('common.error')); }
   };
-  const [picking, setPicking] = useState<{ item: MenuItem; groups: any[]; qty?: number } | null>(null);
+  const [picking, setPicking] = useState<{ item: MenuItem; groups: any[]; qty?: number; tareId?: number | null } | null>(null);
   const [weighing, setWeighing] = useState<{ item: MenuItem; line?: any } | null>(null);
+  const { data: tareData } = useQuery({ queryKey: ['tares'], queryFn: () => taresApi.list(), staleTime: 60_000 });          // the packages of weighed items
 
-  const addToOrder = async (item: MenuItem, choices: (number | PizzaPick)[] = [], qty = 1) => {
+  const addToOrder = async (item: MenuItem, choices: (number | PizzaPick)[] = [], qty = 1, tareId: number | null = null) => {
     try {
       let currentOrderId = orderId;
       if (!currentOrderId) {
@@ -359,10 +361,12 @@ export default function PosPage() {
         currentOrderId = res.id as number;
         setOrderId(currentOrderId);
       }
-      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: qty, unitPrice: item.price, choices: choices.map((c) => (typeof c === 'number' ? { choiceId: c } : c)) });
+      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: qty, unitPrice: item.price, choices: choices.map((c) => (typeof c === 'number' ? { choiceId: c } : c)), ...(tareId ? { tareId, tareLabel: t('weight.tareWord') } : {}) });
       await refresh(currentOrderId);
+      return true;
     } catch {
       toast.error(t('common.error'));
+      return false;
     }
   };
 
@@ -375,15 +379,16 @@ export default function PosPage() {
     } catch (e) { toast.error(t('common.error')); throw e; }
   };
 
-  const handleAddItem = async (item: MenuItem, qty?: number) => {
+  const handleAddItem = async (item: MenuItem, qty?: number, tareId: number | null = null) => {
     if (q) setQ('');                                   // the search box is cleared for the next search; the category that was open stays as it was
-    if (item.weightItem && qty == null) { setWeighing({ item }); return; }     // sold by weight: ask for the kilograms first
+    if (item.weightItem && qty == null) { setWeighing({ item }); return true; }     // sold by weight: ask for the kilograms first
     const n = qty ?? 1;
-    if (!item.hasChoices) return addToOrder(item, [], n);
+    if (!item.hasChoices) return addToOrder(item, [], n, tareId);
     try {
       const groups = await menuApi.choices(item.id);
-      if (groups.length) setPicking({ item, groups, qty: n }); else await addToOrder(item, [], n);
-    } catch { toast.error(t('common.error')); }
+      if (groups.length) { setPicking({ item, groups, qty: n, tareId }); return true; }
+      return await addToOrder(item, [], n, tareId);
+    } catch { toast.error(t('common.error')); return false; }
   };
 
   /** A barcode (from a reader or typed): the item that has exactly this code goes into the order. Returns whether one was found. */
@@ -526,9 +531,10 @@ export default function PosPage() {
         ? <PizzaBuilder item={picking.item} slices={picking.item.pizzaSlices || 8} pricing={picking.item.pizzaPricing || 'proportional'} groups={picking.groups} onCancel={() => setPicking(null)}
             onConfirm={(picks) => { const it = picking.item; setPicking(null); addToOrder(it, picks); }} />
         : <ChoicePicker item={picking.item} groups={picking.groups} onCancel={() => setPicking(null)}
-            onConfirm={(ids) => { const it = picking.item, n = picking.qty ?? 1; setPicking(null); addToOrder(it, ids, n); }} />)}
+            onConfirm={(ids) => { const it = picking.item, n = picking.qty ?? 1, tid = picking.tareId ?? null; setPicking(null); addToOrder(it, ids, n, tid); }} />)}
       {weighing && <WeightModal name={localName(weighing.line ?? weighing.item, i18n.language)} pricePerKg={Number(weighing.line ? weighing.line.unitPrice : weighing.item.price)} initial={weighing.line ? Number(weighing.line.quantity) : undefined}
-        onClose={() => setWeighing(null)} onOk={async (kg) => { const w = weighing; if (w.line) await handleQty(w.line.id, kg); else await handleAddItem(w.item, kg); }} />}
+        tares={tareData?.tares ?? []} tareMode={tareData?.mode ?? 'weight'}
+        onClose={() => setWeighing(null)} onOk={async (kg, tareId) => { const w = weighing; if (w.line) await handleQty(w.line.id, kg); else if (!(await handleAddItem(w.item, kg, tareId))) throw new Error('not added'); }} />}
 
       {!cartOpen && (
         <button onClick={() => setCartOpen(true)}

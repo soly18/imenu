@@ -43,3 +43,9 @@ first real build.
 The APK has a native **Scale** plugin: it sets the baud rate (`stty`), reads the serial port and sends the raw bytes to the web app, which finds the weight in them (`frontend/src/utils/scale.ts`, `parseWeight`).
 At the register: open an item sold by weight → in the weight window tap the **⚙** → tick *This terminal has a built-in scale*, choose the port / baud rate → **Test**, put something on the scale: the raw data and the detected weight show live.
 If the port is refused ("NO_PERMISSION") the vendor's firmware does not let normal apps open it: ask the vendor for the scale SDK / protocol; if the data looks like text but no weight is found, send the raw lines and `parseWeight` is adjusted.
+
+## Weighed items: automatic add and packages (tares)
+
+- **Automatic add (scale terminals):** after the item is chosen, the weight window waits for the scale. When the weight is stable and at least 5 g, the item goes into the order by itself - no OK. The next automatic add waits until the plate has been emptied, so the same goods are never added twice. Typing a weight by hand turns the automatic add off for that window.
+- **Packages (Back Office -> Settings -> Packages):** name, package weight (kg) and package price - the same data as the old `tares` table (imported by the migration when it has rows). When packages exist, the weight window asks "What is the package?" first (nothing is added before you choose; "No package" is one tap).
+- **How the package is taken off** (setting in the same card): *by the package price* = the table price is deducted; *by the package weight x item price* = package kg x the item's price per kg is deducted. The deduction is a separate minus line under the item; voiding the weighed item voids its minus line too.

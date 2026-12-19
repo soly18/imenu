@@ -762,6 +762,36 @@ export async function importMasters(opts: {
     }
   }
 
+  // ── Tares (the packages of items sold by weight): tares(taID, taName, tare kg, price) ─────────────
+  {
+    const rt = blank('tares'); report.entities.push(rt);
+    const tt = findTable(profile, ['tares']);
+    if (!tt) rt.notes.push('No legacy table found (looked for: tares)');
+    else {
+      rt.source = tt.name;
+      const rows = await q(`SELECT * FROM \`${tt.name}\``); rt.found = rows.length;
+      const seen = new Set<string>(); const usedNames = new Set<string>();
+      for (const r of rows) {
+        const id = str(r.taID), name = str(r.taName, 60), kg = Math.round((Number(String(r.tare ?? '').replace(',', '.')) || 0) * 1000) / 1000, price = num(r.price) || 0;
+        if (!id || !name || (kg <= 0 && price <= 0) || usedNames.has(name.toLowerCase())) { rt.skipped++; continue; }
+        usedNames.add(name.toLowerCase()); seen.add(id);
+        let nid = await map.get('tare', id);
+        if (nid) { if (!dryRun) await db.execute('UPDATE tares SET name=?, tare_kg=?, price=? WHERE id=?', [name, kg, price, nid]); rt.updated++; }
+        else {
+          if (!dryRun) {
+            const [same]: any = await db.execute('SELECT id FROM tares WHERE branch_id = ? AND name = ?', [branchId, name]);       // already typed by hand: just link it
+            if (same.length) { nid = same[0].id; await db.execute('UPDATE tares SET tare_kg=?, price=? WHERE id=?', [kg, price, nid]); rt.updated++; }
+            else { const [ins]: any = await db.execute('INSERT INTO tares (branch_id, name, tare_kg, price) VALUES (?,?,?,?)', [branchId, name, kg, price]); nid = ins.insertId; rt.created++; }
+          } else rt.created++;
+        }
+        if (nid) await map.set('tare', id, nid);
+        sample(rt, { name, kg, price });
+      }
+      await deactivateMissing(rt, 'tare', seen, 'tares');
+      if (!rows.length) rt.notes.push('The legacy tares table is empty.');
+    }
+  }
+
   report.ok = report.entities.some((e) => e.found > 0);
   return report;
 }

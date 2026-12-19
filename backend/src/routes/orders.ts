@@ -273,8 +273,27 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   const orderItemId = itemRes.insertId;
   for (const o of options) await insertChoice(orderItemId, o);
 
+  // A package (tare) was chosen for a weighed item: a MINUS line takes its value off the order.
+  // branches.tare_mode: 'price' = the package price of the tares table, 'weight' = package weight x the item's price per kg.
+  let tareLineId: number | null = null;
+  const tareId = Number(req.body.tareId);
+  if (m.weightItem && Number.isInteger(tareId) && tareId > 0) {
+    const [[tr]]: any = await pool.execute('SELECT name, tare_kg AS kg, price FROM tares WHERE id = ? AND branch_id = ?', [tareId, req.user!.branchId]);
+    if (tr) {
+      const [[bm]]: any = await pool.execute('SELECT tare_mode AS mode FROM branches WHERE id = ?', [req.user!.branchId]);
+      const amount = bm?.mode === 'price' ? round2(Number(tr.price)) : round2(Number(tr.kg) * Number(m.price));
+      if (amount > 0) {
+        const label = String(req.body.tareLabel ?? '').trim().slice(0, 20);
+        const [t]: any = await pool.execute(
+          `INSERT INTO order_items (order_id, menu_item_id, name_primary, quantity, unit_price, total_price, notes, vat_rate, sent_to_kitchen, tare_of) VALUES (?, NULL, ?, 1, ?, ?, NULL, ?, 1, ?)`,
+          [req.params.id, `${label ? label + ' ' : ''}${tr.name}`.slice(0, 100), -amount, -amount, effectiveRate(await vatRateAt(req.user!.branchId), Number(m.vat_share)), orderItemId]);
+        tareLineId = t.insertId;
+      }
+    }
+  }
+
   await recalcOrder(req.params.id);
-  return res.status(201).json({ id: orderItemId });
+  return res.status(201).json({ id: orderItemId, tareLineId });
 });
 
 // PUT /api/orders/:id/items/:itemId  (change quantity)
@@ -358,8 +377,8 @@ router.delete('/:id/items/:itemId', authenticate, async (req: AuthRequest, res: 
   }
   await pool.execute(
     `UPDATE order_items SET is_voided = 1, void_reason = ?, void_by = ?, voided_at = NOW()
-     WHERE id = ? AND order_id = ? AND is_voided = 0`,
-    [reason || 'voided', req.user!.employeeId, req.params.itemId, req.params.id]
+     WHERE (id = ? OR tare_of = ?) AND order_id = ? AND is_voided = 0`,           // a weighed item takes its package (tare) line with it
+    [reason || 'voided', req.user!.employeeId, req.params.itemId, req.params.itemId, req.params.id]
   );
   await recalcOrder(req.params.id);
   return res.json({ success: true });

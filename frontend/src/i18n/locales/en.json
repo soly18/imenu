@@ -1017,7 +1017,13 @@
     "perKgShort": "/kg",
     "waitingScale": "Waiting for the scale…",
     "manual": "Enter the weight by hand",
-    "take": "Take weight"
+    "take": "Take weight",
+    "tareAsk": "What is the package?",
+    "noTare": "No package",
+    "tareWord": "Tare",
+    "tareLine": "Tare {{name}}",
+    "autoHint": "Put the item on the scale: it is added to the order by itself when the weight is stable.",
+    "autoNeedTare": "Choose the package first, then put the item on the scale: it is added by itself when the weight is stable."
   },
   "scale": {
     "title": "Scale",
@@ -1071,5 +1077,25 @@
     "bitsParity": "bits · parity",
     "testNeedsBrowser": "Test it in Chrome / Edge on the computer the scale is connected to, or in the Android app.",
     "connect": "Connect scale"
+  },
+  "tares": {
+    "title": "Packages (tares) of weighed items",
+    "help": "The package that an item sold by weight is put in. When weighing, the cashier chooses the package and its value is taken off the order as a minus line.",
+    "mode": "How the package is taken off",
+    "mode_price": "By the package price",
+    "mode_price_help": "The price written in the table below is deducted.",
+    "mode_weight": "By the package weight × item price",
+    "mode_weight_help": "The package weight (kg) times the item's price per kg is deducted.",
+    "name": "Package",
+    "weightKg": "Weight kg",
+    "price": "Price ₪",
+    "namePh": "e.g. Small box",
+    "add": "Add",
+    "hide": "Hide from the weighing window",
+    "show": "Show in the weighing window",
+    "deleteConfirm": "Delete the package \"{{name}}\"? Orders that already used it keep their lines.",
+    "empty": "No packages yet. Without packages the weighing window does not ask for one.",
+    "duplicate": "A package with this name already exists",
+    "bad": "Enter a name and a weight or a price"
   }
 }

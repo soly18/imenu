@@ -739,6 +739,21 @@ async function upgrades(conn: any) {
     if (!(await columnExists(conn, 'order_items', col))) { await conn.execute(`ALTER TABLE order_items ADD COLUMN ${col} ${def}`); console.log(`  ↑ order_items.${col} added`); }
   }
   if (!(await columnExists(conn, 'orders', 'line_discount_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN line_discount_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.line_discount_total added'); }
+  // Tares (packages of items sold by weight): the weight of the package and its price; the order gets a minus line for it.
+  // branches.tare_mode says how the minus line is worked out: 'price' = the price in the tares table, 'weight' = the package weight x the item's price per kg.
+  await conn.execute(`CREATE TABLE IF NOT EXISTS tares (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id  INT NOT NULL,
+    name       VARCHAR(60) NOT NULL,
+    tare_kg    DECIMAL(7,3) NOT NULL DEFAULT 0,
+    price      DECIMAL(8,2) NOT NULL DEFAULT 0,
+    sort_order INT NOT NULL DEFAULT 0,
+    is_active  BOOLEAN NOT NULL DEFAULT 1,
+    UNIQUE KEY uq_tares_name (branch_id, name),
+    FOREIGN KEY (branch_id) REFERENCES branches(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  if (!(await columnExists(conn, 'branches', 'tare_mode'))) { await conn.execute("ALTER TABLE branches ADD COLUMN tare_mode ENUM('price','weight') NOT NULL DEFAULT 'weight'"); console.log('  ↑ branches.tare_mode added (how the tare deduction is calculated)'); }
+  if (!(await columnExists(conn, 'order_items', 'tare_of'))) { await conn.execute('ALTER TABLE order_items ADD COLUMN tare_of INT NULL, ADD INDEX idx_order_items_tare_of (tare_of)'); console.log('  ↑ order_items.tare_of added (the minus line of a package belongs to its weighed item)'); }
   // Tips: the tip is not part of the sales total; it is stored per payment (so cash tips and card tips can be told apart) and summed on the order
   if (!(await columnExists(conn, 'payments', 'tip'))) { await conn.execute('ALTER TABLE payments ADD COLUMN tip DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ payments.tip added'); }
   if (!(await columnExists(conn, 'orders', 'tip_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN tip_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.tip_total added'); }

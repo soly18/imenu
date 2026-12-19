@@ -62,7 +62,7 @@ export const ordersApi = {
   create: (data: { tableId?: number; orderType?: string; guestCount?: number }) =>
     api.post('/orders', data).then(r => r.data),
   addItem: (orderId: number, item: {
-    menuItemId: number; quantity: number; unitPrice: number; choices?: any[]; notes?: string;
+    menuItemId: number; quantity: number; unitPrice: number; choices?: any[]; notes?: string; tareId?: number; tareLabel?: string;
   }) => api.post(`/orders/${orderId}/items`, item).then(r => r.data),
   addGeneralItem: (orderId: number, d: { amount: number; note?: string; vat: boolean; name?: string }) => api.post(`/orders/${orderId}/items/general`, d).then(r => r.data),
   updateItemQty: (orderId: number, itemId: number, quantity: number) =>
@@ -117,6 +117,17 @@ export const vatApi = {
   list: () => api.get<{ current: number; rates: { id: number; effectiveFrom: string; percent: number }[] }>('/vat').then(r => r.data),
   add: (effectiveFrom: string, percent: number) => api.post('/vat', { effectiveFrom, percent }).then(r => r.data),
   remove: (id: number) => api.delete(`/vat/${id}`).then(r => r.data),
+};
+
+/** Packages (tares) of items sold by weight: the package weight and its price. `mode` says how the minus line of the order is worked out. */
+export type Tare = { id: number; name: string; tareKg: number; price: number; isActive: boolean };
+export type TareMode = 'price' | 'weight';
+export const taresApi = {
+  list: (all = false) => api.get<{ mode: TareMode; tares: Tare[] }>('/tares', { params: all ? { all: 1 } : {} }).then(r => r.data),
+  create: (d: { name: string; tareKg: number; price: number; isActive?: boolean }) => api.post('/tares', d).then(r => r.data),
+  update: (id: number, d: { name: string; tareKg: number; price: number; isActive?: boolean }) => api.put(`/tares/${id}`, d).then(r => r.data),
+  remove: (id: number) => api.delete(`/tares/${id}`).then(r => r.data),
+  saveMode: (mode: TareMode) => api.put('/settings/tare-mode', { mode }).then(r => r.data),
 };
 
 export const settingsApi = {
