@@ -103,3 +103,7 @@ body {
 
 /* Arabic needs a font with Arabic glyphs */
 html[lang='ar'] body { font-family: 'Noto Sans Arabic', 'Heebo', system-ui, sans-serif; }
+
+/* On-screen keyboard open: the page and the dialogs leave the bottom of the screen to it */
+body.kb-open { padding-bottom: var(--kb-h, 0px); }
+body.kb-open .fixed.inset-0 { padding-bottom: calc(var(--kb-h, 0px) + 0.75rem); overflow-y: auto; }

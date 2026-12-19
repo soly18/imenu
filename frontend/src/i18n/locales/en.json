@@ -1112,5 +1112,15 @@
     "hint": "Long-press an item to change its price",
     "onlyNow": "Just for this sale",
     "always": "From now on (menu price)"
+  },
+  "kb": {
+    "toggle": "On-screen keyboard for text (on/off - off uses only the OS keyboard)",
+    "title": "Keyboard",
+    "hide": "Hide keyboard",
+    "done": "Done",
+    "newline": "New line",
+    "space": "Space",
+    "language": "Keyboard language",
+    "backspace": "Delete"
   }
 }

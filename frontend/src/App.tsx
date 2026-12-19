@@ -8,6 +8,7 @@ import PosPage        from '@/pages/PosPage';
 import BackOfficePage from '@/pages/BackOfficePage';
 import ReportsPage    from '@/pages/ReportsPage';
 import AppLayout      from '@/components/layout/AppLayout';
+import ScreenKeyboard from '@/components/common/ScreenKeyboard';
 import TablesPage from '@/pages/TablesPage';
 import AdminPage from '@/pages/AdminPage';
 import MigrationPage from '@/pages/MigrationPage';
@@ -40,6 +41,7 @@ export default function App() {
   return (
     <QueryClientProvider client={qc}>
       <GlobalHints />
+      <ScreenKeyboard />
       <LicenceGate>
       <BrowserRouter>
         <Routes>

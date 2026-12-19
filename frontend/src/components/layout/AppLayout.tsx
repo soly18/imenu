@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { useLicenceStore } from '@/store/licenceStore';
 import { authApi, adminApi } from '@/api';
+import { ScreenKbToggle } from '@/components/common/ScreenKeyboard';
 import ThemeSwitcher from '@/components/common/ThemeSwitcher';
 import PrintPreview from '@/components/common/PrintPreview';
 import { keypadOn, setKeypad } from '@/components/common/NumInput';
@@ -80,6 +81,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {window.self === window.top && <Link to="/simulator" title="Device simulator" aria-label="Device simulator" className="w-9 h-9 rounded-lg flex items-center justify-center border bg-gray-800 border-gray-700 text-gray-400"><Smartphone className="w-5 h-5" /></Link>}
           <button type="button" onClick={() => { setKeypad(!keypadOn()); window.location.reload(); }} title={t('keypad.toggle')} aria-label={t('keypad.toggle')} aria-pressed={keypadOn()}
             className={`w-9 h-9 rounded-lg flex items-center justify-center border ${keypadOn() ? 'bg-brand-500 border-brand-500 text-white' : 'bg-gray-800 border-gray-700 text-gray-400'}`}><Calculator className="w-5 h-5" /></button>
+          <ScreenKbToggle />
           {/* Language picker */}
           <select
             value={i18n.language}
@@ -164,7 +166,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
             <div className="flex items-center gap-3 bg-gray-900 rounded-2xl p-2 justify-center"><ThemeSwitcher compact /><PrintPreview />
               <button type="button" onClick={() => { setKeypad(!keypadOn()); window.location.reload(); }} aria-label={t('keypad.toggle')} aria-pressed={keypadOn()}
-                className={`w-9 h-9 rounded-lg flex items-center justify-center border ${keypadOn() ? 'bg-brand-500 border-brand-500 text-white' : 'bg-gray-800 border-gray-700 text-gray-400'}`}><Calculator className="w-5 h-5" /></button></div>
+                className={`w-9 h-9 rounded-lg flex items-center justify-center border ${keypadOn() ? 'bg-brand-500 border-brand-500 text-white' : 'bg-gray-800 border-gray-700 text-gray-400'}`}><Calculator className="w-5 h-5" /></button><ScreenKbToggle /></div>
             <button type="button" onClick={handleLogout} className="w-full min-h-[52px] rounded-2xl bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 font-semibold flex items-center justify-center gap-2"><Power className="w-5 h-5" />{t('nav.logout')}</button>
           </div>
         </div>
