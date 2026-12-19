@@ -57,6 +57,30 @@ export function groupedChoices(t: (k: string, o?: any) => string, list: any[], n
   return out;
 }
 
+/**
+ * An order line's add-ons as display lines, each with the price it adds (per one unit of the line; 0 = free).
+ * A paid add-on has a line of its own so its price shows; free ones share one line. On a pizza they are grouped by part
+ * ("Right half: olives, mushrooms", the price of the part is the sum), the whole pizza first, then the parts in slice order.
+ */
+export function pricedChoices(t: (k: string, o?: any) => string, list: any[], name: (c: any) => string): { text: string; price: number }[] {
+  const price = (c: any) => Number(c.extraPrice) || 0;
+  const plain = list.filter((c) => !(c.slices && c.sliceTotal));
+  const pz = list.filter((c) => c.slices && c.sliceTotal);
+  const out: { text: string; price: number }[] = [];
+  const free = plain.filter((c) => !price(c));
+  if (free.length) out.push({ text: free.map(name).join(', '), price: 0 });
+  for (const c of plain.filter((x) => price(x) > 0)) out.push({ text: name(c), price: price(c) });
+  if (!pz.length) return out;
+  const groups = new Map<string, { first: number; label: string; names: string[]; price: number }>();
+  for (const c of pz) {
+    const whole = c.slices.length >= c.sliceTotal, key = whole ? 'all' : [...c.slices].sort((a: number, b: number) => a - b).join(',');
+    if (!groups.has(key)) groups.set(key, { first: whole ? -1 : Math.min(...c.slices), label: partName(t, c.slices, c.sliceTotal), names: [], price: 0 });
+    const g = groups.get(key)!; g.names.push(name(c)); g.price += price(c);
+  }
+  for (const g of [...groups.values()].sort((a, b) => a.first - b.first)) out.push({ text: `${g.label}: ${g.names.join(', ')}`, price: Math.round(g.price * 100) / 100 });
+  return out;
+}
+
 /* ---------- what an add-on looks like ---------- */
 export const TOPPINGS = ['olives', 'mushrooms', 'onion', 'pepperoni', 'corn', 'pepper', 'tomato', 'pineapple', 'cheese', 'basil', 'anchovy', 'jalapeno', 'bacon'] as const;
 const WORDS: Record<string, RegExp> = {

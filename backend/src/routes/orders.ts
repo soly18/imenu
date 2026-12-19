@@ -169,7 +169,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu,
             oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice,
             oi.discount_type AS discountType, oi.discount_value AS discountValue, oi.discount_amount AS discountAmount, oi.discount_label AS discountLabel,
-            oi.notes, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate, mi.is_pizza AS isPizza, mi.weight_item AS weightItem, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
+            oi.notes, oi.tare_of AS tareOf, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate, mi.is_pizza AS isPizza, mi.weight_item AS weightItem, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
             (SELECT MAX(kt.created_at) FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id) AS printedAt,
             (SELECT kt.print_status FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id AND kt.print_status IS NOT NULL ORDER BY kt.id DESC LIMIT 1) AS printStatus,
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = oi.menu_item_id AND cg.is_active = 1) AS hasChoices

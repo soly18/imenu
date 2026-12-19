@@ -21,7 +21,7 @@ import { mediaUrl } from '@/api/client';
 import MenuThumb from '@/components/common/MenuThumb';
 import ChoicePicker from '@/components/common/ChoicePicker';
 import PizzaBuilder, { type PizzaPick } from '@/components/pos/PizzaBuilder';
-import { groupedChoices } from '@/utils/pizza';
+import { pricedChoices } from '@/utils/pizza';
 import type { MenuItem, MenuGroup } from '@imenu25/shared';
 import NumInput from '@/components/common/NumInput';
 import { fmtMoney } from '@/utils/format';
@@ -35,8 +35,10 @@ const dayAndClock = (iso?: string | null) => { if (!iso) return ''; const d = ne
 function ScaleBarRow() { return <div className="empty:hidden px-3 pt-2 bg-white dark:bg-gray-800"><ScaleBar /></div>; }
 
 // ── Order Item Row ────────────────────────────────────────────
-function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount, onWeight }: {
+function OrderItemRow({ item, tares = [], onVoidTare, onVoid, onQty, onEdit, onDiscount, onWeight }: {
   onWeight: () => void;
+  tares?: any[];                       // the minus lines of the packages of this weighed item: shown under it
+  onVoidTare?: (id: number) => void;
   item: any;
   onEdit: () => void;
   onDiscount: () => void;
@@ -74,7 +76,21 @@ function OrderItemRow({ item, onVoid, onQty, onEdit, onDiscount, onWeight }: {
       <div className="mt-0.5 space-y-0.5 min-w-0">
         {item.menuItemId == null && item.notes && <p className="text-xs text-gray-500 dark:text-gray-400 break-words italic">“{item.notes}”</p>}
         {item.vatRate != null && Number(item.vatRate) === 0 && <p className="text-xs text-gray-400" title={t('hints.noVat')}>{t('general.noVatShort')}</p>}
-        {item.choices?.length > 0 && groupedChoices(t, item.choices, (c: any) => localName(c, i18n.language)).map((ln, k) => <p key={k} className="text-xs text-gray-400 break-words">{ln}</p>)}
+        {item.choices?.length > 0 && pricedChoices(t, item.choices, (c: any) => localName(c, i18n.language)).map((ln, k) => (
+          <p key={k} className="text-xs text-gray-400 flex items-baseline justify-between gap-2">
+            <span className="break-words min-w-0">{ln.text}</span>
+            {ln.price > 0 && <bdi dir="ltr" className="flex-shrink-0 text-gray-500 dark:text-gray-400">+₪{money(ln.price * Number(item.quantity))}</bdi>}
+          </p>
+        ))}
+        {tares.map((x) => (
+          <p key={x.id} className="text-xs text-gray-400 flex items-baseline justify-between gap-2">
+            <span className="break-words min-w-0">{localName(x, i18n.language)}</span>
+            <span className="flex-shrink-0 flex items-baseline gap-1">
+              <bdi dir="ltr" className="text-red-600 dark:text-red-400">−₪{money(Math.abs(x.totalPrice))}</bdi>
+              <button onClick={() => onVoidTare?.(x.id)} title={t('hints.voidLine')} aria-label={t('hints.voidLine')} className="text-red-400 hover:text-red-600 px-0.5">✕</button>
+            </span>
+          </p>
+        ))}
         {item.printedAt && (
           <p className={`text-xs flex flex-wrap items-center gap-x-1 ${item.printStatus === 'failed' ? 'font-semibold text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}
              title={item.printStatus === 'failed' ? t('hints.printFailed') : t('hints.printed')}>
@@ -583,10 +599,12 @@ export default function PosPage() {
               {t('pos.newOrder')}
             </div>
           ) : (
-            items.map((item) => (
+            items.filter((x: any) => !(x.tareOf && items.some((p: any) => p.id === x.tareOf))).map((item) => (
               <OrderItemRow
                 key={item.id}
                 item={item}
+                tares={items.filter((x: any) => x.tareOf === item.id)}
+                onVoidTare={(id) => handleVoid(id)}
                 onVoid={() => handleVoid(item.id)}
                 onQty={(q) => handleQty(item.id, q)}
                 onWeight={() => setWeighing({ item: item as any, line: item })}
