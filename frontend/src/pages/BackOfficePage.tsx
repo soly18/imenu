@@ -5,6 +5,7 @@ import TipSettingsEditor from '@/components/backoffice/TipSettingsEditor';
 import PrintersEditor from '@/components/backoffice/PrintersEditor';
 import DocumentsEditor from '@/components/backoffice/DocumentsEditor';
 import DiscountsEditor from '@/components/backoffice/DiscountsEditor';
+import EmployeesEditor from '@/components/backoffice/EmployeesEditor';
 import ChoiceGroupsEditor from '@/components/backoffice/ChoiceGroupsEditor';
 import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, FileText, Settings, type LucideIcon } from 'lucide-react';
 
@@ -53,6 +54,7 @@ export default function BackOfficePage() {
         </h1>
         {(active === 'items' || active === 'groups') ? <MenuEditor key={active} mode={active} /> :
         active === 'options' ? <ChoiceGroupsEditor /> :
+        active === 'employees' ? <EmployeesEditor /> :
         active === 'discounts' ? <DiscountsEditor /> :
         active === 'printers' ? <PrintersEditor /> :
         active === 'documents' ? <DocumentsEditor /> :

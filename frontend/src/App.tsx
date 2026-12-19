@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 
 import LoginPage      from '@/pages/LoginPage';
+import ClockPage from '@/pages/ClockPage';
 import DashboardPage  from '@/pages/DashboardPage';
 import PosPage        from '@/pages/PosPage';
 import BackOfficePage from '@/pages/BackOfficePage';
@@ -46,6 +47,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/clock" element={<ClockPage />} />
           <Route path="/simulator" element={<ProtectedRoute roles={['admin', 'manager']}><SimulatorPage /></ProtectedRoute>} />
           <Route
             path="/*"

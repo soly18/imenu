@@ -7,9 +7,11 @@ import type { PaymentMethod } from '@imenu25/shared';
 import { eodApi, ordersApi, deviceTerminal } from '@/api';
 import ReportView from '@/components/eod/ReportView';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
+import PayrollReport from '@/components/attendance/PayrollReport';
+import { useAuthStore } from '@/store/authStore';
 import NumInput from '@/components/common/NumInput';
 
-type Tab = 'x' | 'declaration' | 'history';
+type Tab = 'x' | 'declaration' | 'history' | 'payroll';
 
 // ── Cash declaration ───────────────────────────────────────────
 function DeclarationTab() {
@@ -182,10 +184,12 @@ export default function ReportsPage() {
   });
 
   const st = status.data;
+  const isMgr = ['admin', 'manager'].includes(useAuthStore.getState().employee?.role ?? '');
   const tabs: { key: Tab; label: string }[] = [
     { key: 'x', label: t('eod.tabX') },
     { key: 'declaration', label: t('eod.tabDeclaration') },
     { key: 'history', label: t('eod.tabHistory') },
+    ...(isMgr ? [{ key: 'payroll' as Tab, label: t('pay.tab') }] : []),
   ];
 
   return (
@@ -236,6 +240,7 @@ export default function ReportsPage() {
 
       {tab === 'x' && (x.data ? <ReportView report={x.data} /> : <p className="text-gray-400">{t('common.loading')}</p>)}
       {tab === 'declaration' && <DeclarationTab />}
+      {tab === 'payroll' && isMgr && <PayrollReport />}
       {tab === 'history' && <HistoryTab openId={openZ} setOpenId={setOpenZ} />}
 
       {/* Z confirmation */}

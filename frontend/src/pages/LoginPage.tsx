@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import ThemeSwitcher from '@/components/common/ThemeSwitcher';
@@ -99,6 +99,8 @@ export default function LoginPage() {
             </button>
           ))}
         </div>
+
+        <Link to="/clock" className="mt-5 flex items-center justify-center min-h-[44px] rounded-xl border border-brand-300 text-brand-700 dark:text-brand-200 font-semibold">⏱ {t('att.clockLink')}</Link>
 
         {/* Language switcher */}
         <div className="flex justify-center gap-2 mt-6">

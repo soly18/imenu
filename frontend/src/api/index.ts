@@ -189,11 +189,52 @@ export const discountsApi = {
 };
 
 // ── Employees ─────────────────────────────────────────────────
+export interface EmployeeRow {
+  id: number; code: string; firstName: string; lastName: string; role: string; language: string; phone: string | null; email: string | null;
+  isActive: boolean; hireDate: string | null; hourlyRate: number | null; idNumber: string | null; dailyNormHours: number | null; fingerprintId: string | null; inShift: boolean;
+}
 export const employeesApi = {
-  list: () => api.get('/employees').then(r => r.data),
+  list: () => api.get<EmployeeRow[]>('/employees').then(r => r.data),
   create: (data: any) => api.post('/employees', data).then(r => r.data),
   update: (id: number, data: any) => api.put(`/employees/${id}`, data).then(r => r.data),
+  rates: (id: number) => api.get<{ effectiveFrom: string; hourlyRate: number }[]>(`/employees/${id}/rates`).then(r => r.data),
   clockHistory: (id: number) => api.get(`/employees/${id}/clock-history`).then(r => r.data),
+};
+
+// ── Attendance & payroll ──────────────────────────────────────
+export interface ShiftState { employeeId: number; name: string; inShift: boolean; since: string | null; shiftId: number | null }
+export interface ShiftRow { id: number; employeeId: number; name: string; clockIn: string; clockOut: string | null; inSource: string; outSource: string | null; autoClosed: boolean; notes: string | null }
+export interface PaySettings {
+  dailyNorm: number; weeklyNorm: number; ot1Hours: number; pctOt1: number; pctOt2: number; pctRest: number; pctRestOt1: number; pctRestOt2: number;
+  maxShiftHours: number; city: string; candleMinutes: number; havdalahMinutes: number; cities?: { key: string; candle: number }[];
+}
+export type PayCat = 'n100' | 'n125' | 'n150' | 'r150' | 'r175' | 'r200';
+export interface PayDay { date: string; shifts: { id: number; clockIn: string; clockOut: string | null; autoClosed: boolean }[]; hours: number; cats: Record<PayCat, number>; pay: number | null }
+export interface PayEmployee { employeeId: number; code: string; name: string; hourlyRate: number | null; hours: number; days: number; cats: Record<PayCat, number>; gross: number | null; openShifts: number; autoClosed: number; noRate: boolean; dayRows: PayDay[] }
+export interface RestPeriod { id: number; kind: 'shabbat' | 'holiday'; label: string | null; startsAt: string; endsAt: string }
+export interface BioDevice { id: number; name: string; driver: string; host: string | null; port: number | null; deviceKey: string; isActive: boolean; lastSeenAt: string | null }
+export const attendanceApi = {
+  identify: (pin: string) => api.post<ShiftState>('/attendance/identify', { pin }).then(r => r.data),
+  punch: (pin: string, action: 'in' | 'out') => api.post<{ ok: true; action: 'in' | 'out'; time: string; state: ShiftState }>('/attendance/punch', { pin, action }).then(r => r.data),
+  me: () => api.get<ShiftState>('/attendance/me').then(r => r.data),
+  mePunch: (action: 'in' | 'out') => api.post('/attendance/me/punch', { action }).then(r => r.data),
+  now: () => api.get<{ employeeId: number; name: string; since: string }[]>('/attendance/now').then(r => r.data),
+  shifts: (p: { from: string; to: string; employeeId?: number }) => api.get<ShiftRow[]>('/attendance/shifts', { params: p }).then(r => r.data),
+  addShift: (d: { employeeId: number; clockIn: string; clockOut: string | null; notes?: string }) => api.post('/attendance/shifts', d).then(r => r.data),
+  updateShift: (id: number, d: { clockIn: string; clockOut: string | null; notes?: string }) => api.put(`/attendance/shifts/${id}`, d).then(r => r.data),
+  deleteShift: (id: number) => api.delete(`/attendance/shifts/${id}`).then(r => r.data),
+  report: (year: number, month: number) => api.get<{ settings: PaySettings; employees: PayEmployee[] }>('/attendance/report', { params: { year, month } }).then(r => r.data),
+  settings: () => api.get<PaySettings>('/attendance/settings').then(r => r.data),
+  saveSettings: (d: PaySettings) => api.put('/attendance/settings', d).then(r => r.data),
+  restPeriods: (year: number) => api.get<RestPeriod[]>('/attendance/rest-periods', { params: { year } }).then(r => r.data),
+  generateRest: (year: number, overwrite: boolean) => api.post<{ added: number; kept: number }>('/attendance/rest-periods/generate', { year, overwrite }).then(r => r.data),
+  addRest: (d: Partial<RestPeriod>) => api.post('/attendance/rest-periods', d).then(r => r.data),
+  updateRest: (id: number, d: Partial<RestPeriod>) => api.put(`/attendance/rest-periods/${id}`, d).then(r => r.data),
+  deleteRest: (id: number) => api.delete(`/attendance/rest-periods/${id}`).then(r => r.data),
+  devices: () => api.get<BioDevice[]>('/attendance/devices').then(r => r.data),
+  addDevice: (d: { name: string; driver?: string; host?: string; port?: number }) => api.post<{ id: number; deviceKey: string }>('/attendance/devices', d).then(r => r.data),
+  updateDevice: (id: number, d: Partial<BioDevice>) => api.put(`/attendance/devices/${id}`, d).then(r => r.data),
+  deleteDevice: (id: number) => api.delete(`/attendance/devices/${id}`).then(r => r.data),
 };
 
 // ── End of day (X / Z reports) ────────────────────────────────

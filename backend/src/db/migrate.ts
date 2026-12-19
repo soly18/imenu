@@ -63,6 +63,88 @@ const migrations: string[] = [
     FOREIGN KEY (terminal_id) REFERENCES terminals(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+  // ── Attendance & payroll ─────────────────────────────────────────────────
+  `CREATE TABLE IF NOT EXISTS shifts (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id     INT NOT NULL,
+    employee_id   INT NOT NULL,
+    clock_in      DATETIME NOT NULL,
+    clock_out     DATETIME NULL,
+    in_source     VARCHAR(20) NOT NULL DEFAULT 'pin',          -- pin | app | fingerprint | manual
+    out_source    VARCHAR(20) NULL,
+    device_uid    VARCHAR(64) NULL,
+    auto_closed   BOOLEAN NOT NULL DEFAULT 0,                  -- closed by the system (forgotten exit): needs a manager's look
+    edited_by     INT NULL,
+    edited_at     DATETIME NULL,
+    notes         VARCHAR(255) NULL,
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_shifts_branch_in (branch_id, clock_in),
+    INDEX idx_shifts_emp (employee_id, clock_out),
+    FOREIGN KEY (employee_id) REFERENCES employees(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS employee_rates (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id    INT NOT NULL,
+    effective_from DATE NOT NULL,
+    hourly_rate    DECIMAL(8,2) NOT NULL,
+    created_by     INT NULL,
+    created_at     DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_rate (employee_id, effective_from),
+    FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS payroll_settings (
+    branch_id        INT PRIMARY KEY,
+    daily_norm_hours DECIMAL(4,2) NOT NULL DEFAULT 8,
+    weekly_norm_hours DECIMAL(5,2) NOT NULL DEFAULT 42,
+    ot1_hours        DECIMAL(3,1) NOT NULL DEFAULT 2,          -- how many overtime hours are paid at the first overtime rate
+    pct_ot1          DECIMAL(5,1) NOT NULL DEFAULT 125,
+    pct_ot2          DECIMAL(5,1) NOT NULL DEFAULT 150,
+    pct_rest         DECIMAL(5,1) NOT NULL DEFAULT 150,        -- hours inside Shabbat / holiday
+    pct_rest_ot1     DECIMAL(5,1) NOT NULL DEFAULT 175,
+    pct_rest_ot2     DECIMAL(5,1) NOT NULL DEFAULT 200,
+    max_shift_hours  DECIMAL(4,1) NOT NULL DEFAULT 14,         -- an open shift older than this is closed by the system and flagged (0 = never)
+    shabbat_city     VARCHAR(20) NOT NULL DEFAULT 'jerusalem',
+    candle_minutes   INT NOT NULL DEFAULT 40,                  -- before sunset on Friday
+    havdalah_minutes INT NOT NULL DEFAULT 40,                  -- after sunset on Saturday
+    updated_at       DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS rest_periods (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id  INT NOT NULL,
+    kind       ENUM('shabbat','holiday') NOT NULL DEFAULT 'shabbat',
+    label      VARCHAR(80) NULL,
+    starts_at  DATETIME NOT NULL,
+    ends_at    DATETIME NOT NULL,
+    UNIQUE KEY uq_rest (branch_id, starts_at),
+    INDEX idx_rest_end (branch_id, ends_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS biometric_devices (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id    INT NOT NULL,
+    name         VARCHAR(80) NOT NULL,
+    driver       VARCHAR(30) NOT NULL DEFAULT 'generic',        -- the model's driver (the two fingerprint models are added later)
+    host         VARCHAR(120) NULL,
+    port         INT NULL,
+    device_key   VARCHAR(64) NOT NULL UNIQUE,                   -- the terminal / bridge sends it with every punch
+    is_active    BOOLEAN NOT NULL DEFAULT 1,
+    last_seen_at DATETIME NULL,
+    created_at   DATETIME DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+  `CREATE TABLE IF NOT EXISTS employee_biometrics (
+    id             INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id    INT NOT NULL,
+    device_id      INT NULL,                                    -- NULL = the same user number on every device
+    device_user_id VARCHAR(40) NOT NULL,
+    UNIQUE KEY uq_bio (device_id, device_user_id, employee_id),
+    INDEX idx_bio_user (device_user_id),
+    FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   `CREATE TABLE IF NOT EXISTS refresh_tokens (
     id            INT AUTO_INCREMENT PRIMARY KEY,
     employee_id   INT NOT NULL,
@@ -753,6 +835,12 @@ async function upgrades(conn: any) {
     FOREIGN KEY (branch_id) REFERENCES branches(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'branches', 'tare_mode'))) { await conn.execute("ALTER TABLE branches ADD COLUMN tare_mode ENUM('price','weight') NOT NULL DEFAULT 'weight'"); console.log('  ↑ branches.tare_mode added (how the tare deduction is calculated)'); }
+  if (!(await columnExists(conn, 'employees', 'id_number'))) {
+    await conn.execute('ALTER TABLE employees ADD COLUMN id_number VARCHAR(15) NULL, ADD COLUMN daily_norm_hours DECIMAL(4,2) NULL');
+    console.log('  ↑ employees.id_number / daily_norm_hours added');
+  }
+  // every employee that already has an hourly rate: it becomes the first entry of his rate history
+  await conn.execute("INSERT IGNORE INTO employee_rates (employee_id, effective_from, hourly_rate) SELECT id, COALESCE(hire_date, '2000-01-01'), hourly_rate FROM employees WHERE hourly_rate IS NOT NULL AND hourly_rate > 0");
   if (!(await columnExists(conn, 'branches', 'quick_notes'))) await conn.execute('ALTER TABLE branches ADD COLUMN quick_notes TEXT NULL');     // JSON list of the quick remark phrases of the POS (NULL = the built-in ones)
   if (!(await columnExists(conn, 'branches', 'tares_enabled'))) {
     await conn.execute('ALTER TABLE branches ADD COLUMN tares_enabled BOOLEAN NOT NULL DEFAULT 0');

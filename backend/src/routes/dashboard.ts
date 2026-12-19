@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { punch } from '../services/attendance';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 
@@ -31,15 +32,7 @@ router.get('/kpis', authenticate, requireRole('admin', 'manager', 'cashier'), as
     [branchId]
   );
 
-  const [[clocked]]: any = await pool.execute(
-    `SELECT COUNT(DISTINCT e.id) AS cnt FROM employees e
-     JOIN (
-       SELECT employee_id, MAX(event_time) AS last_event FROM employee_clock_events GROUP BY employee_id
-     ) last ON last.employee_id = e.id
-     JOIN employee_clock_events ce ON ce.employee_id = e.id AND ce.event_time = last.last_event
-     WHERE e.branch_id = ? AND ce.event_type = 'clock_in'`,
-    [branchId]
-  );
+  const [[clocked]]: any = await pool.execute('SELECT COUNT(DISTINCT employee_id) AS cnt FROM shifts WHERE branch_id = ? AND clock_out IS NULL', [branchId]);
 
   return res.json({
     openTables: Number(tables.occupied) || 0,
@@ -67,14 +60,10 @@ router.get('/floor', authenticate, async (req: AuthRequest, res: Response) => {
   return res.json(tables);
 });
 
-// POST /api/dashboard/clock
+// POST /api/dashboard/clock { eventType: 'clock_in' | 'clock_out' } — kept for older clients; the shift logic lives in services/attendance
 router.post('/clock', authenticate, async (req: AuthRequest, res: Response) => {
-  const { eventType } = req.body; // 'clock_in' | 'clock_out'
-  await pool.execute(
-    `INSERT INTO employee_clock_events (employee_id, event_type) VALUES (?, ?)`,
-    [req.user!.employeeId, eventType]
-  );
-  return res.json({ success: true, eventType, time: new Date().toISOString() });
+  const r = await punch(req.user!.branchId, req.user!.employeeId, 'app', req.deviceUid ?? null, req.body?.eventType === 'clock_out' ? 'out' : 'in');
+  return r.ok ? res.json({ success: true, eventType: req.body?.eventType, time: r.time }) : res.status(409).json(r);
 });
 
 export default router;

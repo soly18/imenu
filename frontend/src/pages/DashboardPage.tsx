@@ -1,8 +1,8 @@
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { dashboardApi } from '@/api';
+import { dashboardApi, attendanceApi } from '@/api';
 import { useAuthStore } from '@/store/authStore';
 
 function KPICard({ label, value, sub, color }: { label: string; value: string | number; sub?: string; color?: string }) {
@@ -19,6 +19,7 @@ export default function DashboardPage() {
   const { t } = useTranslation();
   const employee = useAuthStore((s) => s.employee);
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
   const { data: kpis, isLoading } = useQuery({
     queryKey: ['kpis'],
@@ -26,13 +27,11 @@ export default function DashboardPage() {
     refetchInterval: 30_000,
   });
 
-  const clockIn = useMutation({
-    mutationFn: dashboardApi.clockIn,
-    onSuccess: () => toast.success(t('dashboard.clockIn')),
-  });
-  const clockOut = useMutation({
-    mutationFn: dashboardApi.clockOut,
-    onSuccess: () => toast.success(t('dashboard.clockOut')),
+  const me = useQuery({ queryKey: ['att-me'], queryFn: attendanceApi.me, refetchInterval: 60_000 });
+  const punch = useMutation({
+    mutationFn: (a: 'in' | 'out') => attendanceApi.mePunch(a),
+    onSuccess: (r: any) => { toast.success(r.action === 'in' ? t('att.enteredOk') : t('att.exitedOk')); me.refetch(); qc.invalidateQueries({ queryKey: ['kpis'] }); },
+    onError: () => { toast.error(t('common.error')); me.refetch(); },
   });
 
   if (isLoading) {
@@ -78,25 +77,15 @@ export default function DashboardPage() {
         />
       </div>
 
-      {/* Clock In/Out */}
+      {/* My shift: only the button that fits (Enter when out, Exit when in) */}
       <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-gray-700 mb-6">
-        <h2 className="font-semibold text-gray-800 dark:text-gray-100 mb-4">{t('dashboard.clockedIn')}</h2>
-        <div className="flex gap-3">
-          <button
-            onClick={() => clockIn.mutate()}
-            disabled={clockIn.isPending}
-            className="pos-btn bg-green-500 text-white px-6 hover:bg-green-600"
-          >
-            {t('dashboard.clockIn')}
-          </button>
-          <button
-            onClick={() => clockOut.mutate()}
-            disabled={clockOut.isPending}
-            className="pos-btn bg-red-500 text-white px-6 hover:bg-red-600"
-          >
-            {t('dashboard.clockOut')}
-          </button>
-        </div>
+        <h2 className="font-semibold text-gray-800 dark:text-gray-100 mb-1">{t('att.myShift')}</h2>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
+          {me.data?.inShift && me.data.since ? t('att.inSince', { time: new Date(me.data.since).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }) : t('att.notInShift')}
+        </p>
+        {me.data && (me.data.inShift
+          ? <button onClick={() => punch.mutate('out')} disabled={punch.isPending} className="pos-btn bg-red-500 text-white px-6 hover:bg-red-600">{t('att.exitShift')}</button>
+          : <button onClick={() => punch.mutate('in')} disabled={punch.isPending} className="pos-btn bg-green-500 text-white px-6 hover:bg-green-600">{t('att.enterShift')}</button>)}
       </div>
 
       {/* Report shortcuts (managers only) */}
