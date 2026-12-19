@@ -33,7 +33,7 @@ router.post('/login', async (req: Request, res: Response) => {
   try {
     const [rows]: any = await pool.execute(
       `SELECT id, code, first_name, last_name, role, pin, language, branch_id, is_active
-       FROM employees WHERE branch_id = ? AND is_active = 1`,
+       FROM employees WHERE branch_id = ? AND is_active = 1 AND pin LIKE '$2%'`,
       [branchId]
     );
 

@@ -1196,7 +1196,14 @@
       "ADMIN_ONLY": "Only an admin can do that.",
       "SELF_DEACTIVATE": "You cannot deactivate yourself.",
       "BAD_EMPLOYEE": "Name, code and role are required."
-    }
+    },
+    "tabGroups": "Groups",
+    "group": "Group",
+    "groupName": "Group name",
+    "groupRate": "Default hourly rate (when the employee has none)",
+    "newGroup": "New group",
+    "groupsHelp": "A group sets the default role and hourly rate of its members.",
+    "groupExists": "A group with this name already exists"
   },
   "att": {
     "title": "Time clock",

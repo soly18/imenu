@@ -15,7 +15,7 @@ const optNum = (v: any, lo: number, hi: number): number | null => {
 
 /** the PIN is the sign-in: two employees must never share one */
 async function pinTaken(branchId: number, pin: string, exceptId = 0): Promise<boolean> {
-  const [rows]: any = await pool.execute('SELECT id, pin FROM employees WHERE branch_id = ? AND id <> ?', [branchId, exceptId]);
+  const [rows]: any = await pool.execute('SELECT id, pin FROM employees WHERE branch_id = ? AND id <> ? AND pin LIKE \'$2%\'', [branchId, exceptId]);
   for (const e of rows) if (await bcrypt.compare(pin, e.pin)) return true;
   return false;
 }
@@ -31,13 +31,37 @@ const isDate = (v: any) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v
 router.get('/', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const [rows] = await pool.execute(
     `SELECT e.id, e.code, e.first_name AS firstName, e.last_name AS lastName, e.role, e.language, e.phone, e.email, e.is_active AS isActive,
-            e.hire_date AS hireDate, e.hourly_rate AS hourlyRate, e.id_number AS idNumber, e.daily_norm_hours AS dailyNormHours,
+            e.hire_date AS hireDate, e.hourly_rate AS hourlyRate, e.id_number AS idNumber, e.daily_norm_hours AS dailyNormHours, e.group_id AS groupId,
             (SELECT device_user_id FROM employee_biometrics b WHERE b.employee_id = e.id AND b.device_id IS NULL LIMIT 1) AS fingerprintId,
             EXISTS (SELECT 1 FROM shifts s WHERE s.employee_id = e.id AND s.clock_out IS NULL) AS inShift
        FROM employees e WHERE e.branch_id = ? ORDER BY e.is_active DESC, e.last_name, e.first_name`,
     [req.user!.branchId]
   );
   return res.json(rows);
+});
+
+// ── groups (roles) ──
+router.get('/groups/list', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const [rows] = await pool.execute(
+    `SELECT g.id, g.name, g.role, g.hourly_rate AS hourlyRate, g.is_active AS isActive, (SELECT COUNT(*) FROM employees e WHERE e.group_id = g.id AND e.is_active = 1) AS members
+       FROM employee_groups g WHERE g.branch_id = ? ORDER BY g.is_active DESC, g.sort_order, g.name`, [req.user!.branchId]);
+  return res.json(rows);
+});
+router.post('/groups', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const b = req.body || {}; const name = String(b.name ?? '').trim().slice(0, 80); const rate = optNum(b.hourlyRate, 0, 1000);
+  if (!name || !ROLES.includes(b.role) || b.role === 'admin' && req.user!.role !== 'admin' || Number.isNaN(rate)) return res.status(400).json({ code: 'BAD_GROUP' });
+  try {
+    const [r]: any = await pool.execute('INSERT INTO employee_groups (branch_id, name, role, hourly_rate, is_active) VALUES (?,?,?,?,?)', [req.user!.branchId, name, b.role, rate, b.isActive === false ? 0 : 1]);
+    return res.json({ id: r.insertId });
+  } catch (e: any) { if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ code: 'GROUP_EXISTS' }); throw e; }
+});
+router.put('/groups/:id', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const b = req.body || {}; const name = String(b.name ?? '').trim().slice(0, 80); const rate = optNum(b.hourlyRate, 0, 1000);
+  if (!name || !ROLES.includes(b.role) || b.role === 'admin' && req.user!.role !== 'admin' || Number.isNaN(rate)) return res.status(400).json({ code: 'BAD_GROUP' });
+  try {
+    await pool.execute('UPDATE employee_groups SET name=?, role=?, hourly_rate=?, is_active=? WHERE id=? AND branch_id=?', [name, b.role, rate, b.isActive === false ? 0 : 1, req.params.id, req.user!.branchId]);
+    return res.json({ success: true });
+  } catch (e: any) { if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ code: 'GROUP_EXISTS' }); throw e; }
 });
 
 // GET /api/employees/:id/rates — the hourly-rate history
@@ -63,7 +87,7 @@ async function saveFingerprint(employeeId: number, fp: any): Promise<boolean> {
 router.post('/', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const b = req.body ?? {};
   const code = String(b.code ?? '').trim(), firstName = String(b.firstName ?? '').trim(), lastName = String(b.lastName ?? '').trim(), pin = String(b.pin ?? '');
-  if (!code || !firstName || !lastName || !ROLES.includes(b.role)) return res.status(400).json({ code: 'BAD_EMPLOYEE' });
+  if (!code || !firstName || !ROLES.includes(b.role)) return res.status(400).json({ code: 'BAD_EMPLOYEE' });
   if (!/^\d{4,6}$/.test(pin)) return res.status(400).json({ code: 'BAD_PIN' });
   if (b.role === 'admin' && req.user!.role !== 'admin') return res.status(403).json({ code: 'ADMIN_ONLY' });
   const rate = optNum(b.hourlyRate, 0, 2000), norm = optNum(b.dailyNormHours, 1, 24);
@@ -73,9 +97,9 @@ router.post('/', authenticate, requireRole('admin', 'manager'), async (req: Auth
   if (dupCode.length) return res.status(409).json({ code: 'CODE_TAKEN' });
   const hire = isDate(b.hireDate) ? b.hireDate : null;
   const [result]: any = await pool.execute(
-    `INSERT INTO employees (branch_id, code, first_name, last_name, role, pin, language, phone, email, hire_date, id_number, daily_norm_hours)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [req.user!.branchId, code, firstName, lastName, b.role, await bcrypt.hash(pin, 10), b.language || 'he', b.phone || null, b.email || null, hire, String(b.idNumber ?? '').trim().slice(0, 15) || null, norm ?? null]
+    `INSERT INTO employees (branch_id, code, first_name, last_name, role, pin, language, phone, email, hire_date, id_number, daily_norm_hours, group_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [req.user!.branchId, code, firstName, lastName, b.role, await bcrypt.hash(pin, 10), b.language || 'he', b.phone || null, b.email || null, hire, String(b.idNumber ?? '').trim().slice(0, 15) || null, norm ?? null, Number(b.groupId) > 0 ? Number(b.groupId) : null]
   );
   if (rate) await setRate(result.insertId, rate, hire ?? localDate(new Date()), req.user!.employeeId);
   if (!(await saveFingerprint(result.insertId, b.fingerprintId))) return res.status(409).json({ code: 'FINGERPRINT_TAKEN', id: result.insertId });
@@ -89,12 +113,12 @@ router.put('/:id', authenticate, requireRole('admin', 'manager'), async (req: Au
   const [[cur]]: any = await pool.execute('SELECT id, role, hourly_rate AS rate FROM employees WHERE id = ? AND branch_id = ?', [id, req.user!.branchId]);
   if (!cur) return res.status(404).json({ code: 'NOT_FOUND' });
   if ((b.role === 'admin' || cur.role === 'admin') && req.user!.role !== 'admin') return res.status(403).json({ code: 'ADMIN_ONLY' });
-  if (!String(b.firstName ?? '').trim() || !String(b.lastName ?? '').trim() || !ROLES.includes(b.role)) return res.status(400).json({ code: 'BAD_EMPLOYEE' });
+  if (!String(b.firstName ?? '').trim() || !ROLES.includes(b.role)) return res.status(400).json({ code: 'BAD_EMPLOYEE' });
   const rate = optNum(b.hourlyRate, 0, 2000), norm = optNum(b.dailyNormHours, 1, 24);
   if (Number.isNaN(rate) || Number.isNaN(norm)) return res.status(400).json({ code: 'BAD_NUMBER' });
   if (b.isActive === false && id === req.user!.employeeId) return res.status(400).json({ code: 'SELF_DEACTIVATE' });
-  const params: any[] = [String(b.firstName).trim(), String(b.lastName).trim(), b.role, b.language || 'he', b.phone || null, b.email || null, b.isActive === false ? 0 : 1,
-    isDate(b.hireDate) ? b.hireDate : null, String(b.idNumber ?? '').trim().slice(0, 15) || null, norm ?? null];
+  const params: any[] = [String(b.firstName).trim(), String(b.lastName ?? '').trim(), b.role, b.language || 'he', b.phone || null, b.email || null, b.isActive === false ? 0 : 1,
+    isDate(b.hireDate) ? b.hireDate : null, String(b.idNumber ?? '').trim().slice(0, 15) || null, norm ?? null, Number(b.groupId) > 0 ? Number(b.groupId) : null];
   let pinUpdate = '';
   if (b.pin) {
     if (!/^\d{4,6}$/.test(String(b.pin))) return res.status(400).json({ code: 'BAD_PIN' });
@@ -102,7 +126,7 @@ router.put('/:id', authenticate, requireRole('admin', 'manager'), async (req: Au
     pinUpdate = ', pin=?'; params.push(await bcrypt.hash(String(b.pin), 10));
   }
   params.push(id, req.user!.branchId);
-  await pool.execute(`UPDATE employees SET first_name=?, last_name=?, role=?, language=?, phone=?, email=?, is_active=?, hire_date=?, id_number=?, daily_norm_hours=?${pinUpdate} WHERE id=? AND branch_id=?`, params);
+  await pool.execute(`UPDATE employees SET first_name=?, last_name=?, role=?, language=?, phone=?, email=?, is_active=?, hire_date=?, id_number=?, daily_norm_hours=?, group_id=?${pinUpdate} WHERE id=? AND branch_id=?`, params);
   if (rate != null && rate > 0 && Number(cur.rate ?? -1) !== rate) await setRate(id, rate, isDate(b.rateFrom) ? b.rateFrom : localDate(new Date()), req.user!.employeeId);
   invalidateAuthCache();
   if (!(await saveFingerprint(id, b.fingerprintId))) return res.status(409).json({ code: 'FINGERPRINT_TAKEN' });

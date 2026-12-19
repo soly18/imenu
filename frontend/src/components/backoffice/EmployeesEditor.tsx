@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { employeesApi, type EmployeeRow } from '@/api';
+import { employeesApi, type EmployeeRow, type EmployeeGroup } from '@/api';
 import NumInput from '@/components/common/NumInput';
 import { fmtMoney } from '@/utils/format';
 import { useAuthStore } from '@/store/authStore';
@@ -16,11 +16,11 @@ const ROLES = ['admin', 'manager', 'cashier', 'waiter', 'kitchen'] as const;
 const today = () => new Date().toLocaleDateString('sv-SE');
 
 type Form = { id?: number; code: string; firstName: string; lastName: string; role: string; pin: string; language: string; phone: string; email: string; idNumber: string;
-  hireDate: string; hourlyRate: string; rateFrom: string; dailyNormHours: string; fingerprintId: string; isActive: boolean };
-const blank = (): Form => ({ code: '', firstName: '', lastName: '', role: 'waiter', pin: '', language: 'he', phone: '', email: '', idNumber: '', hireDate: '', hourlyRate: '', rateFrom: today(), dailyNormHours: '', fingerprintId: '', isActive: true });
+  hireDate: string; hourlyRate: string; rateFrom: string; dailyNormHours: string; groupId: string; fingerprintId: string; isActive: boolean };
+const blank = (): Form => ({ code: '', firstName: '', lastName: '', role: 'waiter', pin: '', language: 'he', phone: '', email: '', idNumber: '', hireDate: '', hourlyRate: '', rateFrom: today(), dailyNormHours: '', groupId: '', fingerprintId: '', isActive: true });
 const toForm = (e: EmployeeRow): Form => ({ id: e.id, code: e.code, firstName: e.firstName, lastName: e.lastName, role: e.role, pin: '', language: e.language || 'he', phone: e.phone ?? '', email: e.email ?? '',
   idNumber: e.idNumber ?? '', hireDate: e.hireDate ? String(e.hireDate).slice(0, 10) : '', hourlyRate: e.hourlyRate != null ? String(e.hourlyRate) : '', rateFrom: today(),
-  dailyNormHours: e.dailyNormHours != null ? String(e.dailyNormHours) : '', fingerprintId: e.fingerprintId ?? '', isActive: e.isActive });
+  dailyNormHours: e.dailyNormHours != null ? String(e.dailyNormHours) : '', groupId: e.groupId ? String(e.groupId) : '', fingerprintId: e.fingerprintId ?? '', isActive: e.isActive });
 
 function EmployeeForm({ initial, current, onClose }: { initial: Form; current: EmployeeRow | null; onClose: () => void }) {
   const { t, i18n } = useTranslation();
@@ -29,17 +29,18 @@ function EmployeeForm({ initial, current, onClose }: { initial: Form; current: E
   const [f, setF] = useState<Form>(initial);
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   const isNew = f.id == null;
+  const { data: groups = [] } = useQuery({ queryKey: ['emp-groups'], queryFn: employeesApi.groups });
   const { data: rates = [] } = useQuery({ queryKey: ['emp-rates', f.id], queryFn: () => employeesApi.rates(f.id!), enabled: !isNew });
   const rateChanged = !isNew && Number(f.hourlyRate || 0) !== Number(current?.hourlyRate ?? 0);
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...f, hourlyRate: f.hourlyRate === '' ? null : Number(f.hourlyRate), dailyNormHours: f.dailyNormHours === '' ? null : Number(f.dailyNormHours), hireDate: f.hireDate || null };
+      const body = { ...f, hourlyRate: f.hourlyRate === '' ? null : Number(f.hourlyRate), dailyNormHours: f.dailyNormHours === '' ? null : Number(f.dailyNormHours), groupId: f.groupId === '' ? null : Number(f.groupId), hireDate: f.hireDate || null };
       return isNew ? employeesApi.create(body) : employeesApi.update(f.id!, body);
     },
     onSuccess: () => { toast.success(t('common.save')); qc.invalidateQueries({ queryKey: ['employees'] }); qc.invalidateQueries({ queryKey: ['emp-rates'] }); onClose(); },
     onError: (e: any) => { const c = e?.response?.data?.code; toast.error(['PIN_TAKEN', 'CODE_TAKEN', 'BAD_PIN', 'FINGERPRINT_TAKEN', 'BAD_NUMBER', 'ADMIN_ONLY', 'SELF_DEACTIVATE', 'BAD_EMPLOYEE'].includes(c) ? t(`emp.err.${c}`) : t('common.error')); },
   });
-  const can = f.code.trim() && f.firstName.trim() && f.lastName.trim() && (!isNew || /^\d{4,6}$/.test(f.pin)) && (f.pin === '' || /^\d{4,6}$/.test(f.pin)) && !save.isPending;
+  const can = f.code.trim() && f.firstName.trim() && (!isNew || /^\d{4,6}$/.test(f.pin)) && (f.pin === '' || /^\d{4,6}$/.test(f.pin)) && !save.isPending;
   const lab = 'block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1';
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-3" onClick={onClose}>
@@ -50,6 +51,11 @@ function EmployeeForm({ initial, current, onClose }: { initial: Form; current: E
           <label><span className={lab}>{t('emp.lastName')}</span><input className={inp} value={f.lastName} onChange={(e) => set({ lastName: e.target.value })} /></label>
           <label><span className={lab}>{t('emp.code')}</span><input className={inp} dir="ltr" value={f.code} disabled={!isNew} onChange={(e) => set({ code: e.target.value })} /></label>
           <label><span className={lab}>{t('emp.idNumber')}</span><NumInput integer className={inp} dir="ltr" maxLength={15} value={f.idNumber} onChange={(e) => set({ idNumber: e.target.value })} /></label>
+          <label><span className={lab}>{t('emp.group')}</span>
+            <select className={inp} value={f.groupId} onChange={(e) => { const g = groups.find((x) => String(x.id) === e.target.value); set({ groupId: e.target.value, ...(g && isNew ? { role: g.role } : {}) }); }}>
+              <option value="">—</option>
+              {groups.filter((g) => g.isActive || String(g.id) === f.groupId).map((g) => <option key={g.id} value={g.id}>{g.name}{g.hourlyRate ? ` · ${g.hourlyRate}` : ''}</option>)}
+            </select></label>
           <label><span className={lab}>{t('emp.role')}</span>
             <select className={inp} value={f.role} onChange={(e) => set({ role: e.target.value })}>
               {ROLES.filter((r) => r !== 'admin' || me?.role === 'admin' || f.role === 'admin').map((r) => <option key={r} value={r}>{t(`emp.roles.${r}`)}</option>)}
@@ -134,10 +140,51 @@ function EmployeesList() {
 }
 
 /** Back Office → Employees: the people, their shifts, Shabbat times and the pay rules. */
+function GroupsEditor() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const me = useAuthStore((s) => s.employee);
+  const { data = [] } = useQuery({ queryKey: ['emp-groups'], queryFn: employeesApi.groups });
+  const [edit, setEdit] = useState<{ id?: number; name: string; role: string; hourlyRate: string; isActive: boolean } | null>(null);
+  const save = useMutation({
+    mutationFn: (g: NonNullable<typeof edit>) => { const body = { ...g, hourlyRate: g.hourlyRate === '' ? null : Number(g.hourlyRate) }; return g.id ? employeesApi.updateGroup(g.id, body) : employeesApi.createGroup(body); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['emp-groups'] }); setEdit(null); toast.success(t('common.saved', 'Saved')); },
+    onError: (e: any) => toast.error(e?.response?.data?.code === 'GROUP_EXISTS' ? t('emp.groupExists') : t('common.error', 'Error')),
+  });
+  return (
+    <div className={card}>
+      <div className="flex items-center justify-between mb-2"><p className="text-sm text-gray-500 dark:text-gray-400">{t('emp.groupsHelp')}</p>
+        <button type="button" className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-semibold whitespace-nowrap" onClick={() => setEdit({ name: '', role: 'waiter', hourlyRate: '', isActive: true })}>＋ {t('emp.newGroup')}</button></div>
+      <table className="w-full text-sm"><tbody>
+        {data.map((g: EmployeeGroup) => (
+          <tr key={g.id} className={`border-t border-gray-100 dark:border-gray-700 ${g.isActive ? '' : 'opacity-50'}`}>
+            <td className="px-3 py-2 font-semibold text-gray-900 dark:text-gray-100">{g.name}</td>
+            <td className="px-3 py-2 text-gray-700 dark:text-gray-200">{t(`emp.roles.${g.role}`)}</td>
+            <td className="px-3 py-2 tabular-nums"><bdi>{g.hourlyRate ?? '—'}</bdi></td>
+            <td className="px-3 py-2 text-gray-500"><bdi>{g.members}</bdi></td>
+            <td className="px-3 py-2 text-end"><button type="button" className="min-h-[44px] px-3 text-brand-600" onClick={() => setEdit({ id: g.id, name: g.name, role: g.role, hourlyRate: g.hourlyRate != null ? String(g.hourlyRate) : '', isActive: g.isActive })}>✎</button></td>
+          </tr>))}
+      </tbody></table>
+      {edit && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setEdit(null)}>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 w-full max-w-sm space-y-3" onClick={(e) => e.stopPropagation()}>
+            <label className="block"><span className="block text-sm mb-1 text-gray-600 dark:text-gray-300">{t('emp.groupName')}</span><input className={inp} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+            <label className="block"><span className="block text-sm mb-1 text-gray-600 dark:text-gray-300">{t('emp.role')}</span>
+              <select className={inp} value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
+                {ROLES.filter((r) => r !== 'admin' || me?.role === 'admin').map((r) => <option key={r} value={r}>{t(`emp.roles.${r}`)}</option>)}
+              </select></label>
+            <label className="block"><span className="block text-sm mb-1 text-gray-600 dark:text-gray-300">{t('emp.groupRate')}</span><NumInput className={inp} dir="ltr" step="0.01" min="0" value={edit.hourlyRate} onChange={(e) => setEdit({ ...edit, hourlyRate: e.target.value })} /></label>
+            <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-200"><input type="checkbox" className="w-5 h-5" checked={edit.isActive} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} />{t('emp.active')}</label>
+            <div className="flex gap-2 justify-end"><button type="button" className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200" onClick={() => setEdit(null)}>{t('common.cancel', 'Cancel')}</button>
+              <button type="button" disabled={!edit.name.trim() || save.isPending} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-50" onClick={() => save.mutate(edit)}>{t('common.save', 'Save')}</button></div>
+          </div></div>)}
+    </div>);
+}
+
 export default function EmployeesEditor() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<'list' | 'shifts' | 'rest' | 'rules'>('list');
-  const tabs = [['list', t('emp.tabList')], ['shifts', t('emp.tabShifts')], ['rest', t('emp.tabRest')], ['rules', t('emp.tabRules')]] as const;
+  const [tab, setTab] = useState<'list' | 'shifts' | 'rest' | 'rules' | 'groups'>('list');
+  const tabs = [['list', t('emp.tabList')], ['groups', t('emp.tabGroups')], ['shifts', t('emp.tabShifts')], ['rest', t('emp.tabRest')], ['rules', t('emp.tabRules')]] as const;
   return (
     <div className="space-y-4 max-w-5xl">
       <div className="flex gap-1 border-b border-gray-200 dark:border-gray-700 overflow-x-auto">
@@ -146,6 +193,7 @@ export default function EmployeesEditor() {
         ))}
       </div>
       {tab === 'list' && <EmployeesList />}
+      {tab === 'groups' && <GroupsEditor />}
       {tab === 'shifts' && <ShiftsEditor />}
       {tab === 'rest' && <RestPeriodsEditor />}
       {tab === 'rules' && <PayRulesEditor />}

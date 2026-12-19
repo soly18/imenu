@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import fs from 'fs';
 import path from 'path';
 import { MENU_IMG_DIR } from '../uploads';
+import { localToUtc } from '../services/shabbatTimes';
 import type { LegacyQuery } from './legacyDb';
 import type { LegacyProfile } from './profile';
 
@@ -341,52 +342,138 @@ export async function importMasters(opts: {
     await deactivateMissing(r, 'item', seen, 'menu_items');
   }
 
+  // ── Employee groups ───────────────────────────────────────────────────────
+  // The old "employeesgroups" become employee groups (name, default role, default hourly rate). The role is only a first guess from the name.
+  const roleOf = (n: string): 'manager' | 'cashier' | 'waiter' | 'kitchen' => {
+    const x = n.toLowerCase();
+    if (/מנהל|manager|admin|בעלים|owner|אחמ/.test(x)) return 'manager';
+    if (/קופא|cashier/.test(x)) return 'cashier';
+    if (/מטבח|kitchen|chef|טבח/.test(x)) return 'kitchen';
+    return 'waiter';
+  };
+  const groupNew = new Map<string, { id: number; active: boolean }>();       // legacy group id -> new group
+  const tEg = findTable(profile, ['employeesgroups']);
+  if (tEg) {
+    const r = blank('employeesgroups → employee groups'); report.entities.push(r); r.source = tEg.name;
+    const rows = await q('SELECT employeesGroupID AS id, empGrpPrimeLang AS a, empGrpSecLang AS b, empGrpHourCost AS cost FROM `' + tEg.name + '`'); r.found = rows.length;
+    for (const g of rows) {
+      const lid = str(g.id); const name = (str(g.a, 80) || str(g.b, 80) || `Group ${lid}`);
+      const active = !/לא פעיל|inactive/i.test(name); const rate = num(g.cost) > 0 ? num(g.cost) : null;
+      let nid = await map.get('empgroup', lid);
+      if (!nid && !dryRun) { const [ex]: any = await db.execute('SELECT id FROM employee_groups WHERE branch_id = ? AND name = ?', [branchId, name]); if (ex.length) nid = ex[0].id; }
+      if (nid) { r.updated++; if (!dryRun) await db.execute('UPDATE employee_groups SET name = ?, is_active = ? WHERE id = ?', [name, active ? 1 : 0, nid]); }   // role / rate: the manager may have changed them
+      else { r.created++; if (!dryRun) { const [ins]: any = await db.execute('INSERT INTO employee_groups (branch_id, name, role, hourly_rate, is_active, sort_order) VALUES (?,?,?,?,?,?)', [branchId, name, roleOf(name), rate, active ? 1 : 0, Number(lid) || 0]); nid = ins.insertId; } }
+      if (nid) { await map.set('empgroup', lid, nid); groupNew.set(lid, { id: nid, active }); } else groupNew.set(lid, { id: 0, active });
+      sample(r, { group: name, role: roleOf(name), hourlyRate: rate, active });
+    }
+    r.notes.push('Roles are guessed from the group names (manager / cashier / kitchen, otherwise waiter): check them in Back Office → Employees → Groups.');
+  }
+
   // ── Employees ─────────────────────────────────────────────────────────────
-  const emps = await read('employees', 'employees');
+  const emps = await read('employees', 'employees → employees');
   if (emps) {
-    const { r, cols, rows } = emps; const seen = new Set<string>();
-    if (!cols.pin) r.notes.push('No PIN column found: employees are imported INACTIVE and need a PIN in Back Office.');
-    // Roles: guessed from the name of the employee group (manager / cashier / waiter); everything else = waiter
-    const grpName = new Map<string, string>();
-    const eg = profile.tables.find((t) => t.name.toLowerCase() === 'employeesgroups');
-    if (eg && cols.group) for (const g of await q('SELECT employeesGroupID AS id, empGrpPrimeLang AS a, empGrpSecLang AS b FROM `' + eg.name + '`')) grpName.set(str(g.id), `${str(g.a)} ${str(g.b)}`.toLowerCase());
-    const roleOf = (gid: string): 'admin' | 'manager' | 'cashier' | 'waiter' => {
-      const n = grpName.get(gid) || '';
-      if (/מנהל|manager|admin|בעלים|owner/.test(n)) return 'manager';
-      if (/קופא|cashier/.test(n)) return 'cashier';
-      return 'waiter';
-    };
-    r.notes.push('Roles are guessed from the old employee group names (manager / cashier, otherwise waiter). Nobody is made administrator: promote the owner in the Admin panel.');
-    const usedPins = new Set<string>();
-    // a PIN that an existing (new-system) employee already uses would make logins ambiguous
-    const [existing]: any = await db.execute('SELECT pin FROM employees WHERE branch_id = ? AND is_active = 1', [branchId]);
-    const clashes = (pin: string) => existing.some((e: any) => bcrypt.compareSync(pin, e.pin));
+    const { r, rows } = emps; const seen = new Set<string>();
+    r.notes.push('The old system has no PIN for employees: every imported employee needs a PIN (Back Office → Employees) before he can sign in or punch. Nobody is made administrator.');
+    // last shift per employee: somebody who has not worked for 180 days is imported as inactive
+    const tWhE = findTable(profile, ['work_hours']);
+    const lastShift = new Map<string, string>();
+    if (tWhE) for (const x of await q(`SELECT whEmpID AS id, DATE_FORMAT(MAX(startDateTime), '%Y-%m-%d') AS d FROM \`${tWhE.name}\` GROUP BY whEmpID`)) lastShift.set(str(x.id), str(x.d));
+    const cutoff = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10), today = new Date().toISOString().slice(0, 10);
+    const realDate = (v: any) => { const d = str(v, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d > '2001-01-02' ? d : null; };     // the old program stores "no date" as 2001-01-01
+    const heb = /[\u0590-\u05FF]/;
+    let inactive = 0, noHistory = 0;
     for (const row of rows) {
-      const id = str(row[cols.id]); const full = str(row[cols.name], 200) || `Employee ${id}`;
-      const [first, ...rest] = full.split(/\s+/); const last = rest.join(' ') || '-';
-      let active = cols.active ? truthy(row[cols.active]) : true;
-      const pinRaw = cols.pin ? str(row[cols.pin], 20) : '';
-      let pinOk = /^\d{3,8}$/.test(pinRaw) && !usedPins.has(pinRaw) && (!!(await map.get('employee', id)) || !clashes(pinRaw));
-      if (cols.pin && !pinOk) { r.notes.push(`Employee ${id} "${full}": PIN missing, not numeric, or used twice: imported inactive`); }
-      if (!pinOk) active = false; else usedPins.add(pinRaw);
+      const id = str(row.employeeID ?? row.EmployeeID ?? row.id);
+      const a = str(row.empPrimeLang, 100), b = str(row.empSecLang, 100);
+      // the second name is a surname, unless it is only the Latin spelling of a Hebrew first name
+      const useB = !!b && !(heb.test(a) && !heb.test(b) && /^[\x00-\x7F\s.'-]+$/.test(b));
+      const full = `${a} ${useB ? b : ''}`.trim() || `Employee ${id}`;
+      const [first, ...rest] = full.split(/\s+/); const last = rest.join(' ');
+      const g = groupNew.get(str(row.empGroupID));
+      const hire = realDate(row.startDate), end = realDate(row.endDate), last180 = lastShift.get(id) || '';
+      let active = truthy(row.EmployeeActive) && (g ? g.active : true) && (!end || end >= today) && last180 >= cutoff;
+      if (!last180) noHistory++;
+      if (!active) inactive++;
+      const idn = str(row.employeeIdent, 15) || null;
+      const ownRate = num(row.empHourCost) > 0 ? num(row.empHourCost) : null;
       seen.add(id);
       let nid = await map.get('employee', id);
       if (nid) {
         r.updated++;
-        // never overwrite an existing PIN/role here: staff may have changed them in the new system
-        if (!dryRun) await db.execute('UPDATE employees SET first_name=?, last_name=? WHERE id=?', [first, last, nid]);
+        // never overwrite PIN / role / active / rate here: they may have been changed in the new system
+        if (!dryRun) await db.execute('UPDATE employees SET first_name=?, last_name=?, id_number=COALESCE(id_number, ?), hire_date=COALESCE(hire_date, ?), group_id=COALESCE(group_id, ?) WHERE id=?', [first, last, idn, hire, g?.id || null, nid]);
       } else {
         r.created++;
         if (!dryRun) {
-          const hash = await bcrypt.hash(pinOk ? pinRaw : `x${Math.random()}${Date.now()}`, 10);
-          const [ins]: any = await db.execute('INSERT INTO employees (branch_id, code, first_name, last_name, role, pin, is_active) VALUES (?,?,?,?,?,?,?)', [branchId, `L${id}`, first, last, cols.group ? roleOf(str(row[cols.group])) : 'waiter', hash, active ? 1 : 0]);
+          const role = g ? (((await db.execute('SELECT role FROM employee_groups WHERE id = ?', [g.id]))[0][0] || {}).role || 'waiter') : 'waiter';
+          const [ins]: any = await db.execute('INSERT INTO employees (branch_id, code, first_name, last_name, role, pin, is_active, id_number, hire_date, group_id, hourly_rate) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+            [branchId, `L${id}`, first, last, role, '!', active ? 1 : 0, idn, hire, g?.id || null, ownRate]);       // pin '!' = no PIN yet (never matches)
           nid = ins.insertId;
+          if (ownRate) await db.execute('INSERT IGNORE INTO employee_rates (employee_id, effective_from, hourly_rate) VALUES (?,?,?)', [nid, hire || '2000-01-01', ownRate]);
         }
       }
       if (nid) await map.set('employee', id, nid);
-      sample(r, { employee: full, canLogin: pinOk });
+      sample(r, { employee: full, group: g ? groupNew.get(str(row.empGroupID)) && str(row.empGroupID) : '', active, lastShift: last180 || '—' });
     }
+    r.notes.push(`${inactive} of ${rows.length} employees are imported INACTIVE (left, in the "inactive" group, or no shift in the last 180 days; ${noHistory} never worked a shift). They stay available for the history: tick "Show inactive" to see them.`);
     await deactivateMissing(r, 'employee', seen, 'employees');
+  }
+
+  // ── Shifts (work_hours / work_hours_active) ───────────────────────────────
+  // Already imported shifts are never touched (a manager may have corrected them): only newer legacy rows are added.
+  const tWh = findTable(profile, ['work_hours']);
+  if (tWh && emps) {
+    const r = blank('work_hours → shifts'); report.entities.push(r); r.source = tWh.name;
+    const empNew = new Map<string, number>(); for (const m of await map.allMapped('employee')) empNew.set(m.legacy_id, m.new_id);
+    if (dryRun) for (const x of emps.rows) { const k = str(x.employeeID ?? x.EmployeeID ?? x.id); if (!empNew.has(k)) empNew.set(k, -1); }     // dry run: nothing is created yet, assume they will be
+    const [[ps]]: any = await db.execute('SELECT max_shift_hours AS m FROM payroll_settings WHERE branch_id = ?', [branchId]).then((x: any) => (x[0].length ? x : [[{}]]));
+    const cap = Number(ps?.m) > 0 ? Number(ps.m) : 14, SUSPECT = 18;       // longer than 18 hours: an exit nobody punched
+    const [[mx]]: any = await db.execute('SELECT COALESCE(MAX(legacy_id), 0) AS m FROM shifts WHERE branch_id = ? AND legacy_id > 0', [branchId]);
+    let last = Number(mx.m), zero = 0, neg = 0, unmapped = 0, capped = 0; const missingEmp = new Set<string>();
+    const [[cnt]] = [await q(`SELECT COUNT(*) AS n FROM \`${tWh.name}\` WHERE whID > ?`, [last])];
+    r.found = Number(cnt.n);
+    const lw = (s: string): Date | null => { const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(s); if (!m) return null; const d = localToUtc(+m[1], +m[2], +m[3], +m[4], +m[5]); return new Date(d.getTime() + +m[6] * 1000); };
+    for (;;) {
+      const rows = await q(`SELECT whID AS id, whEmpID AS emp, DATE_FORMAT(startDateTime, '%Y-%m-%d %H:%i:%s') AS s, DATE_FORMAT(endDateTime, '%Y-%m-%d %H:%i:%s') AS e FROM \`${tWh.name}\` WHERE whID > ? ORDER BY whID LIMIT 4000`, [last]);
+      if (!rows.length) break;
+      const vals: any[] = []; let n = 0;
+      for (const x of rows) {
+        last = Number(x.id);
+        const eid = empNew.get(str(x.emp)); if (!eid) { unmapped++; missingEmp.add(str(x.emp)); continue; }
+        const s0 = lw(str(x.s)), e0 = lw(str(x.e));
+        if (!s0 || !e0) { r.skipped++; continue; }
+        if (e0 < s0) { neg++; continue; }
+        if (e0.getTime() - s0.getTime() < 60000) { zero++; continue; }
+        let out = e0, auto = 0, note: string | null = null;
+        const hrs = (e0.getTime() - s0.getTime()) / 3600000;
+        if (hrs > SUSPECT) { out = new Date(s0.getTime() + cap * 3600000); auto = 1; capped++; note = `legacy: exit recorded ${str(x.e)} (${hrs.toFixed(1)} h), please correct`; }
+        vals.push(branchId, eid, s0, out, 'legacy', 'legacy', auto, note, Number(x.id)); n++;
+      }
+      r.created += n;
+      if (!dryRun && n) await db.execute(`INSERT IGNORE INTO shifts (branch_id, employee_id, clock_in, clock_out, in_source, out_source, auto_closed, notes, legacy_id) VALUES ${Array(n).fill('(?,?,?,?,?,?,?,?,?)').join(',')}`, vals);
+      if (r.samples.length < 3 && n) sample(r, { employeeLegacy: str(rows[0].emp), from: str(rows[0].s), to: str(rows[0].e) });
+    }
+    r.skipped += zero + neg + unmapped;
+    if (zero) r.notes.push(`${zero} entries with the same start and end time (a double tap) were skipped.`);
+    if (neg) r.notes.push(`${neg} entries whose exit is before the entry were skipped.`);
+    if (unmapped) r.notes.push(`${unmapped} entries of employees that do not exist in the employees table were skipped (legacy ids: ${[...missingEmp].slice(0, 8).join(', ')}).`);
+    if (capped) r.notes.push(`${capped} entries are longer than ${SUSPECT} hours (a forgotten exit): imported as ${cap}-hour shifts and flagged ⚠ with the original exit in the note, for a manager to correct. Everything else is imported as it was.`);
+    // shifts still open in the old system: only a recent one is a real open shift
+    const tAct = findTable(profile, ['work_hours_active']);
+    if (tAct) {
+      let open = 0, stale = 0;
+      for (const x of await q(`SELECT empID AS emp, DATE_FORMAT(startDateTime, '%Y-%m-%d %H:%i:%s') AS s FROM \`${tAct.name}\``)) {
+        const eid = empNew.get(str(x.emp)); const s0 = lw(str(x.s));
+        if (!eid || !s0 || Date.now() - s0.getTime() > cap * 3600000 || s0.getTime() > Date.now() + 3600000) { stale++; continue; }
+        open++;
+        if (!dryRun) {
+          const [o]: any = await db.execute('SELECT 1 FROM shifts WHERE employee_id = ? AND clock_out IS NULL', [eid]);
+          if (!o.length) await db.execute("INSERT IGNORE INTO shifts (branch_id, employee_id, clock_in, in_source, legacy_id) VALUES (?,?,?,'legacy',?)", [branchId, eid, s0, -Number(x.emp)]);
+        }
+      }
+      r.notes.push(`Open shifts of the old system: ${open} still running (imported open), ${stale} older ones ignored (nobody exited them).`);
+    }
+    if (r.found === 0 && last > 0) r.notes.push('No new entries since the last import.');
   }
 
   // ── Choices / add-ons ─────────────────────────────────────────────────────

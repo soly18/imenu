@@ -49,7 +49,7 @@ export async function monthReport(branchId: number, year: number, month: number)
   const settings = await loadSettings(branchId);
   const { from, to } = monthBounds(year, month);
   const [emps]: any = await pool.execute(
-    `SELECT id, code, first_name AS fn, last_name AS ln, hourly_rate AS rate, daily_norm_hours AS norm, id_number AS idn FROM employees WHERE branch_id = ? ORDER BY last_name, first_name`, [branchId]);
+    `SELECT id, code, first_name AS fn, last_name AS ln, hourly_rate AS rate, daily_norm_hours AS norm, id_number AS idn, (SELECT g.hourly_rate FROM employee_groups g WHERE g.id = employees.group_id) AS grate FROM employees WHERE branch_id = ? ORDER BY last_name, first_name`, [branchId]);
   const [shifts]: any = await pool.execute(
     `SELECT id, employee_id AS eid, clock_in AS cin, clock_out AS cout, auto_closed AS ac FROM shifts WHERE branch_id = ? AND clock_in >= ? AND clock_in < ? ORDER BY clock_in`, [branchId, from, to]);
   // the weekly norm needs the earlier days of the first week, so the minutes of the days before the month are counted too (not paid)
@@ -64,7 +64,8 @@ export async function monthReport(branchId: number, year: number, month: number)
     `SELECT er.employee_id AS eid, er.effective_from AS f, er.hourly_rate AS r FROM employee_rates er JOIN employees e ON e.id = er.employee_id WHERE e.branch_id = ? ORDER BY er.employee_id, er.effective_from`, [branchId]);
   const rateOf = new Map<number, { f: string; r: number }[]>();
   for (const x of rates) { const f = typeof x.f === 'string' ? x.f.slice(0, 10) : new Date(x.f).toLocaleDateString('sv-SE'); (rateOf.get(x.eid) ?? rateOf.set(x.eid, []).get(x.eid)!).push({ f, r: Number(x.r) }); }
-  const rateAt = (eid: number, date: string): number | null => { const l = rateOf.get(eid); if (!l?.length) return null; let v = l[0].r; for (const x of l) if (x.f <= date) v = x.r; return v; };
+  const groupRate = new Map<number, number>(); for (const e of emps) if (Number(e.grate) > 0) groupRate.set(e.id, Number(e.grate));
+  const rateAt = (eid: number, date: string): number | null => { const l = rateOf.get(eid); if (!l?.length) return groupRate.get(eid) ?? null; let v = l[0].r; for (const x of l) if (x.f <= date) v = x.r; return v; };
   const pct = pctOf(settings);
 
   const out: EmpRow[] = [];

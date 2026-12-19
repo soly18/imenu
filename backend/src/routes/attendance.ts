@@ -17,7 +17,7 @@ const throttled = (k: string) => { const f = fails.get(k); return !!f && f.until
 const failed = (k: string) => { const f = fails.get(k) ?? { n: 0, until: 0 }; f.n += 1; if (f.n >= 6) { f.until = Date.now() + 60_000; f.n = 0; } fails.set(k, f); };
 
 async function byPin(pin: string): Promise<number | null> {
-  const [rows]: any = await pool.execute('SELECT id, pin FROM employees WHERE branch_id = ? AND is_active = 1', [BRANCH]);
+  const [rows]: any = await pool.execute('SELECT id, pin FROM employees WHERE branch_id = ? AND is_active = 1 AND pin LIKE \'$2%\'', [BRANCH]);
   for (const e of rows) if (await bcrypt.compare(pin, e.pin)) return e.id;
   return null;
 }

@@ -191,13 +191,17 @@ export const discountsApi = {
 // ── Employees ─────────────────────────────────────────────────
 export interface EmployeeRow {
   id: number; code: string; firstName: string; lastName: string; role: string; language: string; phone: string | null; email: string | null;
-  isActive: boolean; hireDate: string | null; hourlyRate: number | null; idNumber: string | null; dailyNormHours: number | null; fingerprintId: string | null; inShift: boolean;
+  isActive: boolean; hireDate: string | null; hourlyRate: number | null; idNumber: string | null; dailyNormHours: number | null; groupId?: number | null; fingerprintId: string | null; inShift: boolean;
 }
+export interface EmployeeGroup { id: number; name: string; role: string; hourlyRate: number | null; isActive: boolean; members: number }
 export const employeesApi = {
   list: () => api.get<EmployeeRow[]>('/employees').then(r => r.data),
   create: (data: any) => api.post('/employees', data).then(r => r.data),
   update: (id: number, data: any) => api.put(`/employees/${id}`, data).then(r => r.data),
   rates: (id: number) => api.get<{ effectiveFrom: string; hourlyRate: number }[]>(`/employees/${id}/rates`).then(r => r.data),
+  groups: () => api.get<EmployeeGroup[]>('/employees/groups/list').then(r => r.data),
+  createGroup: (data: any) => api.post('/employees/groups', data).then(r => r.data),
+  updateGroup: (id: number, data: any) => api.put(`/employees/groups/${id}`, data).then(r => r.data),
   clockHistory: (id: number) => api.get(`/employees/${id}/clock-history`).then(r => r.data),
 };
 

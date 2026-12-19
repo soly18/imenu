@@ -64,6 +64,17 @@ const migrations: string[] = [
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
   // ── Attendance & payroll ─────────────────────────────────────────────────
+  `CREATE TABLE IF NOT EXISTS employee_groups (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id   INT NOT NULL,
+    name        VARCHAR(80) NOT NULL,
+    role        ENUM('admin','manager','cashier','waiter','kitchen') NOT NULL DEFAULT 'waiter',
+    hourly_rate DECIMAL(8,2) NULL,                 -- used for an employee of the group who has no rate of his own
+    sort_order  INT NOT NULL DEFAULT 0,
+    is_active   BOOLEAN NOT NULL DEFAULT 1,
+    UNIQUE KEY uq_group (branch_id, name)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
   `CREATE TABLE IF NOT EXISTS shifts (
     id            INT AUTO_INCREMENT PRIMARY KEY,
     branch_id     INT NOT NULL,
@@ -835,6 +846,8 @@ async function upgrades(conn: any) {
     FOREIGN KEY (branch_id) REFERENCES branches(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'branches', 'tare_mode'))) { await conn.execute("ALTER TABLE branches ADD COLUMN tare_mode ENUM('price','weight') NOT NULL DEFAULT 'weight'"); console.log('  ↑ branches.tare_mode added (how the tare deduction is calculated)'); }
+  if (!(await columnExists(conn, 'employees', 'group_id'))) { await conn.execute('ALTER TABLE employees ADD COLUMN group_id INT NULL'); console.log('  ↑ employees.group_id added'); }
+  if (!(await columnExists(conn, 'shifts', 'legacy_id'))) { await conn.execute('ALTER TABLE shifts ADD COLUMN legacy_id INT NULL, ADD UNIQUE KEY uq_shift_legacy (branch_id, legacy_id)'); console.log('  ↑ shifts.legacy_id added'); }
   if (!(await columnExists(conn, 'employees', 'id_number'))) {
     await conn.execute('ALTER TABLE employees ADD COLUMN id_number VARCHAR(15) NULL, ADD COLUMN daily_norm_hours DECIMAL(4,2) NULL');
     console.log('  ↑ employees.id_number / daily_norm_hours added');
