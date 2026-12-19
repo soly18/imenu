@@ -417,7 +417,7 @@ export async function importMasters(opts: {
       if (nid) await map.set('employee', id, nid);
       sample(r, { employee: full, group: g ? groupNew.get(str(row.empGroupID)) && str(row.empGroupID) : '', active, lastShift: last180 || '—' });
     }
-    if (pinsSet || !dryRun) r.notes.push(`${pinsSet} active employees got their old "ident" number (4–6 digits, unique) as PIN; all others need a PIN set by a manager.`);
+    if (pinsSet || !dryRun) r.notes.push(`${pinsSet} active employees got an initial PIN: their old "ident" number when it is 4–6 digits, otherwise their old employee ID padded to 4 digits (ID 37 → 0037). It is easy to guess: ask them to change it. Inactive employees get no PIN.`);
     r.notes.push(`${inactive} of ${rows.length} employees are imported INACTIVE (left, in the "inactive" group, or no shift in the last 180 days; ${noHistory} never worked a shift). They stay available for the history: tick "Show inactive" to see them.`);
     await deactivateMissing(r, 'employee', seen, 'employees');
   }
