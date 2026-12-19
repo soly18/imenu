@@ -381,7 +381,7 @@ export async function importMasters(opts: {
     const cutoff = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10), today = new Date().toISOString().slice(0, 10);
     const realDate = (v: any) => { const d = str(v, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d > '2001-01-02' ? d : null; };     // the old program stores "no date" as 2001-01-01
     const heb = /[\u0590-\u05FF]/;
-    let inactive = 0, noHistory = 0;
+    let inactive = 0, noHistory = 0, pinsSet = 0; const usedPins = new Set<string>();
     for (const row of rows) {
       const id = str(row.employeeID ?? row.EmployeeID ?? row.id);
       const a = str(row.empPrimeLang, 100), b = str(row.empSecLang, 100);
@@ -394,7 +394,8 @@ export async function importMasters(opts: {
       let active = truthy(row.EmployeeActive) && (g ? g.active : true) && (!end || end >= today) && last180 >= cutoff;
       if (!last180) noHistory++;
       if (!active) inactive++;
-      const idn = str(row.employeeIdent, 15) || null;
+      const rawIdent = str(row.employeeIdent, 15), idn = rawIdent || null;
+      const pinOk = /^\d{4,6}$/.test(rawIdent) && active && !usedPins.has(rawIdent); if (pinOk) usedPins.add(rawIdent);
       const ownRate = num(row.empHourCost) > 0 ? num(row.empHourCost) : null;
       seen.add(id);
       let nid = await map.get('employee', id);
@@ -407,14 +408,15 @@ export async function importMasters(opts: {
         if (!dryRun) {
           const role = g ? (((await db.execute('SELECT role FROM employee_groups WHERE id = ?', [g.id]))[0][0] || {}).role || 'waiter') : 'waiter';
           const [ins]: any = await db.execute('INSERT INTO employees (branch_id, code, first_name, last_name, role, pin, is_active, id_number, hire_date, group_id, hourly_rate) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-            [branchId, `L${id}`, first, last, role, '!', active ? 1 : 0, idn, hire, g?.id || null, ownRate]);       // pin '!' = no PIN yet (never matches)
-          nid = ins.insertId;
+            [branchId, `L${id}`, first, last, role, pinOk ? await bcrypt.hash(rawIdent, 10) : '!', active ? 1 : 0, idn, hire, g?.id || null, ownRate]);       // pin '!' = no PIN yet (never matches)
+          nid = ins.insertId; if (pinOk) pinsSet++;
           if (ownRate) await db.execute('INSERT IGNORE INTO employee_rates (employee_id, effective_from, hourly_rate) VALUES (?,?,?)', [nid, hire || '2000-01-01', ownRate]);
         }
       }
       if (nid) await map.set('employee', id, nid);
       sample(r, { employee: full, group: g ? groupNew.get(str(row.empGroupID)) && str(row.empGroupID) : '', active, lastShift: last180 || '—' });
     }
+    if (pinsSet || !dryRun) r.notes.push(`${pinsSet} active employees got their old "ident" number (4–6 digits, unique) as PIN; all others need a PIN set by a manager.`);
     r.notes.push(`${inactive} of ${rows.length} employees are imported INACTIVE (left, in the "inactive" group, or no shift in the last 180 days; ${noHistory} never worked a shift). They stay available for the history: tick "Show inactive" to see them.`);
     await deactivateMissing(r, 'employee', seen, 'employees');
   }
