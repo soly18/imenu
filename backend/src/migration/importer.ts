@@ -395,7 +395,8 @@ export async function importMasters(opts: {
       if (!last180) noHistory++;
       if (!active) inactive++;
       const rawIdent = str(row.employeeIdent, 15), idn = rawIdent || null;
-      const pinOk = /^\d{4,6}$/.test(rawIdent) && active && !usedPins.has(rawIdent); if (pinOk) usedPins.add(rawIdent);
+      let initPin = ''; if (active) { const idPin = id.replace(/\D/g, '').padStart(4, '0').slice(0, 6); initPin = /^\d{4,6}$/.test(rawIdent) && !usedPins.has(rawIdent) ? rawIdent : (!usedPins.has(idPin) ? idPin : ''); }
+      const pinOk = !!initPin; if (pinOk) usedPins.add(initPin);
       const ownRate = num(row.empHourCost) > 0 ? num(row.empHourCost) : null;
       seen.add(id);
       let nid = await map.get('employee', id);
@@ -408,7 +409,7 @@ export async function importMasters(opts: {
         if (!dryRun) {
           const role = g ? (((await db.execute('SELECT role FROM employee_groups WHERE id = ?', [g.id]))[0][0] || {}).role || 'waiter') : 'waiter';
           const [ins]: any = await db.execute('INSERT INTO employees (branch_id, code, first_name, last_name, role, pin, is_active, id_number, hire_date, group_id, hourly_rate) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-            [branchId, `L${id}`, first, last, role, pinOk ? await bcrypt.hash(rawIdent, 10) : '!', active ? 1 : 0, idn, hire, g?.id || null, ownRate]);       // pin '!' = no PIN yet (never matches)
+            [branchId, `L${id}`, first, last, role, pinOk ? await bcrypt.hash(initPin, 10) : '!', active ? 1 : 0, idn, hire, g?.id || null, ownRate]);       // pin '!' = no PIN yet (never matches)
           nid = ins.insertId; if (pinOk) pinsSet++;
           if (ownRate) await db.execute('INSERT IGNORE INTO employee_rates (employee_id, effective_from, hourly_rate) VALUES (?,?,?)', [nid, hire || '2000-01-01', ownRate]);
         }
