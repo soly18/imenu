@@ -3,6 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { quickNotesApi } from '@/api';
 
+const parts = (v: string) => v.split(/\s*[,،]\s*/).map((x) => x.trim()).filter(Boolean);
+/** a quick phrase taps on when it is not in the remark yet, and off when it is */
+const toggle = (v: string, q: string) => { const p = parts(v); return (p.includes(q) ? p.filter((x) => x !== q) : [...p, q]).join(', '); };
+
 /** A remark on a dish in the order ("no onion", "well done"): free text, or a tap on a saved quick remark. It goes to the kitchen ticket with the dish. */
 export default function NoteModal({ name, initial, sent, onClose, onOk }: {
   name: string; initial: string; sent: boolean; onClose: () => void; onOk: (note: string) => Promise<void> | void;
@@ -20,8 +24,9 @@ export default function NoteModal({ name, initial, sent, onClose, onOk }: {
         <textarea autoFocus rows={2} maxLength={200} value={v} onChange={(e) => setV(e.target.value)} placeholder={t('note.placeholder')}
           className="mt-2 w-full border rounded-xl px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-600" />
         {Array.isArray(quick) && <div className="mt-2 flex flex-wrap gap-1.5">
-          {quick.map((q) => <button key={q} type="button" onClick={() => setV((x) => (x ? x.replace(/[ ,]+$/, '') + ', ' : '') + q)}
-            className="px-2.5 min-h-[34px] rounded-full border border-gray-300 dark:border-gray-600 text-sm text-gray-800 dark:text-gray-100">{q}</button>)}
+          {quick.map((q) => { const on = parts(v).includes(q);
+            return <button key={q} type="button" aria-pressed={on} onClick={() => setV((x) => toggle(x, q))}
+              className={`px-2.5 min-h-[34px] rounded-full border text-sm ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-200 font-semibold' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>{q}</button>; })}
         </div>}
         {sent && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{t('note.resend')}</p>}
         <div className="grid grid-cols-3 gap-2 mt-3">
