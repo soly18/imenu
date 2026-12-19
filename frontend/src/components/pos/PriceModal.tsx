@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Delete } from 'lucide-react';
 
 /** A quick change of the menu price of an item (long-press on its box in the POS). Managers and admins only; lines already in orders keep their price. */
-export default function PriceModal({ name, price, perKg, onClose, onOk }: { name: string; price: number; perKg?: boolean; onClose: () => void; onOk: (price: number) => Promise<void> | void }) {
+export default function PriceModal({ name, price, perKg, onClose, onOk }: { name: string; price: number; perKg?: boolean; onClose: () => void; onOk: (price: number, scope: 'now' | 'always') => Promise<void> | void }) {
   const { t } = useTranslation();
   const [digits, setDigits] = useState('');
   const [busy, setBusy] = useState(false);
@@ -16,12 +16,13 @@ export default function PriceModal({ name, price, perKg, onClose, onOk }: { name
     return next;
   });
   const value = digits === '' ? null : Math.round(parseFloat(digits) * 100) / 100;
-  const ok = value != null && Number.isFinite(value) && value !== price && !busy;
-  const submit = async () => { if (!ok || value == null) return; setBusy(true); try { await onOk(value); onClose(); } catch { /* the caller shows the error */ } finally { setBusy(false); } };
+  const okNow = value != null && Number.isFinite(value) && !busy;
+  const okAlways = okNow && value !== price;
+  const submit = async (scope: 'now' | 'always') => { if (value == null || !Number.isFinite(value) || busy) return; setBusy(true); try { await onOk(value, scope); onClose(); } catch { /* the caller shows the error */ } finally { setBusy(false); } };
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === '.' || e.key === ',') press('.'); else if (e.key === 'Backspace') press('\u232B');
-      else if (e.key === 'Enter') void submit(); else if (e.key === 'Escape') onClose();
+      else if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
   });
@@ -41,9 +42,10 @@ export default function PriceModal({ name, price, perKg, onClose, onOk }: { name
           ))}
         </div>
         <p className="mt-2 text-[11px] leading-tight text-gray-500 dark:text-gray-400">{t('price.note')}</p>
-        <div className="grid grid-cols-2 gap-2 mt-2">
-          <button type="button" onClick={onClose} className="min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100">{t('common.cancel')}</button>
-          <button type="button" disabled={!ok} onClick={submit} className="min-h-[44px] rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-50">{t('common.save')}</button>
+        <div className="grid gap-2 mt-2">
+          <button type="button" disabled={!okNow} onClick={() => submit('now')} className="min-h-[44px] rounded-xl border-2 border-brand-500 text-brand-700 dark:text-brand-200 font-semibold disabled:opacity-40">{t('price.onlyNow')}</button>
+          <button type="button" disabled={!okAlways} onClick={() => submit('always')} className="min-h-[44px] rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-40">{t('price.always')}</button>
+          <button type="button" onClick={onClose} className="min-h-[40px] rounded-xl text-gray-600 dark:text-gray-300 font-semibold">{t('common.cancel')}</button>
         </div>
       </div>
     </div>

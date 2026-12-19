@@ -381,7 +381,7 @@ export default function PosPage() {
         currentOrderId = res.id as number;
         setOrderId(currentOrderId);
       }
-      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: qty, unitPrice: item.price, choices: choices.map((c) => (typeof c === 'number' ? { choiceId: c } : c)), ...(tareId ? { tareId, tareLabel: t('weight.tareWord') } : {}) });
+      await ordersApi.addItem(currentOrderId, { menuItemId: item.id, quantity: qty, unitPrice: item.price, choices: choices.map((c) => (typeof c === 'number' ? { choiceId: c } : c)), ...((item as any).priceOnce ? { priceOverride: item.price } : {}), ...(tareId ? { tareId, tareLabel: t('weight.tareWord') } : {}) });
       await refresh(currentOrderId);
       return true;
     } catch {
@@ -537,7 +537,10 @@ export default function PosPage() {
       </div>
 
       {pricing && <PriceModal name={localName(pricing, i18n.language)} price={Number(pricing.price)} perKg={!!pricing.weightItem} onClose={() => setPricing(null)}
-        onOk={async (price) => { try { await menuApi.setPrice(pricing.id, price); qc.invalidateQueries({ queryKey: ['menu-items'] }); toast.success(t('price.saved')); } catch (e: any) { toast.error(t('common.error')); throw e; } }} />}
+        onOk={async (price, scope) => {
+          if (scope === 'now') { const it = { ...pricing, price, priceOnce: true } as MenuItem; setPricing(null); if (!(await handleAddItem(it))) throw new Error('not added'); return; }     // this sale only: the item goes in at the typed price
+          try { await menuApi.setPrice(pricing.id, price); qc.invalidateQueries({ queryKey: ['menu-items'] }); toast.success(t('price.saved')); } catch (e: any) { toast.error(t('common.error')); throw e; }
+        }} />}
 
       {editing && (editing.line.isPizza
         ? <PizzaBuilder item={editing.line} slices={editing.line.pizzaSlices || 8} pricing={editing.line.pizzaPricing || 'proportional'} groups={editing.groups}

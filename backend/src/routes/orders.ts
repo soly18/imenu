@@ -256,6 +256,13 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   );
   if (!menu.length) return res.status(404).json({ error: 'Menu item not found' });
   const m = menu[0];
+  // "This sale only" (long-press on the POS item box): a manager / admin sets the price of this line; the menu price stays as it is
+  if (req.body.priceOverride != null) {
+    const po = Math.round(Number(req.body.priceOverride) * 100) / 100;
+    if (!['admin', 'manager'].includes(req.user!.role)) return res.status(403).json({ code: 'FORBIDDEN' });
+    if (!Number.isFinite(po) || po < 0 || po >= 100000) return res.status(400).json({ code: 'BAD_PRICE' });
+    m.price = po;
+  }
   quantity = m.weightItem ? Math.round(quantity * 1000) / 1000 : Math.round(quantity);       // a weight item: kilograms with grams; any other dish: whole units
   if (!(quantity > 0) || quantity > 99999) return res.status(400).json({ error: 'Quantity must be positive' });
 

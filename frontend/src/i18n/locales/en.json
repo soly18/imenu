@@ -1107,8 +1107,10 @@
     "title": "Change price",
     "current": "Current price",
     "new": "New price",
-    "note": "The menu price changes from now on. Items already in orders keep their price.",
+    "note": "This sale: the item goes into the order now at this price. From now on: the menu price changes; items already in orders keep their price.",
     "saved": "Price changed",
-    "hint": "Long-press an item to change its price"
+    "hint": "Long-press an item to change its price",
+    "onlyNow": "Just for this sale",
+    "always": "From now on (menu price)"
   }
 }
