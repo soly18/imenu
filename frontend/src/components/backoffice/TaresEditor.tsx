@@ -68,8 +68,8 @@ export default function TaresEditor() {
       </div>
 
       <div className="space-y-2">
-        <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_10.5rem] gap-2 text-xs font-medium text-gray-500 dark:text-gray-400 px-1">
-          <span>{t('tares.name')}</span><span>{t('tares.weightKg')}</span><span>{t('tares.price')}</span><span />
+        <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_10.5rem] gap-2 text-xs font-medium text-gray-500 dark:text-gray-400">
+          <span className="px-3 text-start">{t('tares.name')}</span><span className="px-3 text-left">{t('tares.weightKg')}</span><span className="px-3 text-left">{t('tares.price')}</span><span />
         </div>
         {rows.map((r) => {
           const orig = data?.tares.find((x) => x.id === r.id);
