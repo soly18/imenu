@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,7 @@ import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
 import GeneralItemModal from '@/components/pos/GeneralItemModal';
 import WeightModal from '@/components/pos/WeightModal';
+import PriceModal from '@/components/pos/PriceModal';
 import { taresApi } from '@/api';
 import ScaleBar from '@/components/pos/ScaleBar';
 import { useAuthStore } from '@/store/authStore';
@@ -367,6 +368,9 @@ export default function PosPage() {
   };
   const [picking, setPicking] = useState<{ item: MenuItem; groups: any[]; qty?: number; tareId?: number | null } | null>(null);
   const [weighing, setWeighing] = useState<{ item: MenuItem; line?: any } | null>(null);
+  const [pricing, setPricing] = useState<MenuItem | null>(null);                 // long-press on an item box: change its menu price (managers)
+  const longPress = useRef<{ timer?: ReturnType<typeof setTimeout>; fired: boolean }>({ fired: false });
+  const canPrice = ['admin', 'manager'].includes(employee?.role || '');
   const { data: tareData } = useQuery({ queryKey: ['tares'], queryFn: () => taresApi.list(), staleTime: 60_000 });          // the packages of weighed items
 
   const addToOrder = async (item: MenuItem, choices: (number | PizzaPick)[] = [], qty = 1, tareId: number | null = null) => {
@@ -508,7 +512,12 @@ export default function PosPage() {
               {shown.map((item) => (
                 <button
                   key={item.id}
-                  onClick={() => handleAddItem(item)}
+                  onClick={() => { if (longPress.current.fired) { longPress.current.fired = false; return; } handleAddItem(item); }}
+                  {...(canPrice && !item.isPizza ? {
+                    onPointerDown: () => { longPress.current.fired = false; clearTimeout(longPress.current.timer); longPress.current.timer = setTimeout(() => { longPress.current.fired = true; setPricing(item); }, 650); },
+                    onPointerUp: () => clearTimeout(longPress.current.timer), onPointerLeave: () => clearTimeout(longPress.current.timer), onPointerCancel: () => clearTimeout(longPress.current.timer),
+                    onContextMenu: (e: any) => e.preventDefault(),
+                  } : {})}
                   className={`menu-item-card ${item.imageUrl && item.imagePop ? 'menu-item-card--pop' : ''}`}
                 >
                   {item.imageUrl && item.imagePop
@@ -526,6 +535,9 @@ export default function PosPage() {
           )}
         </DragScroll>
       </div>
+
+      {pricing && <PriceModal name={localName(pricing, i18n.language)} price={Number(pricing.price)} perKg={!!pricing.weightItem} onClose={() => setPricing(null)}
+        onOk={async (price) => { try { await menuApi.setPrice(pricing.id, price); qc.invalidateQueries({ queryKey: ['menu-items'] }); toast.success(t('price.saved')); } catch (e: any) { toast.error(t('common.error')); throw e; } }} />}
 
       {editing && (editing.line.isPizza
         ? <PizzaBuilder item={editing.line} slices={editing.line.pizzaSlices || 8} pricing={editing.line.pizzaPricing || 'proportional'} groups={editing.groups}

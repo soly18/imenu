@@ -32,6 +32,7 @@ export const menuApi = {
   setItemChoiceGroups: (itemId: number, groupIds: number[]) => api.put(`/menu/items/${itemId}/choice-groups`, { groupIds }).then(r => r.data),
   createItem: (data: any) => api.post<{ id: number }>('/menu/items', data).then(r => r.data),
   updateItem: (id: number, data: any) => api.put(`/menu/items/${id}`, data).then(r => r.data),
+  setPrice: (id: number, price: number) => api.put(`/menu/items/${id}/price`, { price }).then(r => r.data),
   createGroup: (data: any) => api.post<{ id: number }>('/menu/groups', data).then(r => r.data),
   applyGroupVat: (id: number) => api.post<{ items: number; share: number }>(`/menu/groups/${id}/apply-vat`).then(r => r.data),
   applyGroupPrinters: (id: number) => api.post<{ items: number; printers: number }>(`/menu/groups/${id}/apply-printers`).then(r => r.data),

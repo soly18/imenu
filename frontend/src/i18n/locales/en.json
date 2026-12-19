@@ -1102,5 +1102,13 @@
     "enabled": "Work with packages (tares)",
     "enabledOn": "On: weighing asks which package the item is in.",
     "enabledOff": "Off: weighing never asks for a package. Turn on only if you sell weighed items in boxes or containers."
+  },
+  "price": {
+    "title": "Change price",
+    "current": "Current price",
+    "new": "New price",
+    "note": "The menu price changes from now on. Items already in orders keep their price.",
+    "saved": "Price changed",
+    "hint": "Long-press an item to change its price"
   }
 }

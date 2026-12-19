@@ -359,6 +359,18 @@ router.post('/web-image', authenticate, requireRole('admin', 'manager'), async (
 });
 
 // PUT /api/menu/items/:id/pop { pop: boolean } — switch the pop-out style of an item's existing picture
+// PUT /api/menu/items/:id/price { price } — a quick price change (long-press on the POS item box). It is the menu price from now on:
+// lines already in orders keep the price they were added with. The item counts as edited in the new system, so the sync from the old database leaves it alone.
+router.put('/items/:id/price', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const price = Math.round(Number(req.body?.price) * 100) / 100;
+  if (!Number.isFinite(price) || price < 0 || price >= 100000) return res.status(400).json({ code: 'BAD_PRICE' });
+  const [r]: any = await pool.execute(
+    `UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id AND mg.branch_id = ? SET mi.price = ?, mi.legacy_locked = 1, mi.updated_at = NOW() WHERE mi.id = ?`,
+    [req.user!.branchId, price, req.params.id]);
+  if (!r.affectedRows) return res.status(404).json({ code: 'NOT_FOUND' });
+  return res.json({ success: true, price });
+});
+
 router.put('/items/:id/pop', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   await pool.execute('UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id SET mi.image_pop = ? WHERE mi.id = ? AND mg.branch_id = ?', [req.body?.pop ? 1 : 0, req.params.id, req.user!.branchId]);
   return res.json({ success: true });
