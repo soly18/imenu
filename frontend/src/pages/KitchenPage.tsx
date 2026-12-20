@@ -14,6 +14,15 @@ const KIND: Record<string, string> = {
   cancel: 'bg-red-600 text-white',
 };
 
+/** One press is enough: a mouse acts on the button going down (so nothing in between can swallow the click), a finger or pen on the normal click so swiping the row still scrolls it. */
+function once(fn: () => void) {
+  let mouseDone = false;
+  return {
+    onPointerDown: (e: React.PointerEvent) => { if (e.pointerType === 'mouse' && e.button === 0) { mouseDone = true; fn(); } },
+    onClick: () => { if (mouseDone) { mouseDone = false; return; } fn(); },
+  };
+}
+
 function minutesAgo(iso: string) { return Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); }
 
 /** Kitchen / bar screen: what to prepare, what changed (old add-ons crossed out, new ones highlighted), what was cancelled. */
@@ -106,7 +115,7 @@ export default function KitchenPage() {
       {printers.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1" role="tablist">
           {[{ id: 'all', name: t('kitchen.all'), n: tickets.filter((x) => !x.doneAt).length }, ...printers.map((p) => ({ id: String(p.id), name: p.name, n: openCount(p.id) }))].map((x) => (
-            <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => pick(x.id)}
+            <button key={x.id} role="tab" aria-selected={tab === x.id} {...once(() => pick(x.id))}
               className={`min-h-[48px] px-5 rounded-xl font-bold whitespace-nowrap border-2 ${tab === x.id ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
               {x.name}{x.n > 0 && <span className={`ms-2 text-sm px-2 py-0.5 rounded-full ${tab === x.id ? 'bg-white/25' : 'bg-red-500 text-white'}`}>{x.n}</span>}
             </button>
@@ -116,7 +125,7 @@ export default function KitchenPage() {
       {groups.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('kitchen.allGroups')}>
           {[{ id: 'all', name: t('kitchen.allGroups') }, ...groups].map((g) => (
-            <button key={g.id} role="tab" aria-selected={grpOn === g.id} onClick={() => pickGrp(g.id)}
+            <button key={g.id} role="tab" aria-selected={grpOn === g.id} {...once(() => pickGrp(g.id))}
               className={`min-h-[40px] px-4 rounded-full text-sm font-semibold whitespace-nowrap border ${grpOn === g.id ? 'bg-gray-800 dark:bg-gray-100 border-gray-800 dark:border-gray-100 text-white dark:text-gray-900' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{g.name}</button>
           ))}
         </div>
