@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import type { FloorPlanWithOrders, FloorTable } from '@imenu25/shared';
 import { ordersApi, tablesApi } from '@/api';
-import { usePosStore } from '@/store/posStore';
+import { useTableStore } from '@/store/posStore';
 import { useAuthStore } from '@/store/authStore';
 import { DragScroll } from '@/hooks/useDragScroll';
 import { fmtMoney } from '@/utils/format';
@@ -27,7 +27,7 @@ export default function TablesPage() {
   const lng = i18n.language;
   const navigate = useNavigate();
   const me = useAuthStore((s) => s.employee);
-  const { clearOrder, setOrderId, setTable } = usePosStore();
+  const { clearOrder, setOrderId, setTable } = useTableStore();
   const [params, setParams] = useSearchParams();
   const [planId, setPlanId] = useState<number | null>(() => { const q = Number(params.get('plan')); if (q) return q; try { return Number(localStorage.getItem('imenu.zone')) || null; } catch { return null; } });
   const choosePlan = (id: number) => { setPlanId(id); try { localStorage.setItem('imenu.zone', String(id)); } catch { /* ignore */ } };
@@ -59,7 +59,7 @@ export default function TablesPage() {
       // For a free table this creates the order; for an occupied one the server returns the existing order.
       const { id } = tb.order ? { id: tb.order.id } : await ordersApi.create({ tableId: tb.id, guestCount: 1 });
       setOrderId(id); setTable(tb.id, tb.label);
-      navigate(`/pos?order=${id}`);
+      navigate(`/tables/order?order=${id}`);
     } catch { toast.error(t('common.error')); }
     finally { setBusy(false); }
   };
@@ -71,7 +71,7 @@ export default function TablesPage() {
       clearOrder();
       const { id } = await ordersApi.create({ tableId: tb.id, guestCount: guests, waiterId });
       setOrderId(id); setTable(tb.id, tb.label); setNewFor(null);
-      navigate(`/pos?order=${id}`);
+      navigate(`/tables/order?order=${id}`);
     } catch { toast.error(t('common.error')); }
     finally { setBusy(false); }
   };

@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { Lightbulb, LightbulbOff, Play, Square, ReceiptText } from 'lucide-react';
 import type { FloorTable } from '@imenu25/shared';
 import { ordersApi, snookerApi } from '@/api';
-import { usePosStore } from '@/store/posStore';
+import { useTableStore } from '@/store/posStore';
 import { fmtMoney } from '@/utils/format';
 
 export const clock = (sec: number) => { const s = Math.max(0, Math.floor(sec)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
@@ -16,7 +16,7 @@ export default function SnookerDialog({ table, fetchedAt, onClose }: { table: Fl
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { clearOrder, setOrderId, setTable } = usePosStore();
+  const { clearOrder, setOrderId, setTable } = useTableStore();
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
@@ -30,7 +30,7 @@ export default function SnookerDialog({ table, fetchedAt, onClose }: { table: Fl
   const refresh = () => qc.invalidateQueries({ queryKey: ['tables'] });
   const run = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); try { await f(); } catch (e: any) { toast.error(e?.response?.data?.code === 'NO_RATE' ? t('floor.noRate') : t('common.error')); } finally { setBusy(false); } };
 
-  const openOrder = (id: number) => { clearOrder(); setOrderId(id); setTable(table.id, table.label); navigate(`/pos?order=${id}`); };
+  const openOrder = (id: number) => { clearOrder(); setOrderId(id); setTable(table.id, table.label); navigate(`/tables/order?order=${id}`); };
   const start = () => run(async () => {
     const { id } = table.order ? { id: table.order.id } : await ordersApi.create({ tableId: table.id, guestCount: 1 });
     const r = await snookerApi.start(table.id, id); lightMsg(r.light); await refresh(); onClose();

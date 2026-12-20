@@ -262,7 +262,8 @@
     "guests": "Guests",
     "openTable": "Table {{n}}",
     "start": "Open the table",
-    "back": "Tables"
+    "back": "Tables",
+    "orderTitle": "Table order"
   },
   "roles": {
     "admin": "Admin",

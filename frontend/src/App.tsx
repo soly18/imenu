@@ -60,6 +60,7 @@ export default function App() {
                       <ProtectedRoute feature="kitchen" roles={['admin', 'manager', 'kitchen']}><KitchenPage /></ProtectedRoute>
                     } />
                     <Route path="/pos"        element={<ProtectedRoute feature="pos"><PosPage /></ProtectedRoute>} />
+                    <Route path="/tables/order" element={<ProtectedRoute feature="tables"><PosPage mode="table" /></ProtectedRoute>} />
                     <Route path="/tables"     element={<ProtectedRoute feature="tables"><TablesPage /></ProtectedRoute>} />
                     <Route path="/orders"     element={<ProtectedRoute feature="orders"><OrdersPage /></ProtectedRoute>} />
                     <Route path="/customers" element={<ProtectedRoute feature="orders"><CustomersPage /></ProtectedRoute>} />

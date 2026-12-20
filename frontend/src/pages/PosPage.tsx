@@ -16,7 +16,7 @@ import NoteModal from '@/components/pos/NoteModal';
 import { taresApi } from '@/api';
 import ScaleBar from '@/components/pos/ScaleBar';
 import { useAuthStore } from '@/store/authStore';
-import { usePosStore } from '@/store/posStore';
+import { usePosStore, useTableStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
 import { childMap, groupChain } from '@/utils/groupTree';
 import { mediaUrl } from '@/api/client';
@@ -235,7 +235,9 @@ function roundedTip(total: number, pct: number, step: number): number {
   return Math.max(0, Math.round((paid - total) * 100) / 100);
 }
 
-export default function PosPage() {
+/** mode 'pos' = the Kupa (counter, take-away); mode 'table' = the order of a table, opened from the zone map (own route and own order store). */
+export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
+  const store = mode === 'table' ? useTableStore : usePosStore;
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [activeGroup, setActiveGroup] = useState<number | null>(null);
@@ -251,10 +253,10 @@ export default function PosPage() {
     const on = () => { if (mq.matches) setCartOpen(false); };
     mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
   }, []);
-  const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, roundingTotal, subtotal, tableLabel, setTable } = usePosStore();
+  const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, roundingTotal, subtotal, tableLabel, setTable } = store();
   const employee = useAuthStore((s) => s.employee);
   const { data: board = [] } = useQuery({ queryKey: ['open-orders'], queryFn: ordersApi.board, refetchInterval: 6000 });
-  const others = board.filter((o: any) => ['open', 'sent'].includes(o.status) && o.id !== orderId && o.itemCount > 0);
+  const others = mode === 'table' ? [] : board.filter((o: any) => ['open', 'sent'].includes(o.status) && o.id !== orderId && o.itemCount > 0 && !o.tableLabel);      // the Kupa lists Kupa orders only
   const [info, setInfo] = useState<{ orderNumber: string; openedAt: string; planId: number | null; waiter: string; guests: number } | null>(null);
   const navigate = useNavigate();
   useEffect(() => {      // the visible order number and when the order was opened
@@ -265,20 +267,22 @@ export default function PosPage() {
   }, [orderId]);
   const [params, setParams] = useSearchParams();
 
-  // "?order=ID" (from the Z report) opens an existing unpaid order
+  // "?order=ID" (from the Z report, the orders board, the zone map) opens an existing unpaid order — a table order always on the table screen, a Kupa order always in the Kupa
   useEffect(() => {
     const id = Number(params.get('order'));
-    if (!id) return;
+    if (!id) { if (mode === 'table' && !store.getState().orderId) navigate('/tables', { replace: true }); return; }
     (async () => {
       try {
         const o: any = await ordersApi.get(id);
         if (['open', 'sent'].includes(o.status)) {
+          if (mode === 'pos' && o.tableId) { navigate(`/tables/order?order=${id}`, { replace: true }); return; }
+          if (mode === 'table' && !o.tableId) { navigate(`/pos?order=${id}`, { replace: true }); return; }
           setOrderId(id); setItems(o.items); setDiscounts(o.discounts || [], Number(o.discountTotal) || 0, Number(o.lineDiscountTotal) || 0, Number(o.roundingTotal) || 0);
           if (o.tableId) setTable(o.tableId, o.tableLabel ?? ''); else setTable(null as any, null as any);
         }
-        else toast.error(t('pos.orderClosed'));
+        else { toast.error(t('pos.orderClosed')); if (mode === 'table') navigate('/tables', { replace: true }); }
       } catch { toast.error(t('common.error')); }
-      setParams({}, { replace: true });
+      if (mode === 'pos') setParams({}, { replace: true });          // a table order keeps its address, so a reload opens the same table
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -323,9 +327,10 @@ export default function PosPage() {
 
   const sendToKitchen = useMutation({
     mutationFn: () => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2), previewOn && !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty)),
-    onSuccess: () => { toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (usePosStore.getState().orderId === id) refresh(id); }, 3500); if (info?.planId) { clearOrder(); navigate(`/tables?plan=${info.planId}`); } },    // a table order: after the bons are sent the waiter is back in the zone he came from    // the 2nd refresh picks up a failed print
+    onSuccess: () => { toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (store.getState().orderId === id) refresh(id); }, 3500); if (mode === 'table' && info?.planId) { clearOrder(); navigate(`/tables?plan=${info.planId}`); } },    // a table order: after the bons are sent the waiter is back in the zone he came from    // the 2nd refresh picks up a failed print
   });
 
+  const leave = useRef<number | null>(null);          // table mode: the zone to go back to once the bill is paid
   const [docsFor, setDocsFor] = useState<{ id: number; no?: string; auto: AutoDoc[] } | null>(null);
   const [creditAsk, setCreditAsk] = useState<{ payments: any[]; balance: number; limit: number; pin: boolean } | null>(null);
   const payMutation = useMutation({
@@ -338,6 +343,7 @@ export default function PosPage() {
     onSuccess: (r) => {
       toast.success('✅ ' + t('pos.pay'));
       setCreditAsk(null);
+      if (mode === 'table' && info?.planId) leave.current = info.planId;
       setDocsFor({ id: orderId!, no: info?.orderNumber?.slice(-5), auto: r.documents || [] });
       clearOrder();
       setShowPay(false);
@@ -472,7 +478,7 @@ export default function PosPage() {
     <div className="flex h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)] overflow-hidden">
       {/* ── Left: Menu ─────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0 bg-gray-50 dark:bg-gray-900">
-        {info?.planId && (
+        {mode === 'table' && info?.planId && (
           <div className="flex items-center gap-3 px-3 py-2 bg-brand-50 dark:bg-gray-800 border-b border-brand-100 dark:border-gray-700">
             <button onClick={backToZone} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-bold flex items-center gap-2">← {t('tables.back')}</button>
             <div className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">🍽️ {t('eod.table')} {tableLabel} · 👥 {info.guests}{info.waiter ? ` · ${info.waiter}` : ''}</div>
@@ -600,7 +606,7 @@ export default function PosPage() {
       <div className={`${cartOpen ? 'flex fixed inset-0 z-50' : 'hidden'} md:flex md:static md:inset-auto md:z-auto w-full md:w-72 xl:w-80 flex-col bg-white dark:bg-gray-800 border-s border-gray-200 dark:border-gray-700 shadow-lg`}>
         <div className="p-4 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center justify-between">
-            <h2 className="font-bold text-gray-800 dark:text-gray-100">{t('pos.title')}</h2>
+            <h2 className="font-bold text-gray-800 dark:text-gray-100">{mode === 'table' ? t('tables.orderTitle') : t('pos.title')}</h2>
             <button onClick={() => setCartOpen(false)} className="md:hidden min-w-[44px] min-h-[44px] -m-2 text-2xl text-gray-500" aria-label={t('common.cancel')} title={t('hints.closeCart')}>✕</button>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 flex flex-wrap gap-x-2">
@@ -719,7 +725,7 @@ export default function PosPage() {
           onClose={() => setDiscountLine(null)} onDone={() => refresh(orderId)} />
       )}
 
-      {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} auto={docsFor.auto} onClose={() => setDocsFor(null)} />}
+      {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} auto={docsFor.auto} onClose={() => { setDocsFor(null); if (mode === 'table' && leave.current) { const pl = leave.current; leave.current = null; navigate(`/tables?plan=${pl}`); } }} />}
 
       {creditAsk && <CreditAsk ask={creditAsk} isManager={['admin', 'manager'].includes(employee?.role || '')} busy={payMutation.isPending}
         onCancel={() => setCreditAsk(null)} onApprove={(extra) => payMutation.mutate({ payments: creditAsk.payments, extra })} />}

@@ -40,7 +40,7 @@ const EMPTY: OrderDraft = {
   lineDiscountTotal: 0,
 };
 
-export const usePosStore = create<PosState>()((set, get) => ({
+const makeStore = () => create<PosState>()((set, get) => ({
   ...EMPTY,
 
   setOrderId: (id) => set({ orderId: id }),
@@ -79,3 +79,8 @@ export const usePosStore = create<PosState>()((set, get) => ({
   subtotal: () => get().items.reduce((sum, i) => sum + i.totalPrice, 0),
   total: () => get().items.reduce((sum, i) => sum + i.totalPrice, 0),
 }));
+
+/** The Kupa (counter / take-away) order. */
+export const usePosStore = makeStore();
+/** The order of a table: a separate screen and a separate store, so a table order never lands in the Kupa and the Kupa keeps its own last order. */
+export const useTableStore = makeStore();
