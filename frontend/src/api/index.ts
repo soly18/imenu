@@ -60,7 +60,8 @@ export const ordersApi = {
   search: (params: Record<string, string | number>) => api.get<OrderSearchResult>('/orders/search', { params }).then(r => r.data),
   searchOptions: () => api.get<OrderSearchOptions>('/orders/search/options').then(r => r.data),
   get: (id: number) => api.get<Order>(`/orders/${id}`).then(r => r.data),
-  create: (data: { tableId?: number; orderType?: string; guestCount?: number }) =>
+  discardEmpty: (id: number) => api.post<{ discarded: boolean }>(`/orders/${id}/discard-empty`).then(r => r.data),
+  create: (data: { tableId?: number; orderType?: string; guestCount?: number; waiterId?: number }) =>
     api.post('/orders', data).then(r => r.data),
   addItem: (orderId: number, item: {
     menuItemId: number; quantity: number; unitPrice: number; choices?: any[]; notes?: string; tareId?: number; tareLabel?: string; priceOverride?: number;
@@ -261,6 +262,8 @@ export const tablesApi = {
   list: () => api.get<FloorPlanWithOrders[]>('/tables').then(r => r.data),
   createPlan: (name: string) => api.post('/tables/plans', { name }).then(r => r.data),
   renamePlan: (id: number, name: string) => api.put(`/tables/plans/${id}`, { name }).then(r => r.data),
+  stylePlan: (id: number, b: { bgColor?: string | null; pattern?: string }) => api.put(`/tables/plans/${id}`, b).then(r => r.data),
+  waiters: () => api.get<{ id: number; firstName: string; lastName: string; role: string }[]>('/tables/waiters').then(r => r.data),
   deletePlan: (id: number) => api.delete(`/tables/plans/${id}`).then(r => r.data),
   create: (b: any) => api.post('/tables', b).then(r => r.data),
   update: (id: number, b: any) => api.put(`/tables/${id}`, b).then(r => r.data),

@@ -55,7 +55,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
 router.get('/search/options', authenticate, async (req: AuthRequest, res: Response) => {
   const b = req.user!.branchId;
   const [employees]: any = await pool.execute(`SELECT DISTINCT e.id, CONCAT(e.first_name, ' ', e.last_name) AS name FROM orders o JOIN employees e ON e.id = o.employee_id WHERE o.branch_id = ? ORDER BY name`, [b]);
-  const [tables]: any = await pool.execute(`SELECT t.id, t.label FROM tables t JOIN floor_plans f ON f.id = t.floor_plan_id WHERE f.branch_id = ? ORDER BY t.label`, [b]);
+  const [tables]: any = await pool.execute(`SELECT t.id, t.label FROM tables t JOIN floor_plans f ON f.id = t.floor_plan_id WHERE f.branch_id = ? AND t.kind <> 'decor' ORDER BY t.label`, [b]);
   const [zs]: any = await pool.execute(`SELECT id, report_number AS number, period_start AS periodStart, period_end AS periodEnd FROM z_reports WHERE branch_id = ? ORDER BY report_number DESC LIMIT 500`, [b]);
   return res.json({ employees, tables, zReports: zs });
 });
@@ -158,8 +158,9 @@ router.get('/board', authenticate, async (req: AuthRequest, res: Response) => {
 // GET /api/orders/:id  (full order with items)
 router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   const [orders]: any = await pool.execute(
-    `SELECT o.*, t.label AS tableLabel FROM orders o
+    `SELECT o.*, t.label AS tableLabel, t.floor_plan_id AS planId, CONCAT(e.first_name, ' ', e.last_name) AS employeeName FROM orders o
      LEFT JOIN tables t ON t.id = o.table_id
+     LEFT JOIN employees e ON e.id = o.employee_id
      WHERE o.id = ? AND o.branch_id = ?`,
     [req.params.id, req.user!.branchId]
   );
@@ -197,7 +198,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   );
 
   const o = orders[0];
-  return res.json({ ...o, orderNumber: o.seq ? String(o.seq) : o.order_number, openedAt: o.opened_at, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), roundingTotal: Number(o.rounding_total || 0), lineDiscountTotal: Number(o.line_discount_total || 0), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
+  return res.json({ ...o, guestCount: o.guest_count, orderNumber: o.seq ? String(o.seq) : o.order_number, openedAt: o.opened_at, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), roundingTotal: Number(o.rounding_total || 0), lineDiscountTotal: Number(o.line_discount_total || 0), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
 });
 
 // POST /api/orders  (open new order)
@@ -206,6 +207,14 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
 router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
   const { tableId, orderType = 'dine_in', guestCount = 1 } = req.body;
   const branchId = req.user!.branchId;
+  // the waiter of the order (chosen when a table is opened); by default the person who is signed in
+  let waiterId = req.user!.employeeId;
+  if (req.body?.waiterId && Number(req.body.waiterId) !== waiterId) {
+    const [w]: any = await pool.execute("SELECT id FROM employees WHERE id = ? AND branch_id = ? AND is_active = 1 AND role IN ('waiter','cashier','manager','admin')", [Number(req.body.waiterId), branchId]);
+    if (!w.length) return res.status(400).json({ code: 'BAD_WAITER' });
+    waiterId = w[0].id;
+  }
+  const guests = Math.min(99, Math.max(1, Math.round(Number(guestCount)) || 1));
   const orderNumber = `${Date.now()}`;
   const conn = await pool.getConnection();
   try {
@@ -214,7 +223,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
       // lock the table row so two waiters tapping the same table cannot both create an order
       const [t]: any = await conn.execute(
         `SELECT t.id FROM tables t JOIN floor_plans f ON f.id = t.floor_plan_id
-         WHERE t.id = ? AND f.branch_id = ? FOR UPDATE`, [tableId, branchId]);
+         WHERE t.id = ? AND f.branch_id = ? AND t.kind <> 'decor' FOR UPDATE`, [tableId, branchId]);
       if (!t.length) { await conn.rollback(); return res.status(404).json({ error: 'Table not found' }); }
       const [ex]: any = await conn.execute(
         `SELECT id, COALESCE(CAST(seq AS CHAR), order_number) AS orderNumber FROM orders
@@ -229,7 +238,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
     const [result]: any = await conn.execute(
       `INSERT INTO orders (branch_id, order_number, seq, table_id, employee_id, order_type, guest_count)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [branchId, orderNumber, seq, tableId || null, req.user!.employeeId, orderType, guestCount]
+      [branchId, orderNumber, seq, tableId || null, waiterId, orderType, guests]
     );
     await conn.commit();
     return res.status(201).json({ id: result.insertId, orderNumber: String(seq) });
@@ -731,6 +740,20 @@ async function recalcOrder(orderId: string | number, exactOnly = false) {
 
 
 // POST /api/orders/:id/cancel — manager/admin cancels an unpaid open order (e.g. one blocking a Z)
+// POST /api/orders/:id/discard-empty — a table was opened and nothing was ordered: the order is removed and the table is free again (any signed-in user)
+router.post('/:id/discard-empty', authenticate, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId;
+  const [o]: any = await pool.execute("SELECT id FROM orders WHERE id = ? AND branch_id = ? AND status IN ('open','sent')", [req.params.id, branchId]);
+  if (!o.length) return res.json({ discarded: false });
+  const [[c]]: any = await pool.execute(
+    `SELECT (SELECT COUNT(*) FROM order_items WHERE order_id = ?) AS items, (SELECT COUNT(*) FROM table_sessions WHERE order_id = ?) AS sessions,
+            (SELECT COUNT(*) FROM payments WHERE order_id = ?) AS pays, (SELECT COUNT(*) FROM kitchen_tickets WHERE order_id = ?) AS bons`, [req.params.id, req.params.id, req.params.id, req.params.id]);
+  if (Number(c.items) || Number(c.sessions) || Number(c.pays) || Number(c.bons)) return res.json({ discarded: false });
+  await pool.execute('DELETE FROM order_discounts WHERE order_id = ?', [req.params.id]);
+  await pool.execute('DELETE FROM orders WHERE id = ?', [req.params.id]);
+  return res.json({ discarded: true });
+});
+
 router.post('/:id/cancel', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const branchId = req.user!.branchId;
   await stopSessionsForOrder(branchId, req.params.id, false);

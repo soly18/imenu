@@ -15,7 +15,7 @@ router.get('/kpis', authenticate, requireRole('admin', 'manager', 'cashier'), as
      FROM tables t
      LEFT JOIN orders o ON o.table_id = t.id AND o.status IN ('open','sent')
      JOIN floor_plans fp ON fp.id = t.floor_plan_id
-     WHERE fp.branch_id = ? AND t.is_active = 1`,
+     WHERE fp.branch_id = ? AND t.is_active = 1 AND t.kind <> 'decor'`,
     [branchId]
   );
 
@@ -53,7 +53,7 @@ router.get('/floor', authenticate, async (req: AuthRequest, res: Response) => {
      FROM tables t
      JOIN floor_plans fp ON fp.id = t.floor_plan_id
      LEFT JOIN orders o ON o.table_id = t.id AND o.status IN ('open','sent')
-     WHERE fp.branch_id = ? AND t.is_active = 1 AND fp.is_active = 1
+     WHERE fp.branch_id = ? AND t.is_active = 1 AND fp.is_active = 1 AND t.kind <> 'decor'
      ORDER BY t.label`,
     [req.user!.branchId]
   );

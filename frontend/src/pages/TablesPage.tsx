@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
@@ -9,7 +9,9 @@ import { usePosStore } from '@/store/posStore';
 import { useAuthStore } from '@/store/authStore';
 import { DragScroll } from '@/hooks/useDragScroll';
 import { fmtMoney } from '@/utils/format';
-import { rotBox } from '@/utils/floor';
+import { rotBox, zoneStyle } from '@/utils/floor';
+import DecorView from '@/components/DecorView';
+import NewOrderDialog from '@/components/NewOrderDialog';
 import SnookerDialog, { clock } from '@/components/SnookerDialog';
 
 // Same colours as the orders board: free = white, open = blue, sent to kitchen = amber.
@@ -26,7 +28,10 @@ export default function TablesPage() {
   const navigate = useNavigate();
   const me = useAuthStore((s) => s.employee);
   const { clearOrder, setOrderId, setTable } = usePosStore();
-  const [planId, setPlanId] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+  const [planId, setPlanId] = useState<number | null>(() => { const q = Number(params.get('plan')); if (q) return q; try { return Number(localStorage.getItem('imenu.zone')) || null; } catch { return null; } });
+  const choosePlan = (id: number) => { setPlanId(id); try { localStorage.setItem('imenu.zone', String(id)); } catch { /* ignore */ } };
+  const [newFor, setNewFor] = useState<FloorTable | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [snooker, setSnooker] = useState<number | null>(null);
@@ -35,8 +40,11 @@ export default function TablesPage() {
   const { data: plans = [], isLoading, dataUpdatedAt } = useQuery<FloorPlanWithOrders[]>({
     queryKey: ['tables'], queryFn: tablesApi.list, refetchInterval: 8_000,
   });
-  useEffect(() => { if (planId === null && plans.length) setPlanId(plans[0].id); }, [plans, planId]);
+  useEffect(() => { if (params.get('plan')) { choosePlan(Number(params.get('plan'))); setParams({}, { replace: true }); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (plans.length && (planId === null || !plans.some((p) => p.id === planId))) setPlanId(plans[0].id); }, [plans, planId]);
   const plan = plans.find((p) => p.id === planId) ?? plans[0];
+  const decor = (plan?.tables ?? []).filter((x) => x.kind === 'decor');
+  const seats = (plan?.tables ?? []).filter((x) => x.kind !== 'decor');           // the tables you can open
 
   const time = (iso: string) =>
     new Intl.DateTimeFormat(`${lng}-u-nu-latn`, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
@@ -44,12 +52,25 @@ export default function TablesPage() {
   const pick = async (tb: FloorTable) => {
     if (busy) return;
     if (tb.kind === 'snooker') { setSnooker(tb.id); return; }
+    if (!tb.order) { setNewFor(tb); return; }        // a free table: who is the waiter, how many guests
     setBusy(true);
     try {
       clearOrder();
       // For a free table this creates the order; for an occupied one the server returns the existing order.
       const { id } = tb.order ? { id: tb.order.id } : await ordersApi.create({ tableId: tb.id, guestCount: 1 });
       setOrderId(id); setTable(tb.id, tb.label);
+      navigate(`/pos?order=${id}`);
+    } catch { toast.error(t('common.error')); }
+    finally { setBusy(false); }
+  };
+
+  const openNew = async (waiterId: number, guests: number) => {
+    const tb = newFor; if (!tb || busy) return;
+    setBusy(true);
+    try {
+      clearOrder();
+      const { id } = await ordersApi.create({ tableId: tb.id, guestCount: guests, waiterId });
+      setOrderId(id); setTable(tb.id, tb.label); setNewFor(null);
       navigate(`/pos?order=${id}`);
     } catch { toast.error(t('common.error')); }
     finally { setBusy(false); }
@@ -95,7 +116,7 @@ export default function TablesPage() {
         <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 me-2">{t('tables.title')}</h1>
         <DragScroll className="flex gap-2 overflow-x-auto flex-1 min-w-0 py-1">
           {plans.map((p) => (
-            <button key={p.id} onClick={() => setPlanId(p.id)}
+            <button key={p.id} onClick={() => choosePlan(p.id)}
               className={`flex-shrink-0 min-h-[44px] px-4 rounded-full border text-sm font-semibold ${
                 plan?.id === p.id ? 'bg-gray-900 text-white border-gray-900 dark:bg-gray-100 dark:text-gray-900 dark:border-gray-100 dark:bg-gray-100 dark:text-gray-900 dark:border-gray-100' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-300 dark:border-gray-600'}`}>
               {p.name}
@@ -111,16 +132,16 @@ export default function TablesPage() {
         </div>
       </div>
 
-      <DragScroll dir="ltr" className="flex-1 min-h-0 overflow-auto bg-gray-50 dark:bg-gray-900">
+      <DragScroll dir="ltr" className={`flex-1 min-h-0 overflow-auto ${plan?.bgColor ? '' : 'bg-gray-50 dark:bg-gray-900'}`} style={narrow ? undefined : zoneStyle(plan?.bgColor, plan?.pattern)}>
         {isLoading && <p className="p-6 text-gray-400">{t('common.loading')}</p>}
         {!isLoading && !plan && <p className="p-6 text-gray-400">{t('tables.empty')}</p>}
         {plan && narrow && (
           <div className="grid grid-cols-3 gap-2 p-3" dir={undefined}>
-            {[...plan.tables].sort((x, y) => String(x.label).localeCompare(String(y.label), undefined, { numeric: true })).map((tb) => {
+            {[...seats].sort((x, y) => String(x.label).localeCompare(String(y.label), undefined, { numeric: true })).map((tb) => {
               const o = tb.order, mine = o && o.employeeId === me?.id;
               return (
                 <button key={tb.id} onClick={() => pick(tb)} disabled={busy}
-                  className={`min-h-[104px] border-4 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform rounded-2xl ${tb.kind === 'snooker' ? LOOK.snooker : LOOK[o ? o.status : 'free']} ${tb.session ? 'ring-4 ring-amber-400 ' : ''}${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}>
+                  className={`min-h-[104px] border-2 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform rounded-2xl ${tb.kind === 'snooker' ? LOOK.snooker : LOOK[o ? o.status : 'free']} ${tb.session ? 'ring-2 ring-amber-400 ' : ''}${mine ? 'ring-2 ring-brand-400 ring-offset-1' : ''}`}>
                   {cell(tb)}
                 </button>
               );
@@ -130,7 +151,12 @@ export default function TablesPage() {
         {plan && !narrow && (
           // The plan is drawn left-to-right in every language: it mirrors the real room, not the text.
           <div ref={wrap} className="w-full"><div style={{ width: w * scale, height: h * scale }}><div className="relative" style={{ width: w, height: h, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
-            {plan.tables.map((tb) => {
+            {decor.map((d) => (
+              <div key={d.id} className="absolute pointer-events-none" style={{ left: d.x, top: d.y, width: d.width, height: d.height, transform: d.rotation ? `rotate(${d.rotation}deg)` : undefined }}>
+                <DecorView deco={d.deco} color={d.color} label={d.label} w={d.width} h={d.height} />
+              </div>
+            ))}
+            {seats.map((tb) => {
               const o = tb.order;
               const mine = o && o.employeeId === me?.id;
               return (
@@ -139,7 +165,7 @@ export default function TablesPage() {
                   onClick={() => pick(tb)}
                   disabled={busy}
                   style={{ left: tb.x, top: tb.y, width: tb.width, height: tb.height, transform: tb.rotation ? `rotate(${tb.rotation}deg)` : undefined }}
-                  className={`absolute border-4 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform
+                  className={`absolute border-2 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform
                     ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'}
                     ${tb.kind === 'snooker' ? LOOK.snooker : LOOK[o ? o.status : 'free']} ${tb.session ? 'ring-4 ring-amber-400 ' : ''}${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}
                 >
@@ -150,6 +176,7 @@ export default function TablesPage() {
           </div></div></div>
         )}
       </DragScroll>
+      {newFor && <NewOrderDialog label={newFor.label} capacity={newFor.capacity} busy={busy} onCancel={() => setNewFor(null)} onConfirm={openNew} />}
       {snooker !== null && (() => { const tb = plan?.tables.find((x) => x.id === snooker); return tb ? <SnookerDialog table={tb} fetchedAt={dataUpdatedAt} onClose={() => setSnooker(null)} /> : null; })()}
     </div>
   );

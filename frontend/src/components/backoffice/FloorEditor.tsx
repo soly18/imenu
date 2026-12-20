@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { Plus, Trash2, Pencil, RotateCw, Lightbulb, Save, Copy, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, StretchHorizontal, StretchVertical, Maximize2 } from 'lucide-react';
+import { Plus, Trash2, Pencil, RotateCw, Lightbulb, Save, Copy, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, StretchHorizontal, StretchVertical, Maximize2, Armchair, Palette } from 'lucide-react';
 import type { FloorPlanWithOrders, FloorTable } from '@imenu25/shared';
 import { tablesApi, snookerApi } from '@/api';
-import { rotBox } from '@/utils/floor';
+import { rotBox, zoneStyle, PATTERNS, ZONE_COLORS, DECOR, decorOf, chairsAround } from '@/utils/floor';
+import DecorView from '@/components/DecorView';
 
 const GRID = 10, snap = (n: number) => Math.max(0, Math.round(n / GRID) * GRID);
-type Draft = { id: number | null; label: string; kind: 'regular' | 'snooker'; shape: 'rect' | 'circle'; x: number; y: number; width: number; height: number; capacity: number; hourlyRate: string; lightWhere: string; stepMin: number; minMin: number; rotation: number };
+type Draft = { id: number | null; label: string; kind: 'regular' | 'snooker' | 'decor'; shape: 'rect' | 'circle'; x: number; y: number; width: number; height: number; capacity: number; hourlyRate: string; lightWhere: string; stepMin: number; minMin: number; rotation: number; deco: string | null; color: string };
 const NEW: Record<string, Partial<Draft>> = {
   rect: { kind: 'regular', shape: 'rect', width: 100, height: 100, capacity: 4 },
   square: { kind: 'regular', shape: 'rect', width: 80, height: 80, capacity: 2 },
@@ -16,10 +17,10 @@ const NEW: Record<string, Partial<Draft>> = {
   long: { kind: 'regular', shape: 'rect', width: 200, height: 80, capacity: 8 },
   snooker: { kind: 'snooker', shape: 'rect', width: 240, height: 130, capacity: 4 },
 };
-const toDraft = (t: FloorTable): Draft => ({ id: t.id, label: t.label, kind: t.kind === 'snooker' ? 'snooker' : 'regular', shape: t.shape, x: t.x, y: t.y, width: t.width, height: t.height, capacity: t.capacity,
-  hourlyRate: t.hourlyRate ? String(t.hourlyRate) : '', lightWhere: t.lightWhere || '', stepMin: t.stepMin || 1, minMin: t.minMin || 0, rotation: t.rotation || 0 });
+const toDraft = (t: FloorTable): Draft => ({ id: t.id, label: t.label, kind: t.kind === 'snooker' ? 'snooker' : t.kind === 'decor' ? 'decor' : 'regular', shape: t.shape, x: t.x, y: t.y, width: t.width, height: t.height, capacity: t.capacity,
+  hourlyRate: t.hourlyRate ? String(t.hourlyRate) : '', lightWhere: t.lightWhere || '', stepMin: t.stepMin || 1, minMin: t.minMin || 0, rotation: t.rotation || 0, deco: t.deco || null, color: t.color || '' });
 const body = (d: Draft, floorPlanId?: number) => ({ floorPlanId, label: d.label, kind: d.kind, shape: d.shape, x: d.x, y: d.y, width: d.width, height: d.height, capacity: d.capacity,
-  hourlyRate: Number(d.hourlyRate || 0), lightWhere: d.lightWhere.trim() || null, stepMin: d.stepMin, minMin: d.minMin, rotation: d.rotation });
+  hourlyRate: Number(d.hourlyRate || 0), lightWhere: d.lightWhere.trim() || null, stepMin: d.stepMin, minMin: d.minMin, rotation: d.rotation, deco: d.deco, color: d.color || null });
 
 /** Back Office → Tables: the rooms, the tables (drag them where they stand), groups of tables (rubber band / Shift-click) with align, spread, size, copy, delete, snooker tables with an hourly price and a light, and the light gateway. */
 export default function FloorEditor() {
@@ -34,6 +35,8 @@ export default function FloorEditor() {
   const plan = plans.find((p) => p.id === planId) ?? plans[0];
   useEffect(() => { if (planId === null && plans.length) setPlanId(plans[0].id); }, [plans, planId]);
   const tables = plan?.tables ?? [];
+  const realTables = tables.filter((x) => x.kind !== 'decor');          // the objects on the floor (chairs, plants…) are not tables
+  const [showDecor, setShowDecor] = useState(false);
   const chosen = tables.filter((x) => ids.includes(x.id));
   const reload = () => qc.invalidateQueries({ queryKey: ['tables'] });
   const fail = (e: any) => toast.error(e?.response?.data?.code === 'TABLE_IN_USE' ? t('floor.inUse') : e?.response?.data?.code === 'BAD_INPUT' ? t('floor.badInput') : t('common.error'));
@@ -44,17 +47,36 @@ export default function FloorEditor() {
   const delPlan = async () => { if (!plan || !window.confirm(t('floor.deletePlan', { name: plan.name }))) return; try { await tablesApi.deletePlan(plan.id); setPlanId(null); choose([]); reload(); } catch (e) { fail(e); } };
 
   const nextLabels = (n: number, kind: string) => {
-    if (kind === 'snooker') { const k = tables.filter((x) => x.kind === 'snooker').length; return Array.from({ length: n }, (_, i) => `S${k + i + 1}`); }
-    const nums = tables.map((x) => parseInt(x.label, 10)).filter(Number.isFinite); const m = nums.length ? Math.max(...nums) : 0;
+    if (kind === 'snooker') { const k = realTables.filter((x) => x.kind === 'snooker').length; return Array.from({ length: n }, (_, i) => `S${k + i + 1}`); }
+    const nums = realTables.map((x) => parseInt(x.label, 10)).filter(Number.isFinite); const m = nums.length ? Math.max(...nums) : 0;
     return Array.from({ length: n }, (_, i) => String(m + i + 1));
   };
   const add = async (k: keyof typeof NEW) => {
     if (!plan) return;
     const base = NEW[k];
     const y = snap(Math.max(0, ...tables.map((x) => x.y + x.height)) + 20);
-    const d: Draft = { id: null, label: nextLabels(1, String(base.kind))[0], kind: 'regular', shape: 'rect', x: 20, y: tables.length ? y : 20, width: 100, height: 100, capacity: 4, hourlyRate: k === 'snooker' ? '60' : '', lightWhere: '', stepMin: 1, minMin: 0, rotation: 0, ...base } as Draft;
+    const d: Draft = { id: null, label: nextLabels(1, String(base.kind))[0], kind: 'regular', shape: 'rect', x: 20, y: tables.length ? y : 20, width: 100, height: 100, capacity: 4, hourlyRate: k === 'snooker' ? '60' : '', lightWhere: '', stepMin: 1, minMin: 0, rotation: 0, deco: null, color: '', ...base } as Draft;
     try { const r = await tablesApi.create(body(d, plan.id)); await reload(); setIds([r.id]); setForm({ ...d, id: r.id }); } catch (e) { fail(e); }
   };
+  const addDecor = async (key: string) => {
+    if (!plan) return;
+    const k = decorOf(key)!;
+    let label = '';
+    if (key === 'text') { label = window.prompt(t('floor.textPrompt'), '')?.trim() || ''; if (!label) return; }
+    const n = tables.filter((x) => x.kind === 'decor').length;
+    const d: Draft = { id: null, label, kind: 'decor', shape: 'rect', x: 20 + (n % 8) * 12, y: 20 + (n % 8) * 12, width: k.w, height: k.h, capacity: 0, hourlyRate: '', lightWhere: '', stepMin: 1, minMin: 0, rotation: 0, deco: key, color: '' };
+    try { const r = await tablesApi.create(body(d, plan.id)); await reload(); setIds([r.id]); setForm({ ...d, id: r.id }); setShowDecor(false); } catch (e) { fail(e); }
+  };
+  /** One chair per seat round the selected table; the table and its chairs end up selected together, so they move as one. */
+  const addChairs = async () => {
+    const tb = chosen[0]; if (!plan || ids.length !== 1 || !tb || tb.kind === 'decor' || !(tb.capacity > 0)) return;
+    const cs = chairsAround(tb);
+    try {
+      const made = await Promise.all(cs.map((c) => tablesApi.create(body({ id: null, label: '', kind: 'decor', shape: 'rect', hourlyRate: '', lightWhere: '', stepMin: 1, minMin: 0, capacity: 0, deco: 'chair', color: '', ...c }, plan.id))));
+      await reload(); setIds([tb.id, ...made.map((r: any) => r.id)]); setForm(null);
+    } catch (e) { fail(e); }
+  };
+  const styleZone = async (b: { bgColor?: string | null; pattern?: string }) => { if (!plan) return; try { await tablesApi.stylePlan(plan.id, b); reload(); } catch (e) { fail(e); } };
   const save = async () => {
     if (!form?.id) return;
     try { await tablesApi.update(form.id, body(form)); await reload(); toast.success(t('common.success')); } catch (e) { fail(e); }
@@ -93,12 +115,11 @@ export default function FloorEditor() {
   const nudge = (dx: number, dy: number) => apply((d) => ({ ...d, x: Math.max(0, d.x + dx), y: Math.max(0, d.y + dy) }));
   const copy = async () => {
     if (!plan || !chosen.length) return;
-    const labels = chosen.map((c) => nextLabels(1, c.kind || 'regular')[0]);
-    // several copies in a row: numbers continue from the highest
-    const nums = tables.map((x) => parseInt(x.label, 10)).filter(Number.isFinite); let m = nums.length ? Math.max(...nums) : 0; let sn = tables.filter((x) => x.kind === 'snooker').length;
+        // several copies in a row: numbers continue from the highest
+    const nums = realTables.map((x) => parseInt(x.label, 10)).filter(Number.isFinite); let m = nums.length ? Math.max(...nums) : 0; let sn = realTables.filter((x) => x.kind === 'snooker').length;
     try {
-      const made = await Promise.all(chosen.map((c) => { const d = toDraft(c); d.label = c.kind === 'snooker' ? `S${++sn}` : String(++m); d.x += 30; d.y += 30; return tablesApi.create(body(d, plan.id)); }));
-      void labels; await reload(); choose(made.map((r: any) => r.id));
+      const made = await Promise.all(chosen.map((c) => { const d = toDraft(c); d.label = c.kind === 'decor' ? d.label : c.kind === 'snooker' ? `S${++sn}` : String(++m); d.x += 30; d.y += 30; return tablesApi.create(body(d, plan.id)); }));
+      await reload(); choose(made.map((r: any) => r.id));
     } catch (e) { fail(e); }
   };
 
@@ -227,13 +248,45 @@ export default function FloorEditor() {
           </div>
         )}
 
+        {plan && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-gray-600 dark:text-gray-300 me-1 flex items-center gap-1"><Palette className="w-4 h-4" />{t('floor.zoneLook')}:</span>
+            {ZONE_COLORS.map((c) => (
+              <button key={c || 'none'} onClick={() => styleZone({ bgColor: c || null })} aria-label={c || t('floor.noColor')} title={c || t('floor.noColor')}
+                className={`w-8 h-8 rounded-full border-2 ${(plan.bgColor || '') === c ? 'border-brand-500 ring-2 ring-brand-300' : 'border-gray-300 dark:border-gray-500'} ${c ? '' : 'bg-white dark:bg-gray-700 grid place-items-center text-gray-400 text-xs'}`} style={c ? { background: c } : undefined}>{c ? '' : '∅'}</button>
+            ))}
+            <input type="color" aria-label={t('floor.customColor')} value={plan.bgColor || '#ffffff'} onChange={(e) => styleZone({ bgColor: e.target.value })} className="w-8 h-8 rounded-full border border-gray-300 p-0 bg-transparent cursor-pointer" />
+            <select value={plan.pattern || 'dots'} onChange={(e) => styleZone({ pattern: e.target.value })} aria-label={t('floor.pattern')} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100">
+              {PATTERNS.map((p) => <option key={p} value={p}>{t(`floor.pat_${p}`)}</option>)}
+            </select>
+            <div className="relative ms-auto">
+              <button onClick={() => setShowDecor((v) => !v)} className="min-h-[44px] px-4 rounded-xl border-2 border-gray-300 dark:border-gray-600 text-sm font-bold text-gray-700 dark:text-gray-200 flex items-center gap-2"><Armchair className="w-4 h-4" />{t('floor.decor')}</button>
+              {showDecor && (
+                <div className="absolute z-30 end-0 mt-2 w-80 max-w-[90vw] rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 shadow-2xl p-3 space-y-2">
+                  {(['seat', 'green', 'room', 'equip'] as const).map((g) => (
+                    <div key={g}><div className={lab}>{t(`floor.grp_${g}`)}</div>
+                      <div className="flex flex-wrap gap-2">
+                        {DECOR.filter((d) => d.group === g).map((d) => (
+                          <button key={d.key} onClick={() => addDecor(d.key)} className="min-h-[52px] min-w-[64px] px-2 rounded-xl border border-gray-300 dark:border-gray-600 flex flex-col items-center justify-center text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
+                            <span className="relative block w-7 h-7"><DecorView deco={d.key} w={28} h={28} label={d.key === 'text' ? 'Aa' : ''} /></span>
+                            <span className="text-[11px] mt-1">{t(`floor.d_${d.key}`)}</span>
+                          </button>
+                        ))}
+                      </div></div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {plan ? (
           <div className="flex flex-col lg:flex-row gap-4">
             <div dir="ltr" className="flex-1 min-w-0 overflow-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 max-h-[70vh]">
-              <div ref={canvas} className="relative select-none" style={{ width: w, height: h, touchAction: 'none', backgroundImage: 'radial-gradient(circle, rgba(120,120,120,.35) 1px, transparent 1px)', backgroundSize: `${GRID * 2}px ${GRID * 2}px` }}
+              <div ref={canvas} className="relative select-none" style={{ width: w, height: h, touchAction: 'none', ...zoneStyle(plan.bgColor, plan.pattern) }}
                 onPointerDown={bandDown} onPointerMove={bandMove} onPointerUp={bandUp} onPointerCancel={bandUp}>
-                {tables.map((tb) => {
-                  const p = live[tb.id], on = ids.includes(tb.id), sn = tb.kind === 'snooker', single = on && ids.length === 1;
+                {[...tables].sort((x, y) => Number(y.kind === 'decor') - Number(x.kind === 'decor')).map((tb) => {
+                  const p = live[tb.id], on = ids.includes(tb.id), sn = tb.kind === 'snooker', dc = tb.kind === 'decor', single = on && ids.length === 1;
                   const W = p?.width ?? tb.width, H = p?.height ?? tb.height, R = p?.rotation ?? (tb.rotation || 0);
                   const dot = 'absolute w-4 h-4 rounded-full bg-white border-2 border-brand-500 shadow';
                   const hs: [string, number, number, string][] = [['nw', -1, -1, 'left-0 top-0 cursor-nwse-resize'], ['n', 0, -1, 'left-1/2 top-0 cursor-ns-resize'], ['ne', 1, -1, 'left-full top-0 cursor-nesw-resize'], ['e', 1, 0, 'left-full top-1/2 cursor-ew-resize'],
@@ -241,11 +294,12 @@ export default function FloorEditor() {
                   return (
                     <div key={tb.id} onPointerDown={(e) => onDown(e, tb)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
                       style={{ left: p?.x ?? tb.x, top: p?.y ?? tb.y, width: W, height: H, touchAction: 'none', transform: R ? `rotate(${R}deg)` : undefined }}
-                      className={`absolute select-none cursor-move border-4 shadow-sm ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'} ${sn ? 'bg-emerald-700 border-amber-900 text-white' : 'bg-white dark:bg-gray-800 border-gray-400 text-gray-800 dark:text-gray-100'} ${on ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}>
-                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none" style={{ transform: R ? `rotate(${-R}deg)` : undefined }}>
-                        <span className="text-lg font-extrabold leading-none">{sn ? '🎱 ' : ''}{on && form?.id === tb.id ? form.label : tb.label}</span>
-                        <span className="text-[11px] opacity-80 mt-1">{sn ? `${tb.hourlyRate}/h${tb.lightWhere ? ' 💡' : ''}` : `👤 ${tb.capacity}`}</span>
-                      </div>
+                      className={`absolute select-none cursor-move ${dc ? '' : `border-2 shadow-sm ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'} ${sn ? 'bg-emerald-700 border-amber-900 text-white' : 'bg-white dark:bg-gray-800 border-gray-400 text-gray-800 dark:text-gray-100'}`} ${on ? (dc ? 'outline outline-2 outline-offset-2 outline-brand-500 rounded' : 'ring-4 ring-brand-400 ring-offset-1') : ''}`}>
+                      {dc ? <DecorView deco={tb.deco} color={tb.color} label={on && form?.id === tb.id ? form.label : tb.label} w={W} h={H} /> : (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none" style={{ transform: R ? `rotate(${-R}deg)` : undefined }}>
+                          <span className="text-lg font-extrabold leading-none">{sn ? '🎱 ' : ''}{on && form?.id === tb.id ? form.label : tb.label}</span>
+                          <span className="text-[11px] opacity-80 mt-1">{sn ? `${tb.hourlyRate}/h${tb.lightWhere ? ' 💡' : ''}` : `👤 ${tb.capacity}`}</span>
+                        </div>)}
                       {single && (<>
                         {hs.map(([k, sx, sy, pos]) => (
                           <div key={k} className={`${dot} ${pos} -translate-x-1/2 -translate-y-1/2`} style={{ touchAction: 'none' }} aria-label={t('floor.resize')}
@@ -282,10 +336,10 @@ export default function FloorEditor() {
                     <button className={`${tool} gap-1 text-sm`} onClick={() => same('both')}><Maximize2 className="w-4 h-4" />{t('floor.sameSize')}</button>
                   </div></div>
                 <div className="grid grid-cols-2 gap-2">
-                  <div><label className={lab}>{t('floor.seats')}</label><div className="flex gap-1"><input className={input} type="number" min={0} value={bulkSeats} onChange={(e) => setBulkSeats(e.target.value)} /><button className={tool} disabled={bulkSeats === ''} onClick={() => apply((d) => ({ ...d, capacity: Number(bulkSeats) }))}>✓</button></div></div>
+                  {chosen.every((x) => x.kind !== 'decor') && <div><label className={lab}>{t('floor.seats')}</label><div className="flex gap-1"><input className={input} type="number" min={0} value={bulkSeats} onChange={(e) => setBulkSeats(e.target.value)} /><button className={tool} disabled={bulkSeats === ''} onClick={() => apply((d) => ({ ...d, capacity: Number(bulkSeats) }))}>✓</button></div></div>}
                   {allSnooker && <div><label className={lab}>{t('floor.rate')}</label><div className="flex gap-1"><input className={input} type="number" min={0} step="0.5" value={bulkRate} onChange={(e) => setBulkRate(e.target.value)} /><button className={tool} disabled={!(Number(bulkRate) > 0)} onClick={() => apply((d) => ({ ...d, hourlyRate: bulkRate }))}>✓</button></div></div>}
                 </div>
-                {chosen.every((x) => x.kind !== 'snooker') && <div className="flex gap-2">
+                {chosen.every((x) => x.kind === 'regular') && <div className="flex gap-2">
                   {(['rect', 'circle'] as const).map((s) => <button key={s} className={`${tool} flex-1 text-sm`} onClick={() => apply((d) => ({ ...d, shape: s }))}>{t(s === 'rect' ? 'floor.shapeRect' : 'floor.shapeCircle')}</button>)}
                 </div>}
                 <div className="text-xs text-gray-400">{t('floor.groupHelp')}</div>
@@ -294,7 +348,23 @@ export default function FloorEditor() {
                   <button onClick={del} aria-label={t('common.delete')} className="min-h-[44px] min-w-[44px] grid place-items-center rounded-xl border-2 border-red-500 text-red-600"><Trash2 className="w-5 h-5" /></button>
                 </div>
               </>)}
-              {form && ids.length === 1 && (<>
+              {form && ids.length === 1 && form.kind === 'decor' && (<>
+                <div className="font-bold text-gray-900 dark:text-gray-100">{t(`floor.d_${form.deco}`)}</div>
+                {(form.deco === 'text' || form.deco === 'bar' || form.deco === 'stage') && <div><label className={lab}>{t('floor.text')}</label><input className={input} value={form.label} maxLength={50} onChange={(e) => set({ label: e.target.value })} /></div>}
+                <div className="grid grid-cols-2 gap-3">
+                  <div><label className={lab}>{t('floor.width')}</label><input className={input} type="number" min={10} step={2} value={form.width} onChange={(e) => set({ width: Number(e.target.value) })} /></div>
+                  <div><label className={lab}>{t('floor.height')}</label><input className={input} type="number" min={10} step={2} value={form.height} onChange={(e) => set({ height: Number(e.target.value) })} /></div>
+                  <div><label className={lab}>{t('floor.angle')}</label><input className={input} type="number" min={0} max={359} step={15} value={form.rotation} onChange={(e) => set({ rotation: ((Math.round(Number(e.target.value)) % 360) + 360) % 360 })} /></div>
+                  <div><label className={lab}>{t('floor.color')}</label><input type="color" className="w-full min-h-[40px] rounded-lg border border-gray-300 dark:border-gray-600 p-1 bg-transparent" value={form.color || decorOf(form.deco)?.color || '#888888'} onChange={(e) => set({ color: e.target.value })} /></div>
+                </div>
+                <button type="button" onClick={() => set({ rotation: (form.rotation + 90) % 360 })} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-sm flex items-center gap-1 text-gray-700 dark:text-gray-200"><RotateCw className="w-4 h-4" />{t('floor.rotate')}</button>
+                <div className="flex gap-2 pt-1">
+                  <button onClick={save} className="flex-1 min-h-[44px] rounded-xl bg-brand-500 text-white font-bold flex items-center justify-center gap-2"><Save className="w-4 h-4" />{t('common.save')}</button>
+                  <button onClick={copy} aria-label={t('floor.copy')} className="min-h-[44px] min-w-[44px] grid place-items-center rounded-xl border-2 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200"><Copy className="w-5 h-5" /></button>
+                  <button onClick={del} aria-label={t('common.delete')} className="min-h-[44px] min-w-[44px] grid place-items-center rounded-xl border-2 border-red-500 text-red-600"><Trash2 className="w-5 h-5" /></button>
+                </div>
+              </>)}
+              {form && ids.length === 1 && form.kind !== 'decor' && (<>
                 <div className="grid grid-cols-2 gap-3">
                   <div><label className={lab}>{t('floor.label')}</label><input className={input} value={form.label} maxLength={50} onChange={(e) => set({ label: e.target.value })} /></div>
                   <div><label className={lab}>{t('floor.seats')}</label><input className={input} type="number" min={0} value={form.capacity} onChange={(e) => set({ capacity: Number(e.target.value) })} /></div>
@@ -336,6 +406,7 @@ export default function FloorEditor() {
                   <button onClick={copy} aria-label={t('floor.copy')} className="min-h-[44px] min-w-[44px] grid place-items-center rounded-xl border-2 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200"><Copy className="w-5 h-5" /></button>
                   <button onClick={del} aria-label={t('common.delete')} className="min-h-[44px] min-w-[44px] grid place-items-center rounded-xl border-2 border-red-500 text-red-600"><Trash2 className="w-5 h-5" /></button>
                 </div>
+                <button onClick={addChairs} className="w-full min-h-[44px] rounded-xl border-2 border-dashed border-gray-400 text-gray-700 dark:text-gray-200 font-semibold flex items-center justify-center gap-2"><Armchair className="w-4 h-4" />{t('floor.addChairs', { n: form.capacity })}</button>
               </>)}
             </div>
           </div>

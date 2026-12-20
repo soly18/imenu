@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
@@ -255,11 +255,12 @@ export default function PosPage() {
   const employee = useAuthStore((s) => s.employee);
   const { data: board = [] } = useQuery({ queryKey: ['open-orders'], queryFn: ordersApi.board, refetchInterval: 6000 });
   const others = board.filter((o: any) => ['open', 'sent'].includes(o.status) && o.id !== orderId && o.itemCount > 0);
-  const [info, setInfo] = useState<{ orderNumber: string; openedAt: string } | null>(null);
+  const [info, setInfo] = useState<{ orderNumber: string; openedAt: string; planId: number | null; waiter: string; guests: number } | null>(null);
+  const navigate = useNavigate();
   useEffect(() => {      // the visible order number and when the order was opened
     if (!orderId) { setInfo(null); return; }
     let live = true;
-    ordersApi.get(orderId).then((o: any) => { if (live) setInfo({ orderNumber: String(o.orderNumber), openedAt: o.openedAt }); }).catch(() => {});
+    ordersApi.get(orderId).then((o: any) => { if (live) setInfo({ orderNumber: String(o.orderNumber), openedAt: o.openedAt, planId: (o as any).planId ?? null, waiter: (o as any).employeeName ?? '', guests: Number((o as any).guestCount) || 1 }); }).catch(() => {});
     return () => { live = false; };
   }, [orderId]);
   const [params, setParams] = useSearchParams();
@@ -322,7 +323,7 @@ export default function PosPage() {
 
   const sendToKitchen = useMutation({
     mutationFn: () => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2), previewOn && !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty)),
-    onSuccess: () => { toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (usePosStore.getState().orderId === id) refresh(id); }, 3500); },    // the 2nd refresh picks up a failed print
+    onSuccess: () => { toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (usePosStore.getState().orderId === id) refresh(id); }, 3500); if (info?.planId) { clearOrder(); navigate(`/tables?plan=${info.planId}`); } },    // a table order: after the bons are sent the waiter is back in the zone he came from    // the 2nd refresh picks up a failed print
   });
 
   const [docsFor, setDocsFor] = useState<{ id: number; no?: string; auto: AutoDoc[] } | null>(null);
@@ -443,6 +444,13 @@ export default function PosPage() {
     return () => window.removeEventListener('keydown', on);
   });
 
+  /** Back to the zone of the table. A table that was opened and has nothing on it is freed again. */
+  const backToZone = async () => {
+    const plan = info?.planId; if (!plan) return;
+    if (orderId && items.length === 0) { try { await ordersApi.discardEmpty(orderId); } catch { /* the table stays open; it can be cancelled from the orders board */ } }
+    clearOrder(); navigate(`/tables?plan=${plan}`);
+  };
+
   const handleVoid = async (itemId: number) => {
     if (!orderId) return;
     try { await ordersApi.voidItem(orderId, itemId, undefined, i18n.language.slice(0, 2)); await refresh(orderId); }
@@ -464,6 +472,12 @@ export default function PosPage() {
     <div className="flex h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)] overflow-hidden">
       {/* ── Left: Menu ─────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0 bg-gray-50 dark:bg-gray-900">
+        {info?.planId && (
+          <div className="flex items-center gap-3 px-3 py-2 bg-brand-50 dark:bg-gray-800 border-b border-brand-100 dark:border-gray-700">
+            <button onClick={backToZone} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-bold flex items-center gap-2">← {t('tables.back')}</button>
+            <div className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">🍽️ {t('eod.table')} {tableLabel} · 👥 {info.guests}{info.waiter ? ` · ${info.waiter}` : ''}</div>
+          </div>
+        )}
         {/* Quick search */}
         <div className="p-3 pb-0 bg-white dark:bg-gray-800">
           <div className="relative">
@@ -590,7 +604,7 @@ export default function PosPage() {
             <button onClick={() => setCartOpen(false)} className="md:hidden min-w-[44px] min-h-[44px] -m-2 text-2xl text-gray-500" aria-label={t('common.cancel')} title={t('hints.closeCart')}>✕</button>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 flex flex-wrap gap-x-2">
-            {employee && <span title={t('hints.waiter')}>👤 {employee.firstName} {employee.lastName}</span>}
+            {(info?.waiter || employee) && <span title={t('hints.waiter')}>👤 {info?.waiter || `${employee?.firstName} ${employee?.lastName}`}</span>}
             {tableLabel && <span className="font-semibold text-gray-700 dark:text-gray-200" title={t('hints.table')}>🍽️ {t('eod.table')} {tableLabel}</span>}
             {orderId && <span className="font-bold text-gray-700 dark:text-gray-200" title={t('hints.orderNo')}>{t('pos.orderNo')} #{(info?.orderNumber ?? String(orderId)).slice(-5)}</span>}
             {orderId && info?.openedAt && <span title={t('hints.openedAt')}>🕐 {t('pos.openedAt')} <bdi>{dayAndClock(info.openedAt)}</bdi></span>}
