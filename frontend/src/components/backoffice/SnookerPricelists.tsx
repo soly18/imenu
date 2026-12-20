@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { Copy, Plus, Save, Trash2 } from 'lucide-react';
 import type { SnookerPriceRow, SnookerPricelist } from '@imenu25/shared';
-import { snookerApi } from '@/api';
+import { snookerApi, tablesApi } from '@/api';
 
 const input = 'w-full min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100';
 
@@ -13,17 +13,20 @@ export default function SnookerPricelists() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const { data: lists = [] } = useQuery({ queryKey: ['snooker-pricelists'], queryFn: snookerApi.pricelists });
+  const { data: plans = [] } = useQuery({ queryKey: ['tables'], queryFn: tablesApi.list });
+  const snookers = plans.flatMap((p) => p.tables.filter((x) => x.kind === 'snooker').map((x) => ({ ...x, room: p.name })));
+  const [minPrice, setMinPrice] = useState(0), [graceMin, setGraceMin] = useState(0), [tableIds, setTableIds] = useState<number[]>([]);
   const [sel, setSel] = useState<number | null>(null);
   const [name, setName] = useState(''), [rows, setRows] = useState<SnookerPriceRow[]>([]), [sure, setSure] = useState(false), [busy, setBusy] = useState(false);
   const cur = lists.find((l) => l.id === sel) ?? null;
-  const load = (l: SnookerPricelist | null) => { setName(l?.name ?? ''); setRows(l ? l.rows.map((r) => ({ ...r })) : []); setSure(false); };
+  const load = (l: SnookerPricelist | null) => { setMinPrice(l?.minPrice ?? 0); setGraceMin(l?.graceMin ?? 0); setTableIds(l?.tableIds ?? []); setName(l?.name ?? ''); setRows(l ? l.rows.map((r) => ({ ...r })) : []); setSure(false); };
   useEffect(() => { if (lists.length && !lists.some((l) => l.id === sel)) setSel(lists[0].id); if (!lists.length) setSel(null); }, [lists, sel]);
   useEffect(() => { load(cur); }, [sel]);          // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = () => qc.invalidateQueries({ queryKey: ['snooker-pricelists'] });
   const day = (d: number) => new Intl.DateTimeFormat(i18n.language, { weekday: 'short' }).format(new Date(2024, 0, 7 + d));       // 7 Jan 2024 is a Sunday
   const run = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); try { await f(); } catch (e: any) { toast.error(e?.response?.data?.code === 'IN_USE' ? t('floor.pl_inUse') : e?.response?.data?.code === 'BAD_INPUT' ? t('floor.pl_bad') : t('common.error')); } finally { setBusy(false); } };
   const create = (copyFrom?: number) => run(async () => { const l = await snookerApi.createPricelist(copyFrom && cur ? `${cur.name} (${t('floor.pl_copyName')})` : t('floor.pl_new'), copyFrom); await refresh(); setSel(l.id); });
-  const save = () => run(async () => { if (!cur) return; await snookerApi.savePricelist(cur.id, { name, rows }); await refresh(); toast.success(t('floor.pl_saved')); });
+  const save = () => run(async () => { if (!cur) return; await snookerApi.savePricelist(cur.id, { name, minPrice, graceMin, tableIds, rows }); await refresh(); qc.invalidateQueries({ queryKey: ['tables'] }); toast.success(t('floor.pl_saved')); });
   const del = () => run(async () => { if (!cur) return; if (!sure) { setSure(true); return; } await snookerApi.deletePricelist(cur.id); setSel(null); await refresh(); qc.invalidateQueries({ queryKey: ['tables'] }); });
   const setRow = (i: number, p: Partial<SnookerPriceRow>) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...p } : r)));
   const toggle = (i: number, d: number) => { const has = rows[i].days.includes(String(d)); setRow(i, { days: [...new Set((has ? rows[i].days.replace(String(d), '') : rows[i].days + d).split(''))].sort().join('') }); };
@@ -41,6 +44,18 @@ export default function SnookerPricelists() {
             <input className={`${input} flex-1 min-w-[160px]`} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('floor.pl_name')} aria-label={t('floor.pl_name')} />
             <button disabled={busy} onClick={() => create(cur.id)} className="min-h-[44px] px-4 rounded-xl border-2 border-gray-300 dark:border-gray-600 font-semibold flex items-center gap-2 text-gray-800 dark:text-gray-100"><Copy className="w-4 h-4" />{t('floor.pl_copy')}</button>
             <button disabled={busy} onClick={del} className={`min-h-[44px] px-4 rounded-xl font-semibold flex items-center gap-2 ${sure ? 'bg-red-600 text-white' : 'border-2 border-red-300 text-red-600'}`}><Trash2 className="w-4 h-4" />{sure ? t('floor.pl_deleteSure') : t('floor.pl_delete')}</button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="text-xs font-semibold text-gray-500">{t('floor.pl_minPrice')}</label><input type="number" min={0} step="0.5" inputMode="decimal" className={input} value={minPrice} onChange={(e) => setMinPrice(Number(e.target.value))} /></div>
+            <div><label className="text-xs font-semibold text-gray-500">{t('floor.pl_grace')}</label><input type="number" min={0} inputMode="numeric" className={input} value={graceMin} onChange={(e) => setGraceMin(Number(e.target.value))} /></div>
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-gray-500 mb-1">{t('floor.pl_tables')}</div>
+            <div className="flex flex-wrap gap-2">
+              {snookers.length === 0 && <span className="text-sm text-gray-500">{t('floor.pl_noTables')}</span>}
+              {snookers.map((x) => { const on = tableIds.includes(x.id); return <button key={x.id} type="button" aria-pressed={on} onClick={() => setTableIds((ids) => (on ? ids.filter((i) => i !== x.id) : [...ids, x.id]))}
+                className={`min-h-[44px] px-4 rounded-xl border-2 font-bold ${on ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>🎱 {x.label}{plans.length > 1 ? ` · ${x.room}` : ''}</button>; })}
+            </div>
           </div>
           <div className="space-y-3">
             {rows.map((r, i) => (

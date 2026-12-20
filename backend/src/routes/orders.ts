@@ -215,6 +215,8 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
     waiterId = w[0].id;
   }
   const guests = Math.min(99, Math.max(1, Math.round(Number(guestCount)) || 1));
+  let plId: number | null = null;       // a snooker table opened with another price list than its own
+  if (tableId && Number(req.body?.pricelistId) > 0) { const [pl]: any = await pool.execute('SELECT id FROM snooker_pricelists WHERE id = ? AND branch_id = ?', [Number(req.body.pricelistId), branchId]); plId = pl[0]?.id ?? null; }
   const orderNumber = `${Date.now()}`;
   const conn = await pool.getConnection();
   try {
@@ -236,9 +238,9 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
     const [[mx]]: any = await conn.execute('SELECT COALESCE(MAX(seq), 0) AS m FROM orders WHERE branch_id = ?', [branchId]);
     const seq = Number(mx.m) + 1;
     const [result]: any = await conn.execute(
-      `INSERT INTO orders (branch_id, order_number, seq, table_id, employee_id, order_type, guest_count)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [branchId, orderNumber, seq, tableId || null, waiterId, orderType, guests]
+      `INSERT INTO orders (branch_id, order_number, seq, table_id, employee_id, order_type, guest_count, pricelist_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [branchId, orderNumber, seq, tableId || null, waiterId, orderType, guests, plId]
     );
     await conn.commit();
     return res.status(201).json({ id: result.insertId, orderNumber: String(seq) });

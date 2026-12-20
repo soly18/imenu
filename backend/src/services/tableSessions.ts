@@ -26,7 +26,7 @@ export async function priceRows(pricelistId: number | null): Promise<PriceRow[]>
  * Time and price of a game. The price is by the started minute, each minute at the rate of the hour it is played in;
  * suspended time is not counted. `startedAgo` / pause times are seconds before now, so the database clock is the only clock used.
  */
-export function priceSession(a: { startedAgo: number; pauses: { from: number; to: number | null }[]; rows: PriceRow[]; flat: number; minMin: number; tzOffsetMin: number }) {
+export function priceSession(a: { startedAgo: number; pauses: { from: number; to: number | null }[]; rows: PriceRow[]; flat: number; minMin: number; tzOffsetMin: number; graceMin?: number; minPrice?: number }) {
   const now = Date.now();
   const start = now - a.startedAgo * 1000;
   const ps = a.pauses.map((p) => ({ f: now - p.from * 1000, t: p.to == null ? now : now - p.to * 1000 })).sort((x, y) => x.f - y.f);
@@ -36,29 +36,34 @@ export function priceSession(a: { startedAgo: number; pauses: { from: number; to
   const activeSec = Math.round(act.reduce((n, [x, y]) => n + (y - x), 0) / 1000);
   let amount = 0, minutes = 0, idx = 0, pos = act.length ? act[0][0] : now, rate = a.flat;
   if (!act.length) rate = rateAt(a.rows, a.flat, new Date(now + a.tzOffsetMin * 60000));
+  const use = (ms: number) => { let need = ms; while (need > 0 && idx < act.length) { const take = Math.min(need, act[idx][1] - pos); pos += take; need -= take; if (pos >= act[idx][1]) { idx++; if (idx < act.length) pos = act[idx][0]; } } };
+  const grace = Math.max(0, a.graceMin || 0);
+  use(grace * 60000);                                   // the first minutes (a long walk to the table) are free
   while (idx < act.length) {
     rate = rateAt(a.rows, a.flat, new Date(pos + a.tzOffsetMin * 60000));
     amount += rate / 60; minutes++;
-    let need = 60000;                                   // use up one minute of active time, across pauses
-    while (need > 0 && idx < act.length) { const take = Math.min(need, act[idx][1] - pos); pos += take; need -= take; if (pos >= act[idx][1]) { idx++; if (idx < act.length) pos = act[idx][0]; } }
+    use(60000);                                         // one minute of active time, across pauses
   }
-  if (minutes === 0) { amount = rate / 60; minutes = 1; }
-  while (minutes < (a.minMin || 0)) { amount += rate / 60; minutes++; }
+  if (minutes === 0 && !grace) { amount = rate / 60; minutes = 1; }
+  while (minutes && minutes < (a.minMin || 0)) { amount += rate / 60; minutes++; }
+  let pinned = activeSec < grace * 60;
+  if (a.minPrice && amount < a.minPrice) { amount = a.minPrice; pinned = true; }          // the price list's minimum for a game
   const paused = a.pauses.some((p) => p.to == null);
-  return { activeSec, minutes, amount: r2(amount), rateNow: rate, paused };
+  return { activeSec, minutes, amount: r2(amount), rateNow: rate, paused, pinned };
 }
 
 /** Live figures for the running games (or one): from the database clock, the table's price list and the pauses. */
 export async function runningSessions(branchId: number, tableId?: number) {
   const { tzOffsetMin } = await import('./shabbatTimes');
   const [sess]: any = await pool.execute(
-    `SELECT s.id, s.table_id AS tableId, s.order_id AS orderId, s.hourly_rate AS rate, s.min_min AS minMin, t.pricelist_id AS pl, TIMESTAMPDIFF(SECOND, s.started_at, NOW()) AS startedAgo
-     FROM table_sessions s JOIN tables t ON t.id = s.table_id WHERE s.branch_id = ? AND s.ended_at IS NULL${tableId ? ' AND s.table_id = ?' : ''}`, tableId ? [branchId, tableId] : [branchId]);
+    `SELECT s.id, s.table_id AS tableId, s.order_id AS orderId, s.hourly_rate AS rate, s.min_min AS minMin, COALESCE(o.pricelist_id, t.pricelist_id) AS pl, TIMESTAMPDIFF(SECOND, s.started_at, NOW()) AS startedAgo
+     FROM table_sessions s JOIN tables t ON t.id = s.table_id JOIN orders o ON o.id = s.order_id WHERE s.branch_id = ? AND s.ended_at IS NULL${tableId ? ' AND s.table_id = ?' : ''}`, tableId ? [branchId, tableId] : [branchId]);
   const out: any[] = [];
   for (const x of sess) {
     const [ps]: any = await pool.execute('SELECT TIMESTAMPDIFF(SECOND, started_at, NOW()) AS f, IF(ended_at IS NULL, NULL, TIMESTAMPDIFF(SECOND, ended_at, NOW())) AS t FROM table_session_pauses WHERE session_id = ?', [x.id]);
-    const r = priceSession({ startedAgo: Number(x.startedAgo), pauses: ps.map((p: any) => ({ from: Number(p.f), to: p.t == null ? null : Number(p.t) })), rows: await priceRows(x.pl), flat: Number(x.rate), minMin: x.minMin, tzOffsetMin: tzOffsetMin(new Date()) });
-    out.push({ id: x.id, tableId: x.tableId, orderId: x.orderId, rate: Number(x.rate), seconds: r.activeSec, minutes: r.minutes, amount: r.amount, rateNow: r.rateNow, paused: r.paused });
+    const [[pl]]: any = x.pl ? await pool.execute('SELECT min_price AS minPrice, grace_min AS graceMin FROM snooker_pricelists WHERE id = ?', [x.pl]) : [[]];
+    const r = priceSession({ graceMin: Number(pl?.graceMin) || 0, minPrice: Number(pl?.minPrice) || 0, startedAgo: Number(x.startedAgo), pauses: ps.map((p: any) => ({ from: Number(p.f), to: p.t == null ? null : Number(p.t) })), rows: await priceRows(x.pl), flat: Number(x.rate), minMin: x.minMin, tzOffsetMin: tzOffsetMin(new Date()) });
+    out.push({ id: x.id, tableId: x.tableId, orderId: x.orderId, rate: Number(x.rate), seconds: r.activeSec, minutes: r.minutes, amount: r.amount, rateNow: r.rateNow, paused: r.paused, pinned: r.pinned });
   }
   return out;
 }

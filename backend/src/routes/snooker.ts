@@ -51,9 +51,9 @@ router.post('/start', authenticate, async (req: AuthRequest, res: Response) => {
   const branchId = req.user!.branchId;
   const t = await tableOf(branchId, req.body?.tableId);
   if (!t || t.kind !== 'snooker') return res.status(404).json({ code: 'NOT_A_SNOOKER_TABLE' });
-  if (!(Number(t.rate) > 0) && !t.pl) return res.status(400).json({ code: 'NO_RATE' });
-  const [o]: any = await pool.execute("SELECT id FROM orders WHERE id = ? AND table_id = ? AND branch_id = ? AND status IN ('open','sent')", [req.body?.orderId, t.id, branchId]);
+  const [o]: any = await pool.execute("SELECT id, pricelist_id AS pl FROM orders WHERE id = ? AND table_id = ? AND branch_id = ? AND status IN ('open','sent')", [req.body?.orderId, t.id, branchId]);
   if (!o.length) return res.status(409).json({ code: 'NO_ORDER' });
+  if (!(Number(t.rate) > 0) && !t.pl && !o[0].pl) return res.status(400).json({ code: 'NO_RATE' });
   const [run]: any = await pool.execute('SELECT id FROM table_sessions WHERE table_id = ? AND ended_at IS NULL', [t.id]);
   if (run.length) return res.status(409).json({ code: 'ALREADY_RUNNING' });
   const [r]: any = await pool.execute(
@@ -79,6 +79,19 @@ router.post('/light/:tableId', authenticate, async (req: AuthRequest, res: Respo
   const t = await tableOf(req.user!.branchId, req.params.tableId);
   if (!t) return res.status(404).json({ code: 'NOT_FOUND' });
   return res.json(await setTableLight(req.user!.branchId, t.id, req.body?.on !== false));
+});
+
+// POST /api/snooker/pricelist { tableId, pricelistId | null } — another price list for this table's current order (also while the game runs: the whole game is then priced by it)
+router.post('/pricelist', authenticate, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId;
+  const t = await tableOf(branchId, req.body?.tableId);
+  if (!t || t.kind !== 'snooker') return res.status(404).json({ code: 'NOT_A_SNOOKER_TABLE' });
+  let pl: number | null = null;
+  if (req.body?.pricelistId) { const [r]: any = await pool.execute('SELECT id FROM snooker_pricelists WHERE id = ? AND branch_id = ?', [Number(req.body.pricelistId), branchId]); if (!r.length) return res.status(404).json({ code: 'NOT_FOUND' }); pl = r[0].id; }
+  const [o]: any = await pool.execute("SELECT id FROM orders WHERE table_id = ? AND branch_id = ? AND status IN ('open','sent') ORDER BY opened_at DESC LIMIT 1", [t.id, branchId]);
+  if (!o.length) return res.status(409).json({ code: 'NO_ORDER' });
+  await pool.execute('UPDATE orders SET pricelist_id = ? WHERE id = ?', [pl, o[0].id]);
+  return res.json({ success: true });
 });
 
 // POST /api/snooker/pause { tableId } — suspend the game: the clock and the price stop, the light goes off (when it follows the game)
@@ -125,10 +138,11 @@ function cleanRows(raw: any): { days: string; from: number; to: number; rate: nu
   return out;
 }
 async function loadList(branchId: number, id: number) {
-  const [[l]]: any = await pool.execute('SELECT id, name FROM snooker_pricelists WHERE id = ? AND branch_id = ?', [id, branchId]);
+  const [[l]]: any = await pool.execute('SELECT id, name, min_price AS minPrice, grace_min AS graceMin FROM snooker_pricelists WHERE id = ? AND branch_id = ?', [id, branchId]);
   if (!l) return null;
+  const [tbs]: any = await pool.execute('SELECT id FROM tables WHERE pricelist_id = ? AND is_active = 1', [id]);
   const [rows]: any = await pool.execute('SELECT days, from_min AS f, to_min AS t, hourly_rate AS rate FROM snooker_price_rows WHERE pricelist_id = ? ORDER BY id', [id]);
-  return { id: l.id, name: l.name, rows: rows.map((r: any) => ({ days: r.days, from: fmt(Number(r.f)), to: Number(r.t) >= 1440 ? '24:00' : fmt(Number(r.t)), rate: Number(r.rate) })) };
+  return { id: l.id, name: l.name, minPrice: Number(l.minPrice), graceMin: Number(l.graceMin), tableIds: tbs.map((t: any) => t.id), rows: rows.map((r: any) => ({ days: r.days, from: fmt(Number(r.f)), to: Number(r.t) >= 1440 ? '24:00' : fmt(Number(r.t)), rate: Number(r.rate) })) };
 }
 async function saveRows(id: number, rows: { days: string; from: number; to: number; rate: number }[]) {
   await pool.execute('DELETE FROM snooker_price_rows WHERE pricelist_id = ?', [id]);
@@ -157,7 +171,13 @@ router.put('/pricelists/:id', authenticate, MGR, async (req: AuthRequest, res: R
   const name = String(req.body?.name ?? '').trim().slice(0, 80), rows = cleanRows(req.body?.rows);
   if (!name || !rows) return res.status(400).json({ code: 'BAD_INPUT' });
   if (!(await loadList(req.user!.branchId, Number(req.params.id)))) return res.status(404).json({ code: 'NOT_FOUND' });
-  await pool.execute('UPDATE snooker_pricelists SET name = ? WHERE id = ?', [name, req.params.id]);
+  const minPrice = Math.max(0, Math.min(99999, Math.round(Number(req.body?.minPrice) * 100) / 100 || 0)), graceMin = Math.max(0, Math.min(600, Math.floor(Number(req.body?.graceMin)) || 0));
+  await pool.execute('UPDATE snooker_pricelists SET name = ?, min_price = ?, grace_min = ? WHERE id = ?', [name, minPrice, graceMin, req.params.id]);
+  if (Array.isArray(req.body?.tableIds)) {          // the tables that use this list (a table has one list; picking it here takes it from the previous one)
+    const ids = req.body.tableIds.map(Number).filter((n: number) => n > 0);
+    await pool.execute('UPDATE tables t JOIN floor_plans f ON f.id = t.floor_plan_id SET t.pricelist_id = NULL WHERE t.pricelist_id = ? AND f.branch_id = ?', [req.params.id, req.user!.branchId]);
+    if (ids.length) await pool.query("UPDATE tables t JOIN floor_plans f ON f.id = t.floor_plan_id SET t.pricelist_id = ? WHERE t.id IN (?) AND t.kind = 'snooker' AND f.branch_id = ?", [req.params.id, ids, req.user!.branchId]);
+  }
   await saveRows(Number(req.params.id), rows);
   return res.json(await loadList(req.user!.branchId, Number(req.params.id)));
 });

@@ -1507,6 +1507,12 @@
     "pl_inUse": "A game is running on a table that uses this list",
     "pl_deleteSure": "Tap again to delete",
     "pl_pick": "Choose a list",
-    "pl_bad": "Check the days, the hours and the prices"
+    "pl_bad": "Check the days, the hours and the prices",
+    "tableDefault": "The table's own list",
+    "repriceNote": "The whole game is priced by the list you choose.",
+    "pl_minPrice": "Minimum price for a game",
+    "pl_grace": "Free minutes before the price starts",
+    "pl_tables": "Tables that use this list",
+    "pl_noTables": "No snooker tables yet"
   }
 }

@@ -707,6 +707,9 @@ async function upgrades(conn: any) {
     hourly_rate  DECIMAL(8,2) NOT NULL,
     INDEX idx_spr_list (pricelist_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  for (const [tb, col, ddl] of [['snooker_pricelists', 'min_price', 'DECIMAL(8,2) NOT NULL DEFAULT 0'], ['snooker_pricelists', 'grace_min', 'INT NOT NULL DEFAULT 0'], ['orders', 'pricelist_id', 'INT NULL']] as const) {
+    if (!(await columnExists(conn, tb, col))) { await conn.execute(`ALTER TABLE ${tb} ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ ${tb}.${col} added`); }
+  }
   if (!(await columnExists(conn, 'tables', 'pricelist_id'))) { await conn.execute('ALTER TABLE tables ADD COLUMN pricelist_id INT NULL'); console.log('  ↑ tables.pricelist_id added'); }
   // A game can be suspended: the clock (and the price) stops until it is resumed
   await conn.execute(`CREATE TABLE IF NOT EXISTS table_session_pauses (

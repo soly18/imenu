@@ -17,7 +17,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
      WHERE f.branch_id = ? AND t.is_active = 1 ORDER BY t.id`, [branchId]);
   // the newest open/sent order of each table; "orderCount" > 1 means a split / extra order
   const [orders]: any = await pool.execute(
-    `SELECT o.id, o.table_id AS tableId, o.status, o.total, o.guest_count AS guestCount,
+    `SELECT o.id, o.table_id AS tableId, o.pricelist_id AS pricelistId, o.status, o.total, o.guest_count AS guestCount,
             o.opened_at AS openedAt, o.employee_id AS employeeId,
             CONCAT(e.first_name, ' ', e.last_name) AS employeeName
      FROM orders o JOIN employees e ON e.id = o.employee_id

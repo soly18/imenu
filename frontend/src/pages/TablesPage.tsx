@@ -62,12 +62,12 @@ export default function TablesPage() {
     finally { setBusy(false); }
   };
 
-  const openNew = async (waiterId: number, guests: number) => {
+  const openNew = async (waiterId: number, guests: number, pricelistId: number | null) => {
     const tb = newFor; if (!tb || busy) return;
     setBusy(true);
     try {
       clearOrder();
-      const { id } = await ordersApi.create({ tableId: tb.id, guestCount: guests, waiterId });
+      const { id } = await ordersApi.create({ tableId: tb.id, guestCount: guests, waiterId, pricelistId });
       setOrderId(id); setTable(tb.id, tb.label); setNewFor(null);
       navigate(`/tables/order?order=${id}`);
     } catch { toast.error(t('common.error')); }
@@ -174,7 +174,7 @@ export default function TablesPage() {
           </div></div></div>
         )}
       </DragScroll>
-      {newFor && <NewOrderDialog label={newFor.label} capacity={newFor.capacity} busy={busy} onCancel={() => setNewFor(null)} onConfirm={openNew} />}
+      {newFor && <NewOrderDialog label={newFor.label} capacity={newFor.capacity} snooker={newFor.kind === 'snooker'} defaultListId={newFor.pricelistId} busy={busy} onCancel={() => setNewFor(null)} onConfirm={openNew} />}
     </div>
   );
 }

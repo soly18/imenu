@@ -338,16 +338,16 @@ export interface OrderBoardItem {
 /** Floor plan with tables and the open order on each (GET /api/tables). */
 export interface TableOrderInfo {
   id: number; status: OrderStatus; total: number; guestCount: number; openedAt: string;
-  employeeId: number; employeeName: string; orderCount: number;
+  employeeId: number; employeeName: string; orderCount: number; pricelistId?: number | null;
 }
 export interface FloorTable {
   id: number; label: string; shape: 'rect' | 'circle';
   x: number; y: number; width: number; height: number; capacity: number;
   kind?: 'regular' | 'snooker' | 'decor'; deco?: string | null; color?: string | null; hourlyRate?: number; lightWhere?: string | null; lightOn?: boolean; pricelistId?: number | null; stepMin?: number; minMin?: number; rotation?: number;
   order: TableOrderInfo | null;
-  session?: { id: number; orderId: number; seconds: number; minutes: number; amount: number; rate: number; rateNow: number; paused: boolean } | null;
+  session?: { id: number; orderId: number; seconds: number; minutes: number; amount: number; rate: number; rateNow: number; paused: boolean; pinned?: boolean } | null;
 }
 export interface FloorPlanWithOrders { id: number; name: string; bgColor?: string | null; pattern?: string; tables: FloorTable[]; }
 
 export interface SnookerPriceRow { days: string; from: string; to: string; rate: number }
-export interface SnookerPricelist { id: number; name: string; rows: SnookerPriceRow[] }
+export interface SnookerPricelist { id: number; name: string; minPrice: number; graceMin: number; tableIds: number[]; rows: SnookerPriceRow[] }
