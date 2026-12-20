@@ -1376,7 +1376,7 @@
     "kind_circle": "Round",
     "kind_long": "Long",
     "kind_snooker": "Snooker",
-    "hint": "Tap a table to edit it, drag it to move it.",
+    "hint": "Tap a table to edit it, drag it to move it; drag the dots on its border to resize and the round handle on top to turn it.",
     "label": "Name / number",
     "seats": "Seats",
     "width": "Width",
@@ -1427,6 +1427,9 @@
     "copy": "Copy",
     "deleteGroup": "Remove these {{n}} tables?",
     "groupHelp": "Drag a frame around tables, or Shift-click. Arrows move the group, Delete removes it.",
-    "deleteTable": "Remove table \"{{name}}\"?"
+    "deleteTable": "Remove table \"{{name}}\"?",
+    "resize": "Drag to resize",
+    "turn": "Drag to turn",
+    "angle": "Angle (°)"
   }
 }

@@ -9,6 +9,7 @@ import { usePosStore } from '@/store/posStore';
 import { useAuthStore } from '@/store/authStore';
 import { DragScroll } from '@/hooks/useDragScroll';
 import { fmtMoney } from '@/utils/format';
+import { rotBox } from '@/utils/floor';
 import SnookerDialog, { clock } from '@/components/SnookerDialog';
 
 // Same colours as the orders board: free = white, open = blue, sent to kitchen = amber.
@@ -80,8 +81,9 @@ export default function TablesPage() {
 </>); };
   // canvas size = furthest table edge + margin
   // …drawn exactly as designed in Back Office (same sizes, same places) and scaled to fit the width of this screen
-  const w = Math.max(...(plan?.tables.map((x) => x.x + x.width) ?? [0]), 100) + 20;
-  const h = Math.max(...(plan?.tables.map((x) => x.y + x.height) ?? [0]), 100) + 20;
+  const boxes = (plan?.tables ?? []).map((x) => rotBox(x.x, x.y, x.width, x.height, x.rotation));
+  const w = Math.max(...boxes.map((b) => b.r), 100) + 20;
+  const h = Math.max(...boxes.map((b) => b.b), 100) + 20;
   const wrap = useRef<HTMLDivElement>(null);
   const [boxW, setBoxW] = useState(0);
   useEffect(() => { const el = wrap.current; if (!el) return; const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); setBoxW(el.clientWidth); return () => ro.disconnect(); }, [narrow, plan?.id]);
@@ -136,12 +138,12 @@ export default function TablesPage() {
                   key={tb.id}
                   onClick={() => pick(tb)}
                   disabled={busy}
-                  style={{ left: tb.x, top: tb.y, width: tb.width, height: tb.height }}
+                  style={{ left: tb.x, top: tb.y, width: tb.width, height: tb.height, transform: tb.rotation ? `rotate(${tb.rotation}deg)` : undefined }}
                   className={`absolute border-4 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform
                     ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'}
                     ${tb.kind === 'snooker' ? LOOK.snooker : LOOK[o ? o.status : 'free']} ${tb.session ? 'ring-4 ring-amber-400 ' : ''}${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}
                 >
-                  {cell(tb)}
+                  <span className="flex flex-col items-center justify-center" style={{ transform: tb.rotation ? `rotate(${-tb.rotation}deg)` : undefined }}>{cell(tb)}</span>
                 </button>
               );
             })}

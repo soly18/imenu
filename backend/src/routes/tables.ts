@@ -81,7 +81,7 @@ function tableBody(b: any) {
     label, kind, shape: b?.shape === 'circle' && kind !== 'snooker' ? 'circle' : 'rect',
     x: int(b?.x, 0, 0, 5000), y: int(b?.y, 0, 0, 5000), width: int(b?.width, 96, 40, 800), height: int(b?.height, 96, 40, 800),
     capacity: int(b?.capacity, 4, 0, 99), rate: kind === 'snooker' ? rate : 0, where: kind === 'snooker' ? where : null,
-    stepMin: [1, 5, 10, 15, 30, 60].includes(Number(b?.stepMin)) ? Number(b.stepMin) : 1, minMin: int(b?.minMin, 0, 0, 600), rotation: [0, 90].includes(Number(b?.rotation)) ? Number(b.rotation) : 0,
+    stepMin: [1, 5, 10, 15, 30, 60].includes(Number(b?.stepMin)) ? Number(b.stepMin) : 1, minMin: int(b?.minMin, 0, 0, 600), rotation: ((int(b?.rotation, 0, -3600, 3600) % 360) + 360) % 360,
   };
 }
 

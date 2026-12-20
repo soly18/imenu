@@ -5,9 +5,10 @@ import toast from 'react-hot-toast';
 import { Plus, Trash2, Pencil, RotateCw, Lightbulb, Save, Copy, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, StretchHorizontal, StretchVertical, Maximize2 } from 'lucide-react';
 import type { FloorPlanWithOrders, FloorTable } from '@imenu25/shared';
 import { tablesApi, snookerApi } from '@/api';
+import { rotBox } from '@/utils/floor';
 
 const GRID = 10, snap = (n: number) => Math.max(0, Math.round(n / GRID) * GRID);
-type Draft = { id: number | null; label: string; kind: 'regular' | 'snooker'; shape: 'rect' | 'circle'; x: number; y: number; width: number; height: number; capacity: number; hourlyRate: string; lightWhere: string; stepMin: number; minMin: number };
+type Draft = { id: number | null; label: string; kind: 'regular' | 'snooker'; shape: 'rect' | 'circle'; x: number; y: number; width: number; height: number; capacity: number; hourlyRate: string; lightWhere: string; stepMin: number; minMin: number; rotation: number };
 const NEW: Record<string, Partial<Draft>> = {
   rect: { kind: 'regular', shape: 'rect', width: 100, height: 100, capacity: 4 },
   square: { kind: 'regular', shape: 'rect', width: 80, height: 80, capacity: 2 },
@@ -16,9 +17,9 @@ const NEW: Record<string, Partial<Draft>> = {
   snooker: { kind: 'snooker', shape: 'rect', width: 240, height: 130, capacity: 4 },
 };
 const toDraft = (t: FloorTable): Draft => ({ id: t.id, label: t.label, kind: t.kind === 'snooker' ? 'snooker' : 'regular', shape: t.shape, x: t.x, y: t.y, width: t.width, height: t.height, capacity: t.capacity,
-  hourlyRate: t.hourlyRate ? String(t.hourlyRate) : '', lightWhere: t.lightWhere || '', stepMin: t.stepMin || 1, minMin: t.minMin || 0 });
+  hourlyRate: t.hourlyRate ? String(t.hourlyRate) : '', lightWhere: t.lightWhere || '', stepMin: t.stepMin || 1, minMin: t.minMin || 0, rotation: t.rotation || 0 });
 const body = (d: Draft, floorPlanId?: number) => ({ floorPlanId, label: d.label, kind: d.kind, shape: d.shape, x: d.x, y: d.y, width: d.width, height: d.height, capacity: d.capacity,
-  hourlyRate: Number(d.hourlyRate || 0), lightWhere: d.lightWhere.trim() || null, stepMin: d.stepMin, minMin: d.minMin });
+  hourlyRate: Number(d.hourlyRate || 0), lightWhere: d.lightWhere.trim() || null, stepMin: d.stepMin, minMin: d.minMin, rotation: d.rotation });
 
 /** Back Office → Tables: the rooms, the tables (drag them where they stand), groups of tables (rubber band / Shift-click) with align, spread, size, copy, delete, snooker tables with an hourly price and a light, and the light gateway. */
 export default function FloorEditor() {
@@ -28,7 +29,7 @@ export default function FloorEditor() {
   const [planId, setPlanId] = useState<number | null>(null);
   const [ids, setIds] = useState<number[]>([]);                               // the selected tables (one = edit it, several = a group)
   const [form, setForm] = useState<Draft | null>(null);                      // the form of a single selected table
-  const [live, setLive] = useState<Record<number, { x: number; y: number }>>({});    // while tables are being dragged
+  const [live, setLive] = useState<Record<number, { x: number; y: number; width?: number; height?: number; rotation?: number }>>({});    // while tables are being dragged / resized / turned
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const plan = plans.find((p) => p.id === planId) ?? plans[0];
   useEffect(() => { if (planId === null && plans.length) setPlanId(plans[0].id); }, [plans, planId]);
@@ -51,7 +52,7 @@ export default function FloorEditor() {
     if (!plan) return;
     const base = NEW[k];
     const y = snap(Math.max(0, ...tables.map((x) => x.y + x.height)) + 20);
-    const d: Draft = { id: null, label: nextLabels(1, String(base.kind))[0], kind: 'regular', shape: 'rect', x: 20, y: tables.length ? y : 20, width: 100, height: 100, capacity: 4, hourlyRate: k === 'snooker' ? '60' : '', lightWhere: '', stepMin: 1, minMin: 0, ...base } as Draft;
+    const d: Draft = { id: null, label: nextLabels(1, String(base.kind))[0], kind: 'regular', shape: 'rect', x: 20, y: tables.length ? y : 20, width: 100, height: 100, capacity: 4, hourlyRate: k === 'snooker' ? '60' : '', lightWhere: '', stepMin: 1, minMin: 0, rotation: 0, ...base } as Draft;
     try { const r = await tablesApi.create(body(d, plan.id)); await reload(); setIds([r.id]); setForm({ ...d, id: r.id }); } catch (e) { fail(e); }
   };
   const save = async () => {
@@ -71,20 +72,22 @@ export default function FloorEditor() {
     const ds = chosen.map(toDraft); const out = ds.map(fn);
     try { await Promise.all(out.map((d) => tablesApi.update(d.id!, body(d)))); await reload(); } catch (e) { fail(e); }
   };
-  const box = (d: Draft) => ({ l: d.x, t: d.y, r: d.x + d.width, b: d.y + d.height });
+  const box = (d: Draft) => rotBox(d.x, d.y, d.width, d.height, d.rotation);       // what a turned table really covers
   const align = (how: 'l' | 'cx' | 'r' | 't' | 'cy' | 'b') => apply((d, _i, all) => {
-    const bs = all.map(box), L = Math.min(...bs.map((b) => b.l)), R = Math.max(...bs.map((b) => b.r)), T = Math.min(...bs.map((b) => b.t)), B = Math.max(...bs.map((b) => b.b));
-    return how === 'l' ? { ...d, x: L } : how === 'r' ? { ...d, x: R - d.width } : how === 'cx' ? { ...d, x: snap((L + R) / 2 - d.width / 2) } : how === 't' ? { ...d, y: T } : how === 'b' ? { ...d, y: B - d.height } : { ...d, y: snap((T + B) / 2 - d.height / 2) };
+    const bs = all.map(box), L = Math.min(...bs.map((b) => b.l)), R = Math.max(...bs.map((b) => b.r)), T = Math.min(...bs.map((b) => b.t)), B = Math.max(...bs.map((b) => b.b)), me = box(d);
+    const dx = how === 'l' ? L - me.l : how === 'r' ? R - me.r : how === 'cx' ? (L + R) / 2 - (me.l + me.r) / 2 : 0;
+    const dy = how === 't' ? T - me.t : how === 'b' ? B - me.b : how === 'cy' ? (T + B) / 2 - (me.t + me.b) / 2 : 0;
+    return { ...d, x: Math.max(0, Math.round(d.x + dx)), y: Math.max(0, Math.round(d.y + dy)) };
   });
   const spread = (axis: 'x' | 'y') => {
     if (chosen.length < 3) return;
-    const sorted = chosen.map(toDraft).sort((a, b) => a[axis] - b[axis]);
-    const size = axis === 'x' ? 'width' : 'height';
-    const first = sorted[0], last = sorted[sorted.length - 1];
-    const total = last[axis] + last[size] - first[axis], used = sorted.reduce((n, d) => n + d[size], 0), gap = (total - used) / (sorted.length - 1);
-    let pos = first[axis]; const at = new Map<number, number>();
-    for (const d of sorted) { at.set(d.id!, snap(pos)); pos += d[size] + gap; }
-    return apply((d) => ({ ...d, [axis]: at.get(d.id!)! }));
+    const lo = axis === 'x' ? 'l' : 't', hi = axis === 'x' ? 'r' : 'b';
+    const sorted = chosen.map(toDraft).map((d) => ({ d, b: box(d) })).sort((a, b) => a.b[lo] - b.b[lo]);
+    const first = sorted[0].b, last = sorted[sorted.length - 1].b;
+    const total = last[hi] - first[lo], used = sorted.reduce((n, o) => n + (o.b[hi] - o.b[lo]), 0), gap = (total - used) / (sorted.length - 1);
+    let pos = first[lo]; const shift = new Map<number, number>();
+    for (const o of sorted) { shift.set(o.d.id!, pos - o.b[lo]); pos += o.b[hi] - o.b[lo] + gap; }
+    return apply((d) => ({ ...d, [axis]: Math.max(0, Math.round(d[axis] + shift.get(d.id!)!)) }));
   };
   const same = (what: 'width' | 'height' | 'both') => apply((d, _i, all) => ({ ...d, ...(what !== 'height' ? { width: all[0].width } : {}), ...(what !== 'width' ? { height: all[0].height } : {}) }));
   const nudge = (dx: number, dy: number) => apply((d) => ({ ...d, x: Math.max(0, d.x + dx), y: Math.max(0, d.y + dy) }));
@@ -141,10 +144,41 @@ export default function FloorEditor() {
     const b = bandRef.current; if (!b) return;
     const p = inCanvas(e); setBand({ x0: b.x0, y0: b.y0, x1: p.x, y1: p.y });
     const l = Math.min(b.x0, p.x), r = Math.max(b.x0, p.x), tp = Math.min(b.y0, p.y), bt = Math.max(b.y0, p.y);
-    const hit = tables.filter((x) => x.x < r && x.x + x.width > l && x.y < bt && x.y + x.height > tp).map((x) => x.id);
+    const hit = tables.filter((x) => { const q = rotBox(x.x, x.y, x.width, x.height, x.rotation); return q.l < r && q.r > l && q.t < bt && q.b > tp; }).map((x) => x.id);
     setIds(Array.from(new Set([...b.add, ...hit]))); setForm(null);
   };
   const bandUp = () => { const b = bandRef.current; bandRef.current = null; setBand(null); if (b) choose(ids); };
+
+  // resize by the borders / corners and turn by the round handle (they turn with the table, so "east" is always the table's own right side)
+  const handle = useRef<{ kind: 'size' | 'turn'; sx: number; sy: number; ox: number; oy: number; id: number; t: FloorTable; cx: number; cy: number } | null>(null);
+  const hDown = (e: React.PointerEvent, tb: FloorTable, kind: 'size' | 'turn', sx = 0, sy = 0) => {
+    e.stopPropagation(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const r = canvas.current!.getBoundingClientRect();
+    handle.current = { kind, sx, sy, ox: e.clientX, oy: e.clientY, id: tb.id, t: tb, cx: r.left + tb.x + tb.width / 2, cy: r.top + tb.y + tb.height / 2 };
+  };
+  const hMove = (e: React.PointerEvent) => {
+    const hd = handle.current; if (!hd) return; e.stopPropagation();
+    const tb = hd.t, th = ((tb.rotation || 0) * Math.PI) / 180, c = Math.cos(th), s = Math.sin(th);
+    if (hd.kind === 'turn') {
+      let deg = (Math.atan2(e.clientY - hd.cy, e.clientX - hd.cx) * 180) / Math.PI + 90;
+      if (!e.altKey) deg = Math.round(deg / 15) * 15;                      // 15° steps; hold Alt for any angle
+      deg = ((Math.round(deg) % 360) + 360) % 360;
+      setLive({ [tb.id]: { x: tb.x, y: tb.y, rotation: deg } }); return;
+    }
+    const dx = e.clientX - hd.ox, dy = e.clientY - hd.oy;
+    const lx = dx * c + dy * s, ly = -dx * s + dy * c;                      // the mouse move in the table's own directions
+    const nw = hd.sx ? Math.max(40, snap(tb.width + hd.sx * lx)) : tb.width, nh = hd.sy ? Math.max(40, snap(tb.height + hd.sy * ly)) : tb.height;
+    const shx = (hd.sx * (nw - tb.width)) / 2, shy = (hd.sy * (nh - tb.height)) / 2;   // the opposite edge stays where it is
+    const ncx = tb.x + tb.width / 2 + shx * c - shy * s, ncy = tb.y + tb.height / 2 + shx * s + shy * c;
+    setLive({ [tb.id]: { x: Math.max(0, Math.round(ncx - nw / 2)), y: Math.max(0, Math.round(ncy - nh / 2)), width: nw, height: nh, rotation: tb.rotation || 0 } });
+  };
+  const hUp = async (e: React.PointerEvent) => {
+    const hd = handle.current; handle.current = null; if (!hd) return; e.stopPropagation();
+    const v = live[hd.id]; setLive({});
+    if (!v) return;
+    const d = { ...toDraft(hd.t), x: v.x, y: v.y, width: v.width ?? hd.t.width, height: v.height ?? hd.t.height, rotation: v.rotation ?? (hd.t.rotation || 0) };
+    try { await tablesApi.update(hd.id, body(d)); await reload(); setForm((f) => (f && f.id === hd.id ? { ...f, x: d.x, y: d.y, width: d.width, height: d.height, rotation: d.rotation } : f)); } catch (er) { fail(er); }
+  };
 
   // keyboard: arrows move the group by one grid step, Delete removes it, Ctrl+A selects all, Esc clears
   useEffect(() => {
@@ -160,8 +194,9 @@ export default function FloorEditor() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   });
 
-  const w = Math.max(700, ...tables.map((x) => x.x + x.width)) + 80;
-  const h = Math.max(420, ...tables.map((x) => x.y + x.height)) + 80;
+  const boxes = tables.map((x) => rotBox(x.x, x.y, x.width, x.height, x.rotation));
+  const w = Math.max(700, ...boxes.map((b) => b.r)) + 80;
+  const h = Math.max(420, ...boxes.map((b) => b.b)) + 80;
   const input = 'w-full min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100';
   const lab = 'block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1';
   const tool = 'min-h-[40px] min-w-[40px] px-2 grid place-items-center rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700';
@@ -198,13 +233,28 @@ export default function FloorEditor() {
               <div ref={canvas} className="relative select-none" style={{ width: w, height: h, touchAction: 'none', backgroundImage: 'radial-gradient(circle, rgba(120,120,120,.35) 1px, transparent 1px)', backgroundSize: `${GRID * 2}px ${GRID * 2}px` }}
                 onPointerDown={bandDown} onPointerMove={bandMove} onPointerUp={bandUp} onPointerCancel={bandUp}>
                 {tables.map((tb) => {
-                  const p = live[tb.id], on = ids.includes(tb.id), sn = tb.kind === 'snooker';
+                  const p = live[tb.id], on = ids.includes(tb.id), sn = tb.kind === 'snooker', single = on && ids.length === 1;
+                  const W = p?.width ?? tb.width, H = p?.height ?? tb.height, R = p?.rotation ?? (tb.rotation || 0);
+                  const dot = 'absolute w-4 h-4 rounded-full bg-white border-2 border-brand-500 shadow';
+                  const hs: [string, number, number, string][] = [['nw', -1, -1, 'left-0 top-0 cursor-nwse-resize'], ['n', 0, -1, 'left-1/2 top-0 cursor-ns-resize'], ['ne', 1, -1, 'left-full top-0 cursor-nesw-resize'], ['e', 1, 0, 'left-full top-1/2 cursor-ew-resize'],
+                    ['se', 1, 1, 'left-full top-full cursor-nwse-resize'], ['s', 0, 1, 'left-1/2 top-full cursor-ns-resize'], ['sw', -1, 1, 'left-0 top-full cursor-nesw-resize'], ['w', -1, 0, 'left-0 top-1/2 cursor-ew-resize']];
                   return (
                     <div key={tb.id} onPointerDown={(e) => onDown(e, tb)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-                      style={{ left: p?.x ?? tb.x, top: p?.y ?? tb.y, width: tb.width, height: tb.height, touchAction: 'none' }}
-                      className={`absolute select-none cursor-move flex flex-col items-center justify-center text-center border-4 shadow-sm ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'} ${sn ? 'bg-emerald-700 border-amber-900 text-white' : 'bg-white dark:bg-gray-800 border-gray-400 text-gray-800 dark:text-gray-100'} ${on ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}>
-                      <span className="text-lg font-extrabold leading-none">{sn ? '🎱 ' : ''}{on && form?.id === tb.id ? form.label : tb.label}</span>
-                      <span className="text-[11px] opacity-80 mt-1">{sn ? `${tb.hourlyRate}/h${tb.lightWhere ? ' 💡' : ''}` : `👤 ${tb.capacity}`}</span>
+                      style={{ left: p?.x ?? tb.x, top: p?.y ?? tb.y, width: W, height: H, touchAction: 'none', transform: R ? `rotate(${R}deg)` : undefined }}
+                      className={`absolute select-none cursor-move border-4 shadow-sm ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'} ${sn ? 'bg-emerald-700 border-amber-900 text-white' : 'bg-white dark:bg-gray-800 border-gray-400 text-gray-800 dark:text-gray-100'} ${on ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none" style={{ transform: R ? `rotate(${-R}deg)` : undefined }}>
+                        <span className="text-lg font-extrabold leading-none">{sn ? '🎱 ' : ''}{on && form?.id === tb.id ? form.label : tb.label}</span>
+                        <span className="text-[11px] opacity-80 mt-1">{sn ? `${tb.hourlyRate}/h${tb.lightWhere ? ' 💡' : ''}` : `👤 ${tb.capacity}`}</span>
+                      </div>
+                      {single && (<>
+                        {hs.map(([k, sx, sy, pos]) => (
+                          <div key={k} className={`${dot} ${pos} -translate-x-1/2 -translate-y-1/2`} style={{ touchAction: 'none' }} aria-label={t('floor.resize')}
+                            onPointerDown={(e) => hDown(e, tb, 'size', sx, sy)} onPointerMove={hMove} onPointerUp={hUp} onPointerCancel={hUp} />
+                        ))}
+                        <div className="absolute left-1/2 -top-9 -translate-x-1/2 w-px h-5 bg-brand-500 pointer-events-none" />
+                        <div className={`${dot} left-1/2 -top-[44px] -translate-x-1/2 !w-5 !h-5 !bg-brand-500 !border-white cursor-grab grid place-items-center`} style={{ touchAction: 'none' }} aria-label={t('floor.turn')}
+                          onPointerDown={(e) => hDown(e, tb, 'turn')} onPointerMove={hMove} onPointerUp={hUp} onPointerCancel={hUp}><RotateCw className="w-3 h-3 text-white" /></div>
+                      </>)}
                     </div>
                   );
                 })}
@@ -250,9 +300,10 @@ export default function FloorEditor() {
                   <div><label className={lab}>{t('floor.seats')}</label><input className={input} type="number" min={0} value={form.capacity} onChange={(e) => set({ capacity: Number(e.target.value) })} /></div>
                   <div><label className={lab}>{t('floor.width')}</label><input className={input} type="number" min={40} step={10} value={form.width} onChange={(e) => set({ width: Number(e.target.value) })} /></div>
                   <div><label className={lab}>{t('floor.height')}</label><input className={input} type="number" min={40} step={10} value={form.height} onChange={(e) => set({ height: Number(e.target.value) })} /></div>
+                  <div className="col-span-2"><label className={lab}>{t('floor.angle')}</label><input className={input} type="number" min={0} max={359} step={15} value={form.rotation} onChange={(e) => set({ rotation: ((Math.round(Number(e.target.value)) % 360) + 360) % 360 })} /></div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => set({ width: form.height, height: form.width })} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-sm flex items-center gap-1 text-gray-700 dark:text-gray-200"><RotateCw className="w-4 h-4" />{t('floor.rotate')}</button>
+                  <button type="button" onClick={() => set({ rotation: (form.rotation + 90) % 360 })} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-sm flex items-center gap-1 text-gray-700 dark:text-gray-200"><RotateCw className="w-4 h-4" />{t('floor.rotate')}</button>
                   {form.kind === 'regular' && (['rect', 'circle'] as const).map((s) => (
                     <button key={s} type="button" onClick={() => set({ shape: s })} className={`min-h-[40px] px-3 rounded-lg border text-sm ${form.shape === s ? 'bg-gray-900 text-white border-gray-900 dark:bg-gray-100 dark:text-gray-900' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{t(s === 'rect' ? 'floor.shapeRect' : 'floor.shapeCircle')}</button>
                   ))}
