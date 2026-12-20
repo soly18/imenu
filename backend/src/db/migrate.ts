@@ -691,6 +691,31 @@ async function upgrades(conn: any) {
     INDEX idx_ts_table (table_id, ended_at),
     INDEX idx_ts_order (order_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  // Price lists for snooker tables: a rate per range of hours on chosen days of the week; copied, edited and attached to tables
+  await conn.execute(`CREATE TABLE IF NOT EXISTS snooker_pricelists (
+    id        INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id INT NOT NULL,
+    name      VARCHAR(80) NOT NULL,
+    INDEX idx_spl_branch (branch_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS snooker_price_rows (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    pricelist_id INT NOT NULL,
+    days         VARCHAR(7) NOT NULL,          -- digits 0..6, 0 = Sunday
+    from_min     INT NOT NULL,                 -- minutes after midnight
+    to_min       INT NOT NULL,                 -- to <= from means "past midnight"
+    hourly_rate  DECIMAL(8,2) NOT NULL,
+    INDEX idx_spr_list (pricelist_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  if (!(await columnExists(conn, 'tables', 'pricelist_id'))) { await conn.execute('ALTER TABLE tables ADD COLUMN pricelist_id INT NULL'); console.log('  ↑ tables.pricelist_id added'); }
+  // A game can be suspended: the clock (and the price) stops until it is resumed
+  await conn.execute(`CREATE TABLE IF NOT EXISTS table_session_pauses (
+    id         INT AUTO_INCREMENT PRIMARY KEY,
+    session_id INT NOT NULL,
+    started_at DATETIME NOT NULL,
+    ended_at   DATETIME NULL,
+    INDEX idx_tsp_session (session_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS light_settings (
     branch_id  INT NOT NULL PRIMARY KEY,
     enabled    TINYINT(1) NOT NULL DEFAULT 0,

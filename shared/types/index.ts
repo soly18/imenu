@@ -343,8 +343,11 @@ export interface TableOrderInfo {
 export interface FloorTable {
   id: number; label: string; shape: 'rect' | 'circle';
   x: number; y: number; width: number; height: number; capacity: number;
-  kind?: 'regular' | 'snooker' | 'decor'; deco?: string | null; color?: string | null; hourlyRate?: number; lightWhere?: string | null; lightOn?: boolean; stepMin?: number; minMin?: number; rotation?: number;
+  kind?: 'regular' | 'snooker' | 'decor'; deco?: string | null; color?: string | null; hourlyRate?: number; lightWhere?: string | null; lightOn?: boolean; pricelistId?: number | null; stepMin?: number; minMin?: number; rotation?: number;
   order: TableOrderInfo | null;
-  session?: { id: number; orderId: number; seconds: number; minutes: number; amount: number; rate: number } | null;
+  session?: { id: number; orderId: number; seconds: number; minutes: number; amount: number; rate: number; rateNow: number; paused: boolean } | null;
 }
 export interface FloorPlanWithOrders { id: number; name: string; bgColor?: string | null; pattern?: string; tables: FloorTable[]; }
+
+export interface SnookerPriceRow { days: string; from: string; to: string; rate: number }
+export interface SnookerPricelist { id: number; name: string; rows: SnookerPriceRow[] }

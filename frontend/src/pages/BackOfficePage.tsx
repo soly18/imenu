@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import SnookerPricelists from '@/components/backoffice/SnookerPricelists';
 import FloorEditor from '@/components/backoffice/FloorEditor';
 import MenuEditor from '@/components/backoffice/MenuEditor';
 import TipSettingsEditor from '@/components/backoffice/TipSettingsEditor';
@@ -27,6 +28,7 @@ const SECTIONS: { key: string; icon: LucideIcon }[] = [
 export default function BackOfficePage() {
   const { t } = useTranslation();
   const [active, setActive] = useState<string>('items');
+  const [tab, setTab] = useState<'plan' | 'prices'>('plan');
 
   return (
     <div className="flex flex-col md:flex-row h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)]">
@@ -56,7 +58,7 @@ export default function BackOfficePage() {
         {(active === 'items' || active === 'groups') ? <MenuEditor key={active} mode={active} /> :
         active === 'options' ? <ChoiceGroupsEditor /> :
         active === 'employees' ? <EmployeesEditor /> :
-        active === 'tables' ? <FloorEditor /> :
+        active === 'tables' ? <><div className="flex gap-2 mb-4">{(['plan', 'prices'] as const).map((k) => <button key={k} onClick={() => setTab(k)} className={`min-h-[44px] px-5 rounded-xl font-bold ${tab === k ? 'bg-brand-500 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600'}`}>{k === 'plan' ? t('floor.tabPlan') : `🎱 ${t('floor.tabPrices')}`}</button>)}</div>{tab === 'plan' ? <FloorEditor /> : <SnookerPricelists />}</> :
         active === 'discounts' ? <DiscountsEditor /> :
         active === 'printers' ? <PrintersEditor /> :
         active === 'documents' ? <DocumentsEditor /> :

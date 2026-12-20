@@ -12,7 +12,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
   const [tables]: any = await pool.execute(
     `SELECT t.id, t.floor_plan_id AS floorPlanId, t.label, t.shape, t.pos_x AS x, t.pos_y AS y,
             t.width, t.height, t.capacity, t.kind, t.hourly_rate AS hourlyRate, t.light_where AS lightWhere, t.light_on AS lightOn,
-            t.step_min AS stepMin, t.min_min AS minMin, t.rotation, t.deco, t.color
+            t.step_min AS stepMin, t.min_min AS minMin, t.pricelist_id AS pricelistId, t.rotation, t.deco, t.color
      FROM tables t JOIN floor_plans f ON f.id = t.floor_plan_id
      WHERE f.branch_id = ? AND t.is_active = 1 ORDER BY t.id`, [branchId]);
   // the newest open/sent order of each table; "orderCount" > 1 means a split / extra order
@@ -24,11 +24,8 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
      WHERE o.branch_id = ? AND o.table_id IS NOT NULL AND o.status IN ('open','sent')
      ORDER BY o.opened_at DESC`, [branchId]);
 
-  const [sess]: any = await pool.execute(
-    `SELECT s.id, s.table_id AS tableId, s.order_id AS orderId, s.hourly_rate AS rate, s.step_min AS stepMin, s.min_min AS minMin, TIMESTAMPDIFF(SECOND, s.started_at, NOW()) AS seconds
-     FROM table_sessions s WHERE s.branch_id = ? AND s.ended_at IS NULL`, [branchId]);
-  const { billableMinutes, sessionAmount } = await import('../services/tableSessions');
-  const running = new Map<number, any>(sess.map((x: any) => { const m = billableMinutes(Number(x.seconds), x.stepMin, x.minMin); return [x.tableId, { id: x.id, orderId: x.orderId, seconds: Number(x.seconds), minutes: m, amount: sessionAmount(m, Number(x.rate)), rate: Number(x.rate) }]; }));
+  const { runningSessions } = await import('../services/tableSessions');
+  const running = new Map<number, any>((await runningSessions(branchId)).map((x: any) => [x.tableId, x]));
 
   const byTable = new Map<number, any>();
   for (const o of orders) {
@@ -90,17 +87,18 @@ function tableBody(b: any) {
     if (b.deco === 'text' && !label) return null;
     const color = b?.color && /^#[0-9a-fA-F]{6}$/.test(b.color) ? b.color : null;
     return { label, kind, deco: b.deco as string, color, shape: 'rect' as const, x: int(b?.x, 0, 0, 5000), y: int(b?.y, 0, 0, 5000), width: int(b?.width, 40, 10, 1600), height: int(b?.height, 40, 10, 1600),
-      capacity: 0, rate: 0, where: null, stepMin: 1, minMin: 0, rotation: ((int(b?.rotation, 0, -3600, 3600) % 360) + 360) % 360 };
+      capacity: 0, pricelistId: null as number | null, rate: 0, where: null, stepMin: 1, minMin: 0, rotation: ((int(b?.rotation, 0, -3600, 3600) % 360) + 360) % 360 };
   }
   if (!label) return null;
   const rate = Math.round(Number(b?.hourlyRate ?? 0) * 100) / 100;
-  if (kind === 'snooker' && !(rate > 0 && rate < 100000)) return null;
+  const pricelistId = kind === 'snooker' && Number(b?.pricelistId) > 0 ? Math.floor(Number(b.pricelistId)) : null;
+  if (kind === 'snooker' && !((rate > 0 || pricelistId) && rate >= 0 && rate < 100000)) return null;     // a flat rate, or a price list
   const where = b?.lightWhere ? String(b.lightWhere).trim().slice(0, 20) : null;
   if (where && !/^[\d#]+$/.test(where)) return null;
   return {
     label, kind, deco: null as string | null, color: null as string | null, shape: b?.shape === 'circle' && kind !== 'snooker' ? 'circle' : 'rect',
     x: int(b?.x, 0, 0, 5000), y: int(b?.y, 0, 0, 5000), width: int(b?.width, 96, 40, 800), height: int(b?.height, 96, 40, 800),
-    capacity: int(b?.capacity, 4, 0, 99), rate: kind === 'snooker' ? rate : 0, where: kind === 'snooker' ? where : null,
+    capacity: int(b?.capacity, 4, 0, 99), pricelistId, rate: kind === 'snooker' ? rate : 0, where: kind === 'snooker' ? where : null,
     stepMin: [1, 5, 10, 15, 30, 60].includes(Number(b?.stepMin)) ? Number(b.stepMin) : 1, minMin: int(b?.minMin, 0, 0, 600), rotation: ((int(b?.rotation, 0, -3600, 3600) % 360) + 360) % 360,
   };
 }
@@ -112,8 +110,8 @@ router.post('/', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const [p]: any = await pool.execute('SELECT id FROM floor_plans WHERE id = ? AND branch_id = ? AND is_active = 1', [req.body?.floorPlanId, req.user!.branchId]);
   if (!p.length) return res.status(404).json({ code: 'NOT_FOUND' });
   const [r]: any = await pool.execute(
-    `INSERT INTO tables (floor_plan_id, label, shape, pos_x, pos_y, width, height, capacity, kind, hourly_rate, light_where, step_min, min_min, rotation, deco, color) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [p[0].id, d.label, d.shape, d.x, d.y, d.width, d.height, d.capacity, d.kind, d.rate, d.where, d.stepMin, d.minMin, d.rotation, d.deco, d.color]);
+    `INSERT INTO tables (floor_plan_id, label, shape, pos_x, pos_y, width, height, capacity, kind, hourly_rate, light_where, step_min, min_min, rotation, deco, color, pricelist_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [p[0].id, d.label, d.shape, d.x, d.y, d.width, d.height, d.capacity, d.kind, d.rate, d.where, d.stepMin, d.minMin, d.rotation, d.deco, d.color, d.pricelistId]);
   return res.status(201).json({ id: r.insertId });
 });
 
@@ -129,8 +127,8 @@ router.put('/:id', authenticate, MGR, async (req: AuthRequest, res: Response) =>
     if (run.length) return res.status(409).json({ code: 'TABLE_IN_USE' });
   }
   await pool.execute(
-    `UPDATE tables SET label=?, shape=?, pos_x=?, pos_y=?, width=?, height=?, capacity=?, kind=?, hourly_rate=?, light_where=?, step_min=?, min_min=?, rotation=?, deco=?, color=? WHERE id=?`,
-    [d.label, d.shape, d.x, d.y, d.width, d.height, d.capacity, d.kind, d.rate, d.where, d.stepMin, d.minMin, d.rotation, d.deco, d.color, req.params.id]);
+    `UPDATE tables SET label=?, shape=?, pos_x=?, pos_y=?, width=?, height=?, capacity=?, kind=?, hourly_rate=?, light_where=?, step_min=?, min_min=?, rotation=?, deco=?, color=?, pricelist_id=? WHERE id=?`,
+    [d.label, d.shape, d.x, d.y, d.width, d.height, d.capacity, d.kind, d.rate, d.where, d.stepMin, d.minMin, d.rotation, d.deco, d.color, d.pricelistId, req.params.id]);
   return res.json({ success: true });
 });
 

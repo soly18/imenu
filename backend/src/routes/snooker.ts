@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
-import { getLight, setTableLight, stopSession, billableMinutes, sessionAmount } from '../services/tableSessions';
+import { getLight, setTableLight, stopSession, runningSessions } from '../services/tableSessions';
 import { ownCommand, lightCommand } from '../services/openwebnet';
 
 const router = Router();
@@ -41,7 +41,7 @@ router.post('/light/test', authenticate, MGR, async (req: AuthRequest, res: Resp
 
 async function tableOf(branchId: number, id: any) {
   const [[t]]: any = await pool.execute(
-    `SELECT t.id, t.label, t.kind, t.hourly_rate AS rate, t.step_min AS stepMin, t.min_min AS minMin FROM tables t JOIN floor_plans f ON f.id = t.floor_plan_id
+    `SELECT t.id, t.label, t.kind, t.hourly_rate AS rate, t.step_min AS stepMin, t.min_min AS minMin, t.pricelist_id AS pl FROM tables t JOIN floor_plans f ON f.id = t.floor_plan_id
      WHERE t.id = ? AND f.branch_id = ? AND t.is_active = 1`, [id, branchId]);
   return t || null;
 }
@@ -51,7 +51,7 @@ router.post('/start', authenticate, async (req: AuthRequest, res: Response) => {
   const branchId = req.user!.branchId;
   const t = await tableOf(branchId, req.body?.tableId);
   if (!t || t.kind !== 'snooker') return res.status(404).json({ code: 'NOT_A_SNOOKER_TABLE' });
-  if (!(Number(t.rate) > 0)) return res.status(400).json({ code: 'NO_RATE' });
+  if (!(Number(t.rate) > 0) && !t.pl) return res.status(400).json({ code: 'NO_RATE' });
   const [o]: any = await pool.execute("SELECT id FROM orders WHERE id = ? AND table_id = ? AND branch_id = ? AND status IN ('open','sent')", [req.body?.orderId, t.id, branchId]);
   if (!o.length) return res.status(409).json({ code: 'NO_ORDER' });
   const [run]: any = await pool.execute('SELECT id FROM table_sessions WHERE table_id = ? AND ended_at IS NULL', [t.id]);
@@ -81,12 +81,96 @@ router.post('/light/:tableId', authenticate, async (req: AuthRequest, res: Respo
   return res.json(await setTableLight(req.user!.branchId, t.id, req.body?.on !== false));
 });
 
+// POST /api/snooker/pause { tableId } — suspend the game: the clock and the price stop, the light goes off (when it follows the game)
+router.post('/pause', authenticate, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId;
+  const t = await tableOf(branchId, req.body?.tableId);
+  if (!t) return res.status(404).json({ code: 'NOT_FOUND' });
+  const [[s]]: any = await pool.execute('SELECT id FROM table_sessions WHERE table_id = ? AND ended_at IS NULL LIMIT 1', [t.id]);
+  if (!s) return res.status(409).json({ code: 'NOT_RUNNING' });
+  const [open]: any = await pool.execute('SELECT id FROM table_session_pauses WHERE session_id = ? AND ended_at IS NULL', [s.id]);
+  if (open.length) return res.status(409).json({ code: 'ALREADY_PAUSED' });
+  await pool.execute('INSERT INTO table_session_pauses (session_id, started_at) VALUES (?, NOW())', [s.id]);
+  const cfg = await getLight(branchId);
+  return res.json({ light: cfg.autoLight ? await setTableLight(branchId, t.id, false) : { ok: true, skipped: true } });
+});
+
+// POST /api/snooker/resume { tableId } — the clock runs again, the light goes on
+router.post('/resume', authenticate, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId;
+  const t = await tableOf(branchId, req.body?.tableId);
+  if (!t) return res.status(404).json({ code: 'NOT_FOUND' });
+  const [[s]]: any = await pool.execute('SELECT id FROM table_sessions WHERE table_id = ? AND ended_at IS NULL LIMIT 1', [t.id]);
+  if (!s) return res.status(409).json({ code: 'NOT_RUNNING' });
+  await pool.execute('UPDATE table_session_pauses SET ended_at = NOW() WHERE session_id = ? AND ended_at IS NULL', [s.id]);
+  const cfg = await getLight(branchId);
+  return res.json({ light: cfg.autoLight ? await setTableLight(branchId, t.id, true) : { ok: true, skipped: true } });
+});
+
 // GET /api/snooker/running — every running table with the time and price so far
-router.get('/running', authenticate, async (req: AuthRequest, res: Response) => {
-  const [rows]: any = await pool.execute(
-    `SELECT s.id, s.table_id AS tableId, s.order_id AS orderId, s.hourly_rate AS rate, s.step_min AS stepMin, s.min_min AS minMin, TIMESTAMPDIFF(SECOND, s.started_at, NOW()) AS secs
-     FROM table_sessions s WHERE s.branch_id = ? AND s.ended_at IS NULL`, [req.user!.branchId]);
-  return res.json(rows.map((s: any) => { const m = billableMinutes(Number(s.secs), s.stepMin, s.minMin); return { ...s, rate: Number(s.rate), seconds: Number(s.secs), minutes: m, amount: sessionAmount(m, Number(s.rate)) }; }));
+router.get('/running', authenticate, async (req: AuthRequest, res: Response) => res.json(await runningSessions(req.user!.branchId)));
+
+// ── Price lists ────────────────────────────────────────────────────────────
+const hm = (v: any) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v ?? '')); if (!m) return null; const n = Number(m[1]) * 60 + Number(m[2]); return Number(m[1]) <= 24 && Number(m[2]) < 60 && n <= 1440 ? n : null; };
+const fmt = (n: number) => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+function cleanRows(raw: any): { days: string; from: number; to: number; rate: number }[] | null {
+  if (!Array.isArray(raw) || raw.length > 100) return null;
+  const out = [];
+  for (const r of raw) {
+    const days = [...new Set(String(r?.days ?? '').split('').filter((c) => /[0-6]/.test(c)))].sort().join('');
+    const from = hm(r?.from), to = hm(r?.to), rate = Math.round(Number(r?.rate) * 100) / 100;
+    if (!days || from == null || to == null || from === to && !(from === 0) || !(rate >= 0 && rate < 100000)) return null;
+    out.push({ days, from, to: to === 0 && from > 0 ? 1440 : to, rate });       // "until 00:00" means until the end of the day
+  }
+  return out;
+}
+async function loadList(branchId: number, id: number) {
+  const [[l]]: any = await pool.execute('SELECT id, name FROM snooker_pricelists WHERE id = ? AND branch_id = ?', [id, branchId]);
+  if (!l) return null;
+  const [rows]: any = await pool.execute('SELECT days, from_min AS f, to_min AS t, hourly_rate AS rate FROM snooker_price_rows WHERE pricelist_id = ? ORDER BY id', [id]);
+  return { id: l.id, name: l.name, rows: rows.map((r: any) => ({ days: r.days, from: fmt(Number(r.f)), to: Number(r.t) >= 1440 ? '24:00' : fmt(Number(r.t)), rate: Number(r.rate) })) };
+}
+async function saveRows(id: number, rows: { days: string; from: number; to: number; rate: number }[]) {
+  await pool.execute('DELETE FROM snooker_price_rows WHERE pricelist_id = ?', [id]);
+  for (const r of rows) await pool.execute('INSERT INTO snooker_price_rows (pricelist_id, days, from_min, to_min, hourly_rate) VALUES (?,?,?,?,?)', [id, r.days, r.from, r.to, r.rate]);
+}
+
+router.get('/pricelists', authenticate, async (req: AuthRequest, res: Response) => {
+  const [ls]: any = await pool.execute('SELECT id FROM snooker_pricelists WHERE branch_id = ? ORDER BY name', [req.user!.branchId]);
+  const out = []; for (const l of ls) out.push(await loadList(req.user!.branchId, l.id));
+  return res.json(out);
+});
+
+// POST /api/snooker/pricelists { name, copyFrom? } — a new list, optionally a copy of another one
+router.post('/pricelists', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const name = String(req.body?.name ?? '').trim().slice(0, 80);
+  if (!name) return res.status(400).json({ code: 'BAD_INPUT' });
+  let rows: any[] = [];
+  if (req.body?.copyFrom) { const src = await loadList(req.user!.branchId, Number(req.body.copyFrom)); if (!src) return res.status(404).json({ code: 'NOT_FOUND' }); rows = cleanRows(src.rows) || []; }
+  const [r]: any = await pool.execute('INSERT INTO snooker_pricelists (branch_id, name) VALUES (?,?)', [req.user!.branchId, name]);
+  await saveRows(r.insertId, rows);
+  return res.status(201).json(await loadList(req.user!.branchId, r.insertId));
+});
+
+// PUT /api/snooker/pricelists/:id { name, rows: [{ days: "0123456", from: "18:00", to: "24:00", rate }] }
+router.put('/pricelists/:id', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const name = String(req.body?.name ?? '').trim().slice(0, 80), rows = cleanRows(req.body?.rows);
+  if (!name || !rows) return res.status(400).json({ code: 'BAD_INPUT' });
+  if (!(await loadList(req.user!.branchId, Number(req.params.id)))) return res.status(404).json({ code: 'NOT_FOUND' });
+  await pool.execute('UPDATE snooker_pricelists SET name = ? WHERE id = ?', [name, req.params.id]);
+  await saveRows(Number(req.params.id), rows);
+  return res.json(await loadList(req.user!.branchId, Number(req.params.id)));
+});
+
+// DELETE /api/snooker/pricelists/:id — tables that used it go back to their flat rate
+router.delete('/pricelists/:id', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  if (!(await loadList(req.user!.branchId, Number(req.params.id)))) return res.status(404).json({ code: 'NOT_FOUND' });
+  const [use]: any = await pool.execute('SELECT t.id FROM tables t JOIN table_sessions s ON s.table_id = t.id AND s.ended_at IS NULL WHERE t.pricelist_id = ?', [req.params.id]);
+  if (use.length) return res.status(409).json({ code: 'IN_USE' });
+  await pool.execute('UPDATE tables SET pricelist_id = NULL WHERE pricelist_id = ?', [req.params.id]);
+  await pool.execute('DELETE FROM snooker_price_rows WHERE pricelist_id = ?', [req.params.id]);
+  await pool.execute('DELETE FROM snooker_pricelists WHERE id = ?', [req.params.id]);
+  return res.json({ success: true });
 });
 
 export default router;

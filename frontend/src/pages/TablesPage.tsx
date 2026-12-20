@@ -81,7 +81,7 @@ export default function TablesPage() {
     if (tb.kind === 'snooker') { const ss = tb.session; return (<>
       <span className="text-xl font-extrabold leading-none">🎱 {tb.label}</span>
       {ss ? (<>
-        <span className="text-lg font-extrabold tabular-nums mt-1">{clock(ss.seconds + (Date.now() - dataUpdatedAt) / 1000)}</span>
+        <span className="text-lg font-extrabold tabular-nums mt-1">{ss.paused ? '⏸ ' : ''}{clock(ss.seconds + (ss.paused ? 0 : (Date.now() - dataUpdatedAt) / 1000))}</span>
         <span className="text-xs font-bold tabular-nums">{fmtMoney(ss.amount, lng, t('common.currency'))}</span>
       </>) : <span className="text-[11px] opacity-80 mt-1">{fmtMoney(tb.hourlyRate || 0, lng, t('common.currency'))}/{t('floor.hour')}{o ? ` · ${fmtMoney(o.total, lng, t('common.currency'))}` : ''}</span>}
       {tb.lightWhere && <span className="text-[11px]">{tb.lightOn ? '💡' : ''}</span>}

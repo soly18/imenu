@@ -1,7 +1,7 @@
 import api, { platform } from './client';
 import type {
   LoginRequest, LoginResponse, DashboardKPIs, MenuGroup, MenuItem, Order,
-  PaymentMethod, OrderBoardItem, FloorPlanWithOrders, EodReport, EodStatus, ZReportListItem, TipSettings,
+  PaymentMethod, SnookerPriceRow, SnookerPricelist, OrderBoardItem, FloorPlanWithOrders, EodReport, EodStatus, ZReportListItem, TipSettings,
 } from '@imenu25/shared';
 
 // ── Auth ──────────────────────────────────────────────────────
@@ -277,6 +277,12 @@ export const snookerApi = {
   testLight: (where: string, on: boolean) => api.post<{ ok: boolean; error: string | null }>('/snooker/light/test', { where, on }).then(r => r.data),
   start: (tableId: number, orderId: number) => api.post<{ id: number; light: { ok: boolean; error?: string; skipped?: boolean } }>('/snooker/start', { tableId, orderId }).then(r => r.data),
   stop: (tableId: number) => api.post<{ minutes: number; amount: number; orderId: number; light: { ok: boolean; error?: string; skipped?: boolean } }>('/snooker/stop', { tableId }).then(r => r.data),
+  pause: (tableId: number) => api.post<{ light: { ok: boolean; error?: string; skipped?: boolean } }>('/snooker/pause', { tableId }).then(r => r.data),
+  resume: (tableId: number) => api.post<{ light: { ok: boolean; error?: string; skipped?: boolean } }>('/snooker/resume', { tableId }).then(r => r.data),
+  pricelists: () => api.get<SnookerPricelist[]>('/snooker/pricelists').then(r => r.data),
+  createPricelist: (name: string, copyFrom?: number) => api.post<SnookerPricelist>('/snooker/pricelists', { name, copyFrom }).then(r => r.data),
+  savePricelist: (id: number, b: { name: string; rows: SnookerPriceRow[] }) => api.put<SnookerPricelist>(`/snooker/pricelists/${id}`, b).then(r => r.data),
+  deletePricelist: (id: number) => api.delete(`/snooker/pricelists/${id}`).then(r => r.data),
   running: () => api.get<any[]>('/snooker/running').then(r => r.data),
   setLight: (tableId: number, on: boolean) => api.post<{ ok: boolean; error?: string; skipped?: boolean }>(`/snooker/light/${tableId}`, { on }).then(r => r.data),
 };

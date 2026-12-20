@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { Lightbulb, LightbulbOff, Play, Square } from 'lucide-react';
+import { Lightbulb, Pause, Play, Square } from 'lucide-react';
 import { snookerApi, tablesApi } from '@/api';
 import { fmtMoney } from '@/utils/format';
 
@@ -21,9 +21,10 @@ export default function SnookerBar({ tableId, orderId, onBilled }: { tableId: nu
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
   useEffect(() => { if (!sure) return; const to = setTimeout(() => setSure(false), 4000); return () => clearTimeout(to); }, [sure]);
   if (!table || table.kind !== 'snooker') return null;
-  const s = table.session, rate = table.hourlyRate || 0;
-  const secs = s ? s.seconds + (Date.now() - dataUpdatedAt) / 1000 : 0;
-  const mins = s ? Math.max(Math.ceil(secs / 60), table.minMin || 0, 1) : 0;
+  const s = table.session;
+  const live = s && !s.paused ? (Date.now() - dataUpdatedAt) / 1000 : 0;         // the clock and the price only run while the game is not suspended
+  const secs = s ? s.seconds + live : 0;
+  const price = s ? Math.round((s.amount + live / 3600 * s.rateNow) * 100) / 100 : 0;
   const money = (n: number) => fmtMoney(n, i18n.language, t('common.currency'));
   const lightMsg = (l?: { ok: boolean; error?: string }) => { if (l && !l.ok) toast.error(`${t('floor.lightFailed')}${l.error ? `: ${l.error}` : ''}`, { duration: 6000 }); };
   const run = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); try { await f(); } catch (e: any) { toast.error(e?.response?.data?.code === 'NO_RATE' ? t('floor.noRate') : t('common.error')); } finally { setBusy(false); qc.invalidateQueries({ queryKey: ['tables'] }); } };
@@ -34,21 +35,23 @@ export default function SnookerBar({ tableId, orderId, onBilled }: { tableId: nu
     toast.success(`${Math.floor(r.minutes / 60)}:${String(r.minutes % 60).padStart(2, '0')} h · ${money(r.amount)}`);
     onBilled();
   });
-  const toggleLight = () => run(async () => { const r = await snookerApi.setLight(tableId, !table.lightOn); if (r.skipped) toast.error(t('floor.lightSetup')); else lightMsg(r); });
+  const togglePause = () => run(async () => { const r = s!.paused ? await snookerApi.resume(tableId) : await snookerApi.pause(tableId); lightMsg(r.light); });
+  const toggleLight = () => run(async () => { if (!table.lightWhere) { toast.error(t('floor.lightNoAddr'), { duration: 6000 }); return; } const r = await snookerApi.setLight(tableId, !table.lightOn); if (r.skipped) toast.error(t('floor.lightSetup')); else lightMsg(r); });
 
+  const rateTxt = s ? s.rateNow : table.hourlyRate || 0;
   return (
-    <div className="flex items-center gap-3 px-3 py-2 bg-emerald-700 text-white flex-wrap">
-      <span className="font-bold">🎱 {table.label} · {money(rate)}/{t('floor.hour')}</span>
+    <div className={`flex items-center gap-3 px-3 py-2 text-white flex-wrap ${s?.paused ? 'bg-amber-700' : 'bg-emerald-700'}`}>
+      <span className="font-bold">🎱 {table.label}{rateTxt ? ` · ${money(rateTxt)}/${t('floor.hour')}` : ''}</span>
       {s ? (
-        <span className="flex items-baseline gap-3 tabular-nums"><span className="text-2xl font-extrabold">{clock(secs)}</span><span className="text-lg font-bold">{money(Math.round(mins / 60 * rate * 100) / 100)}</span></span>
+        <span className="flex items-baseline gap-3 tabular-nums"><span className="text-2xl font-extrabold">{clock(secs)}</span><span className="text-lg font-bold">{money(price)}</span>{s.paused && <span className="text-sm font-bold bg-white/25 rounded-full px-2">⏸ {t('floor.paused')}</span>}</span>
       ) : <span className="opacity-80 text-sm">{t('floor.notRunning')}</span>}
       <span className="flex-1" />
-      {table.lightWhere && (
-        <button disabled={busy} onClick={toggleLight} title={table.lightOn ? t('floor.lightOff') : t('floor.lightOn')} aria-label={table.lightOn ? t('floor.lightOff') : t('floor.lightOn')}
-          className={`min-w-[48px] min-h-[48px] rounded-xl grid place-items-center disabled:opacity-50 ${table.lightOn ? 'bg-amber-400 text-gray-900' : 'bg-white/20 text-white'}`}>
-          {table.lightOn ? <Lightbulb className="w-6 h-6" /> : <LightbulbOff className="w-6 h-6" />}
-        </button>
-      )}
+      {/* the light: red = on, green = off */}
+      <button disabled={busy} onClick={toggleLight} title={`${t('floor.light')}: ${table.lightOn ? t('floor.lightOn') : t('floor.lightOff')}`} aria-label={`${t('floor.light')}: ${table.lightOn ? t('floor.lightOn') : t('floor.lightOff')}`} aria-pressed={!!table.lightOn}
+        className={`min-w-[56px] min-h-[48px] px-3 rounded-xl flex items-center justify-center gap-2 font-bold text-white border-2 border-white/70 disabled:opacity-50 ${table.lightOn ? 'bg-red-600' : 'bg-green-600'}`}>
+        <Lightbulb className="w-6 h-6" />{t('floor.light')}
+      </button>
+      {s && <button disabled={busy} onClick={togglePause} className="min-h-[48px] px-4 rounded-xl font-bold flex items-center gap-2 bg-white text-gray-900 disabled:opacity-50">{s.paused ? <><Play className="w-5 h-5" />{t('floor.resume')}</> : <><Pause className="w-5 h-5" />{t('floor.pause')}</>}</button>}
       {s
         ? <button disabled={busy} onClick={() => (sure ? stop() : setSure(true))} className={`min-h-[48px] px-4 rounded-xl font-bold flex items-center gap-2 disabled:opacity-50 ${sure ? 'bg-amber-400 text-gray-900' : 'bg-red-600 text-white'}`}><Square className="w-5 h-5" />{sure ? t('floor.stopSure') : t('floor.stop')}</button>
         : <button disabled={busy} onClick={start} className="min-h-[48px] px-4 rounded-xl font-bold flex items-center gap-2 bg-emerald-500 text-white disabled:opacity-50"><Play className="w-5 h-5" />{t('floor.start')}</button>}

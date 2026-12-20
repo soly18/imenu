@@ -9,7 +9,7 @@ import { rotBox, zoneStyle, PATTERNS, ZONE_COLORS, DECOR, decorOf, chairsAround 
 import DecorView from '@/components/DecorView';
 
 const GRID = 10, snap = (n: number) => Math.max(0, Math.round(n / GRID) * GRID);
-type Draft = { id: number | null; label: string; kind: 'regular' | 'snooker' | 'decor'; shape: 'rect' | 'circle'; x: number; y: number; width: number; height: number; capacity: number; hourlyRate: string; lightWhere: string; stepMin: number; minMin: number; rotation: number; deco: string | null; color: string };
+type Draft = { id: number | null; label: string; kind: 'regular' | 'snooker' | 'decor'; shape: 'rect' | 'circle'; x: number; y: number; width: number; height: number; capacity: number; hourlyRate: string; pricelistId: number | null; lightWhere: string; stepMin: number; minMin: number; rotation: number; deco: string | null; color: string };
 const NEW: Record<string, Partial<Draft>> = {
   rect: { kind: 'regular', shape: 'rect', width: 100, height: 100, capacity: 4 },
   square: { kind: 'regular', shape: 'rect', width: 80, height: 80, capacity: 2 },
@@ -18,15 +18,16 @@ const NEW: Record<string, Partial<Draft>> = {
   snooker: { kind: 'snooker', shape: 'rect', width: 240, height: 130, capacity: 4 },
 };
 const toDraft = (t: FloorTable): Draft => ({ id: t.id, label: t.label, kind: t.kind === 'snooker' ? 'snooker' : t.kind === 'decor' ? 'decor' : 'regular', shape: t.shape, x: t.x, y: t.y, width: t.width, height: t.height, capacity: t.capacity,
-  hourlyRate: t.hourlyRate ? String(t.hourlyRate) : '', lightWhere: t.lightWhere || '', stepMin: t.stepMin || 1, minMin: t.minMin || 0, rotation: t.rotation || 0, deco: t.deco || null, color: t.color || '' });
+  hourlyRate: t.hourlyRate ? String(t.hourlyRate) : '', pricelistId: t.pricelistId ?? null, lightWhere: t.lightWhere || '', stepMin: t.stepMin || 1, minMin: t.minMin || 0, rotation: t.rotation || 0, deco: t.deco || null, color: t.color || '' });
 const body = (d: Draft, floorPlanId?: number) => ({ floorPlanId, label: d.label, kind: d.kind, shape: d.shape, x: d.x, y: d.y, width: d.width, height: d.height, capacity: d.capacity,
-  hourlyRate: Number(d.hourlyRate || 0), lightWhere: d.lightWhere.trim() || null, stepMin: d.stepMin, minMin: d.minMin, rotation: d.rotation, deco: d.deco, color: d.color || null });
+  hourlyRate: Number(d.hourlyRate || 0), pricelistId: d.pricelistId, lightWhere: d.lightWhere.trim() || null, stepMin: d.stepMin, minMin: d.minMin, rotation: d.rotation, deco: d.deco, color: d.color || null });
 
 /** Back Office → Tables: the rooms, the tables (drag them where they stand), groups of tables (rubber band / Shift-click) with align, spread, size, copy, delete, snooker tables with an hourly price and a light, and the light gateway. */
 export default function FloorEditor() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data: plans = [] } = useQuery<FloorPlanWithOrders[]>({ queryKey: ['tables'], queryFn: tablesApi.list });
+  const { data: lists = [] } = useQuery({ queryKey: ['snooker-pricelists'], queryFn: snookerApi.pricelists });
   const [planId, setPlanId] = useState<number | null>(null);
   const [ids, setIds] = useState<number[]>([]);                               // the selected tables (one = edit it, several = a group)
   const [form, setForm] = useState<Draft | null>(null);                      // the form of a single selected table
@@ -55,7 +56,7 @@ export default function FloorEditor() {
     if (!plan) return;
     const base = NEW[k];
     const y = snap(Math.max(0, ...tables.map((x) => x.y + x.height)) + 20);
-    const d: Draft = { id: null, label: nextLabels(1, String(base.kind))[0], kind: 'regular', shape: 'rect', x: 20, y: tables.length ? y : 20, width: 100, height: 100, capacity: 4, hourlyRate: k === 'snooker' ? '60' : '', lightWhere: '', stepMin: 1, minMin: 0, rotation: 0, deco: null, color: '', ...base } as Draft;
+    const d: Draft = { id: null, label: nextLabels(1, String(base.kind))[0], kind: 'regular', shape: 'rect', x: 20, y: tables.length ? y : 20, width: 100, height: 100, capacity: 4, hourlyRate: k === 'snooker' ? '60' : '', pricelistId: null, lightWhere: '', stepMin: 1, minMin: 0, rotation: 0, deco: null, color: '', ...base } as Draft;
     try { const r = await tablesApi.create(body(d, plan.id)); await reload(); setIds([r.id]); setForm({ ...d, id: r.id }); } catch (e) { fail(e); }
   };
   const addDecor = async (key: string) => {
@@ -64,7 +65,7 @@ export default function FloorEditor() {
     let label = '';
     if (key === 'text') { label = window.prompt(t('floor.textPrompt'), '')?.trim() || ''; if (!label) return; }
     const n = tables.filter((x) => x.kind === 'decor').length;
-    const d: Draft = { id: null, label, kind: 'decor', shape: 'rect', x: 20 + (n % 8) * 12, y: 20 + (n % 8) * 12, width: k.w, height: k.h, capacity: 0, hourlyRate: '', lightWhere: '', stepMin: 1, minMin: 0, rotation: 0, deco: key, color: '' };
+    const d: Draft = { id: null, label, kind: 'decor', shape: 'rect', x: 20 + (n % 8) * 12, y: 20 + (n % 8) * 12, width: k.w, height: k.h, capacity: 0, hourlyRate: '', pricelistId: null, lightWhere: '', stepMin: 1, minMin: 0, rotation: 0, deco: key, color: '' };
     try { const r = await tablesApi.create(body(d, plan.id)); await reload(); setIds([r.id]); setForm({ ...d, id: r.id }); setShowDecor(false); } catch (e) { fail(e); }
   };
   /** One chair per seat round the selected table; the table and its chairs end up selected together, so they move as one. */
@@ -72,7 +73,7 @@ export default function FloorEditor() {
     const tb = chosen[0]; if (!plan || ids.length !== 1 || !tb || tb.kind === 'decor' || !(tb.capacity > 0)) return;
     const cs = chairsAround(tb);
     try {
-      const made = await Promise.all(cs.map((c) => tablesApi.create(body({ id: null, label: '', kind: 'decor', shape: 'rect', hourlyRate: '', lightWhere: '', stepMin: 1, minMin: 0, capacity: 0, deco: 'chair', color: '', ...c }, plan.id))));
+      const made = await Promise.all(cs.map((c) => tablesApi.create(body({ id: null, label: '', kind: 'decor', shape: 'rect', hourlyRate: '', pricelistId: null, lightWhere: '', stepMin: 1, minMin: 0, capacity: 0, deco: 'chair', color: '', ...c }, plan.id))));
       await reload(); setIds([tb.id, ...made.map((r: any) => r.id)]); setForm(null);
     } catch (e) { fail(e); }
   };
@@ -384,7 +385,10 @@ export default function FloorEditor() {
                 </label>
                 {form.kind === 'snooker' && (
                   <div className="space-y-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 p-3">
-                    <div><label className={lab}>{t('floor.rate')}</label><input className={input} type="number" min={0} step="0.5" inputMode="decimal" value={form.hourlyRate} onChange={(e) => set({ hourlyRate: e.target.value })} /></div>
+                    <div><label className={lab}>{t('floor.priceList')}</label>
+                      <select className={input} value={form.pricelistId ?? ''} onChange={(e) => set({ pricelistId: e.target.value ? Number(e.target.value) : null })}>
+                        <option value="">{t('floor.flatRate')}</option>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></div>
+                    <div><label className={lab}>{form.pricelistId ? t('floor.rateOutside') : t('floor.rate')}</label><input className={input} type="number" min={0} step="0.5" inputMode="decimal" value={form.hourlyRate} onChange={(e) => set({ hourlyRate: e.target.value })} /></div>
                     <div><label className={lab}><Lightbulb className="w-3.5 h-3.5 inline me-1" />{t('floor.lightWhere')}</label><input className={input} dir="ltr" inputMode="numeric" placeholder="51" value={form.lightWhere} onChange={(e) => set({ lightWhere: e.target.value.replace(/[^\d#]/g, '') })} /></div>
                     <div><label className={lab}>{t('floor.minimum')}</label><input className={input} type="number" min={0} value={form.minMin} onChange={(e) => set({ minMin: Number(e.target.value) })} /></div>
                     {form.lightWhere && (
