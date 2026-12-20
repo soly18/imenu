@@ -680,7 +680,7 @@ export default function PosPage() {
           <button title={t('hints.send')}
             onClick={() => orderId && sendToKitchen.mutate()}
             disabled={!orderId || items.length === 0 || (!previewOn && !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty)) || sendToKitchen.isPending}
-            className="w-full pos-btn bg-orange-500 text-white h-12 hover:bg-orange-600 disabled:opacity-40"
+            className="w-full pos-btn bg-brand-500 text-white h-12 hover:bg-brand-600 disabled:opacity-40"
           >
             🍽️ {t('pos.sendToKitchen')}
           </button>

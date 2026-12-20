@@ -193,7 +193,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
             </div>
             <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
               <span className="whitespace-nowrap">{t('menuEditor.cutStrength')}</span>
-              <input type="range" min={5} max={90} value={tol} onChange={(e) => setTol(Number(e.target.value))} onPointerUp={() => pending !== orig && runCut(tol)} className="flex-1 accent-orange-500" />
+              <input type="range" min={5} max={90} value={tol} onChange={(e) => setTol(Number(e.target.value))} onPointerUp={() => pending !== orig && runCut(tol)} className="flex-1 accent-brand-500" />
               <label className="flex items-center gap-1.5 whitespace-nowrap"><input type="checkbox" className="w-4 h-4" checked={shadows} onChange={(e) => { setShadows(e.target.checked); if (pending !== orig) runCut(tol, e.target.checked); }} /> {t('menuEditor.cutShadow')}</label>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400">{cutNote || t('menuEditor.cutHelp')}</p>

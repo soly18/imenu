@@ -5,10 +5,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: {
-          50:  '#fff7ed', 100: '#ffedd5', 200: '#fed7aa', 300: '#fdba74', 400: '#fb923c',
-          500: '#f97316', 600: '#ea580c', 700: '#c2410c', 800: '#9a3412', 900: '#7c2d12',
+        brand: {      // Verifone blue
+          50:  '#eef0ff', 100: '#dfe3ff', 200: '#c0c8ff', 300: '#96a2ff', 400: '#5b6dff',
+          500: '#1234ff', 600: '#0e2be0', 700: '#0b22b8', 800: '#091a8f', 900: '#071268',
         },
+        accent: { DEFAULT: '#6effd2', 600: '#2fd9a8' },      // Verifone aquamarine
       },
       fontFamily: {
         sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],

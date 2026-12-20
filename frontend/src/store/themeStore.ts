@@ -19,7 +19,7 @@ export function applyTheme(mode: ThemeMode) {
   root.classList.toggle('dark', dark);
   root.style.colorScheme = dark ? 'dark' : 'light';
   // colours the Android/Chrome status bar
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111827' : '#111827');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#000000');
 }
 
 interface ThemeState { mode: ThemeMode; setMode: (m: ThemeMode) => void; }
