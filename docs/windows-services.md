@@ -39,3 +39,13 @@ Add the two host names in DNS and bindings only; do not edit the existing sites.
 - Own folder, own DB user, own ports: a mistake here cannot break the other customers' APIs.
 - Take a database backup of `imenu25` and `imenu_console` before each update (`mysqldump`), or schedule it with Task Scheduler.
 - Keep the first week under watch: `logs\iMenu25-Backend.err.log`.
+
+## As actually installed on analyzadata.co.il (Windows Server 2019, 2026-12-20)
+The server already runs MySQL 5.6 and IIS for live customers, so nothing was installed system-wide. Everything lives in `C:\imenu25`:
+- `runtime\node-v20.20.2-win-x64` (portable Node, not in the PATH) and `runtime\nssm-2.24`
+- `runtime\mariadb-10.11.14-winx64`: a **separate** MariaDB service `iMenu25-DB`, port **3307**, listening on 127.0.0.1 only, data in `db\data` (MySQL 5.6 untouched)
+- `app\` the project (`backend\.env`, `console\.env`); services `iMenu25-Backend` (3001) and `iMenu25-Console` (4000), automatic start, depend on `iMenu25-DB`, logs in `logs\`
+- `secrets.txt`: MariaDB root, DB user, console login, first POS admin PIN. Move it somewhere safe and delete it from the server.
+- IIS was not changed and ports 3001/4000 are not open in the firewall: the apps are reachable from the server itself only, until a reverse-proxy site is added.
+
+Update: download the new zip, replace `app\` (keep both `.env`), run `npm ci --workspace=backend --workspace=console`, `npm run build` for both, `node ..\node_modules\ts-node\dist\bin.js src\db\migrate.ts` in `backend`, then `Restart-Service iMenu25-Backend, iMenu25-Console` (always back up with `mysqldump` first).
