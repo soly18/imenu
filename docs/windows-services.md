@@ -29,7 +29,7 @@ Stop / start by hand: `Restart-Service iMenu25-Backend`.
 
 ## Making them reachable from outside
 Put them behind IIS as **reverse-proxy sites** (URL Rewrite + Application Request Routing, `ARR proxy enabled`), each on its own host name with its own HTTPS certificate:
-- `pos.analyzadata.co.il` → `http://localhost:3001` (also set WebSocket support on; the POS uses it for live updates)
+- `pos.analyzadata.co.il` → `http://localhost:3001`
 - `console.analyzadata.co.il` → `http://localhost:4000`
 
 Add the two host names in DNS and bindings only; do not edit the existing sites. Then in the apps: server address = `https://pos.analyzadata.co.il`, console address = `https://console.analyzadata.co.il`.
