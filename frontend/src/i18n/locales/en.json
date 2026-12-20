@@ -463,7 +463,8 @@
       "same": "An add-on costs its full price even when it covers only one slice."
     },
     "weightItem": "Sold by weight (the price is for 1 kg)",
-    "weightItemHelp": "At the register you enter the weight in kg and the line price is price × weight. The barcode above is what a barcode reader matches to this item."
+    "weightItemHelp": "At the register you enter the weight in kg and the line price is price × weight. The barcode above is what a barcode reader matches to this item.",
+    "allowTare": "May be packed (ask for a package when weighing)"
   },
   "choices": {
     "required": "Required",

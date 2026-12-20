@@ -572,7 +572,7 @@ export default function PosPage() {
         : <ChoicePicker item={picking.item} groups={picking.groups} onCancel={() => setPicking(null)}
             onConfirm={(ids) => { const it = picking.item, n = picking.qty ?? 1, tid = picking.tareId ?? null; setPicking(null); addToOrder(it, ids, n, tid); }} />)}
       {weighing && <WeightModal name={localName(weighing.line ?? weighing.item, i18n.language)} pricePerKg={Number(weighing.line ? weighing.line.unitPrice : weighing.item.price)} initial={weighing.line ? Number(weighing.line.quantity) : undefined}
-        tares={tareData?.tares ?? []} tareMode={tareData?.mode ?? 'weight'}
+        tares={weighing.item.allowTare === false || weighing.item.allowTare === 0 ? [] : (tareData?.tares ?? [])} tareMode={tareData?.mode ?? 'weight'}
         onClose={() => setWeighing(null)} onOk={async (kg, tareId) => { const w = weighing; if (w.line) await handleQty(w.line.id, kg); else if (!(await handleAddItem(w.item, kg, tareId))) throw new Error('not added'); }} />}
 
       {!cartOpen && (

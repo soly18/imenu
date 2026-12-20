@@ -22,6 +22,8 @@ jobs:
         working-directory: frontend
         env:
           VITE_CONSOLE_URL: ${{ vars.CONSOLE_URL }}
+          VITE_CONSOLE_ENROL: ${{ vars.CONSOLE_ENROL }}
+          VITE_API_URL: ${{ vars.SERVER_URL }}      # optional: the restaurant server address built into the app (can still be changed in the app)
         run: npm run android:sync
       - name: Assemble debug APK
         working-directory: frontend/android

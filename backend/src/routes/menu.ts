@@ -45,7 +45,7 @@ router.get('/items', authenticate, async (req: AuthRequest, res: Response) => {
             (SELECT GROUP_CONCAT(ig.group_id) FROM item_choice_groups ig WHERE ig.item_id = mi.id) AS choiceGroupIds,
             (SELECT GROUP_CONCAT(ip.function_id) FROM item_print_functions ip WHERE ip.item_id = mi.id) AS functionIds,
             mi.is_combo AS isCombo, mi.is_pizza AS isPizza, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
-            mi.weight_item AS weightItem, mi.barcode, mi.image_url AS imageUrl, mi.image_pop AS imagePop, mi.icon, mi.is_active AS isActive, mi.sort_order AS sortOrder
+            mi.weight_item AS weightItem, mi.allow_tare AS allowTare, mi.barcode, mi.image_url AS imageUrl, mi.image_pop AS imagePop, mi.icon, mi.is_active AS isActive, mi.sort_order AS sortOrder
      FROM menu_items mi
      JOIN menu_groups mg ON mg.id = mi.group_id
      WHERE ${where}
@@ -274,10 +274,10 @@ router.post('/items', authenticate, requireRole('admin', 'manager'), async (req:
   const share = shareIn(b.vatShare) ?? (gs?.s != null ? Number(gs.s) : 100);       // a new dish starts with its group's VAT share
   const pct = effectiveRate(await vatRateAt(req.user!.branchId), share);
   const [r]: any = await pool.execute(
-    `INSERT INTO menu_items (group_id, code, name_primary, name_secondary, name_ar, name_ru, price, price_takeaway, vat_share, vat_rate, barcode, icon, sort_order, is_pizza, pizza_slices, pizza_pricing, weight_item)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO menu_items (group_id, code, name_primary, name_secondary, name_ar, name_ru, price, price_takeaway, vat_share, vat_rate, barcode, icon, sort_order, is_pizza, pizza_slices, pizza_pricing, weight_item, allow_tare)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [b.groupId, code, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
-     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), share, pct, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0, b.isPizza ? 1 : 0, b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, pricingOf(b.pizzaPricing), b.weightItem && !b.isPizza ? 1 : 0]);
+     b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), share, pct, clip(b.barcode, 100), iconOf(b.icon), Number(b.sortOrder) || 0, b.isPizza ? 1 : 0, b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, pricingOf(b.pizzaPricing), b.weightItem && !b.isPizza ? 1 : 0, b.allowTare === false ? 0 : 1]);
   if (Array.isArray(b.functionIds)) await setRouting(pool, 'item_print_functions', 'item_id', r.insertId, b.functionIds, req.user!.branchId);
   else await pool.execute('INSERT INTO item_print_functions (item_id, function_id) SELECT ?, gp.function_id FROM group_print_functions gp JOIN print_functions p ON p.id = gp.function_id WHERE gp.group_id = ? AND p.is_active = 1', [r.insertId, b.groupId]);   // a new dish starts with its group's stations
   return res.status(201).json({ id: r.insertId });
@@ -292,12 +292,12 @@ router.put('/items/:id', authenticate, requireRole('admin', 'manager'), async (r
   await pool.execute(
     `UPDATE menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id AND mg.branch_id = ?
         SET mi.group_id = COALESCE(?, mi.group_id), mi.name_primary=?, mi.name_secondary=?, mi.name_ar=?, mi.name_ru=?, mi.price=?, mi.price_takeaway=?,
-            mi.vat_share=COALESCE(?, mi.vat_share), mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.is_pizza=COALESCE(?, mi.is_pizza), mi.pizza_slices=?, mi.pizza_pricing=COALESCE(?, mi.pizza_pricing), mi.weight_item=COALESCE(?, mi.weight_item), mi.legacy_locked=1, mi.updated_at=NOW()
+            mi.vat_share=COALESCE(?, mi.vat_share), mi.vat_rate=COALESCE(?, mi.vat_rate), mi.barcode=?, mi.icon=?, mi.is_active=?, mi.sort_order=?, mi.is_pizza=COALESCE(?, mi.is_pizza), mi.pizza_slices=?, mi.pizza_pricing=COALESCE(?, mi.pizza_pricing), mi.weight_item=COALESCE(?, mi.weight_item), mi.allow_tare=COALESCE(?, mi.allow_tare), mi.legacy_locked=1, mi.updated_at=NOW()
       WHERE mi.id = ?`,
     [req.user!.branchId, b.groupId || null, name, clip(b.nameSecondary, 100), clip(b.nameAr, 200), clip(b.nameRu, 200), price,
      b.priceTakeaway === '' || b.priceTakeaway == null ? null : Number(b.priceTakeaway), shareIn(b.vatShare), shareIn(b.vatShare) == null ? null : effectiveRate(await vatRateAt(req.user!.branchId), shareIn(b.vatShare)!),
      clip(b.barcode, 100), iconOf(b.icon), b.isActive === false ? 0 : 1, Number(b.sortOrder) || 0,
-     b.isPizza === undefined ? null : (b.isPizza ? 1 : 0), b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, b.isPizza ? pricingOf(b.pizzaPricing) : null, b.weightItem === undefined ? null : (b.weightItem && !b.isPizza ? 1 : 0), req.params.id]);
+     b.isPizza === undefined ? null : (b.isPizza ? 1 : 0), b.isPizza ? pizzaSlicesOf(b.pizzaSlices) : null, b.isPizza ? pricingOf(b.pizzaPricing) : null, b.weightItem === undefined ? null : (b.weightItem && !b.isPizza ? 1 : 0), b.allowTare === undefined ? null : (b.allowTare ? 1 : 0), req.params.id]);
   const [own]: any = await pool.execute('SELECT 1 FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mi.id = ? AND mg.branch_id = ?', [req.params.id, req.user!.branchId]);
   if (own.length) await setRouting(pool, 'item_print_functions', 'item_id', Number(req.params.id), b.functionIds, req.user!.branchId);
   return res.json({ success: true });

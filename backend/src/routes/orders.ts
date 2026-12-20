@@ -249,7 +249,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   if (!(quantity > 0)) return res.status(400).json({ error: 'Quantity must be positive' });
 
   const [menu]: any = await pool.execute(
-    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_share, mi.weight_item AS weightItem
+    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_share, mi.weight_item AS weightItem, mi.allow_tare AS allowTare
      FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id
      WHERE mi.id = ? AND mi.is_active = 1 AND mg.branch_id = ?`,
     [menuItemId, req.user!.branchId]
@@ -284,7 +284,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   // branches.tare_mode: 'price' = the package price of the tares table, 'weight' = package weight x the item's price per kg.
   let tareLineId: number | null = null;
   const tareId = Number(req.body.tareId);
-  if (m.weightItem && Number.isInteger(tareId) && tareId > 0) {
+  if (m.weightItem && m.allowTare !== 0 && Number.isInteger(tareId) && tareId > 0) {
     const [[tr]]: any = await pool.execute('SELECT name, tare_kg AS kg, price FROM tares WHERE id = ? AND branch_id = ?', [tareId, req.user!.branchId]);
     if (tr) {
       const [[bm]]: any = await pool.execute('SELECT tare_mode AS mode, tares_enabled AS enabled FROM branches WHERE id = ?', [req.user!.branchId]);

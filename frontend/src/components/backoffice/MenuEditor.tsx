@@ -81,7 +81,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
     namePrimary: row.namePrimary || '', nameSecondary: row.nameSecondary || '', nameAr: row.nameAr || '', nameRu: row.nameRu || '',
     icon: row.icon || '', color: row.color || '', parentId: row.parentId || 0, groupId: row.groupId || groups[0]?.id || 0,
     price: row.price ?? '', vatShare: row.vatShare == null ? (row.id ? '100' : '') : String(Number(row.vatShare)), priceTakeaway: row.priceTakeaway ?? '', barcode: row.barcode || '', isActive: row.isActive !== false && row.isActive !== 0,
-    isPizza: !!row.isPizza, weightItem: !!row.weightItem, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
+    isPizza: !!row.isPizza, weightItem: !!row.weightItem, allowTare: row.allowTare == null ? true : !!row.allowTare, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
   });
   const vatField = (
     <div>
@@ -236,6 +236,10 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
                 <input type="checkbox" className="w-5 h-5" checked={f.weightItem && !f.isPizza} disabled={f.isPizza} onChange={(e) => set('weightItem', e.target.checked)} /> ⚖️ {t('menuEditor.weightItem')}
               </label>
               <p className="text-xs text-gray-400">{t('menuEditor.weightItemHelp')}</p>
+              {f.weightItem && !f.isPizza && (
+                <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100">
+                  <input type="checkbox" className="w-5 h-5" checked={f.allowTare} onChange={(e) => set('allowTare', e.target.checked)} /> 📦 {t('menuEditor.allowTare')}
+                </label>)}
             </div>
             <div className="col-span-full">{vatField}</div>
             <div className="col-span-full rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-3">

@@ -77,6 +77,7 @@ export interface MenuItem {
   nameRu?: string | null;
   barcode?: string;
   weightItem: boolean;
+  allowTare?: boolean | number;
 }
 
 export interface ChoiceOption {

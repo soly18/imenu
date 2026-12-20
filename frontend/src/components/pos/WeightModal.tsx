@@ -86,14 +86,14 @@ export default function WeightModal({ name, pricePerKg, initial, tares = [], tar
     };
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
   });
-  const key = 'min-h-[38px] rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-base font-semibold active:bg-gray-200 dark:active:bg-gray-600';
+  const key = 'min-h-[34px] rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm font-semibold active:bg-gray-200 dark:active:bg-gray-600';
   const showPad = !cfg || manual;
   const chip = (on: boolean) => `min-h-[36px] px-2.5 py-0.5 rounded-xl border-2 text-sm font-semibold text-start ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-200' : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`;
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-3" onClick={onClose}>
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-[19rem] p-3 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('weight.title')}>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-[15.5rem] p-2.5 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('weight.title')}>
         <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 truncate">{name}</h2>
+          <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 truncate">{name}</h2>
           <p className="text-xs text-gray-500 flex-shrink-0">{t('weight.perKg', { price: pricePerKg.toFixed(2) })}</p>
         </div>
         {cfg && (
@@ -117,11 +117,11 @@ export default function WeightModal({ name, pricePerKg, initial, tares = [], tar
             </div>
           </div>
         )}
-        <div className="my-1.5 rounded-xl bg-gray-50 dark:bg-gray-900 px-3 py-1 text-center" dir="ltr">
-          <div className="text-2xl font-bold text-gray-900 dark:text-gray-100">{digits || '0'} <span className="text-base font-semibold text-gray-500">{t('weight.kg')}</span></div>
-          <div className="text-base font-bold text-brand-600 dark:text-brand-400">₪{total.toFixed(2)}</div>
+        <div className="my-1 rounded-xl bg-gray-50 dark:bg-gray-900 px-2 py-0.5 text-center" dir="ltr">
+          <div className="text-lg font-bold leading-tight text-gray-900 dark:text-gray-100">{digits || '0'} <span className="text-xs font-semibold text-gray-500">{t('weight.kg')}</span></div>
+          <div className="text-sm font-bold leading-tight text-brand-600 dark:text-brand-400">₪{total.toFixed(2)}</div>
           {minus > 0 && kg > 0 && (
-            <div className="mt-1 text-sm font-semibold text-red-600 dark:text-red-400">{t('weight.tareLine', { name: tare?.name })}: −₪{minus.toFixed(2)} <span className="text-gray-700 dark:text-gray-200">= ₪{Math.max(0, Math.round((total - minus) * 100) / 100).toFixed(2)}</span></div>
+            <div className="text-xs font-semibold text-red-600 dark:text-red-400">{t('weight.tareLine', { name: tare?.name })}: −₪{minus.toFixed(2)} <span className="text-gray-700 dark:text-gray-200">= ₪{Math.max(0, Math.round((total - minus) * 100) / 100).toFixed(2)}</span></div>
           )}
         </div>
         {cfg && <button type="button" onClick={() => setManual((m) => !m)} className="w-full mb-1 text-xs font-semibold text-brand-600 dark:text-brand-300 underline">{manual ? t('weight.hidePad') : t('weight.typeByHand')}</button>}
@@ -131,8 +131,8 @@ export default function WeightModal({ name, pricePerKg, initial, tares = [], tar
           ))}
         </div>}
         <div className="grid grid-cols-2 gap-2 mt-2">
-          <button type="button" onClick={onClose} className="min-h-[40px] rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100">{t('common.cancel')}</button>
-          <button type="button" disabled={!ok} onClick={submit} className="min-h-[40px] rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-50">{t('weight.add')}</button>
+          <button type="button" onClick={onClose} className="min-h-[36px] text-sm rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100">{t('common.cancel')}</button>
+          <button type="button" disabled={!ok} onClick={submit} className="min-h-[36px] text-sm rounded-xl bg-brand-500 text-white font-semibold disabled:opacity-50">{t('weight.add')}</button>
         </div>
       </div>
     </div>

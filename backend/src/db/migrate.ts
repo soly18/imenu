@@ -855,6 +855,7 @@ async function upgrades(conn: any) {
   // every employee that already has an hourly rate: it becomes the first entry of his rate history
   await conn.execute("INSERT IGNORE INTO employee_rates (employee_id, effective_from, hourly_rate) SELECT id, COALESCE(hire_date, '2000-01-01'), hourly_rate FROM employees WHERE hourly_rate IS NOT NULL AND hourly_rate > 0");
   if (!(await columnExists(conn, 'branches', 'quick_notes'))) await conn.execute('ALTER TABLE branches ADD COLUMN quick_notes TEXT NULL');     // JSON list of the quick remark phrases of the POS (NULL = the built-in ones)
+  if (!(await columnExists(conn, 'menu_items', 'allow_tare'))) { await conn.execute('ALTER TABLE menu_items ADD COLUMN allow_tare BOOLEAN NOT NULL DEFAULT 1'); console.log('  ↑ menu_items.allow_tare added'); }
   if (!(await columnExists(conn, 'branches', 'tares_enabled'))) {
     await conn.execute('ALTER TABLE branches ADD COLUMN tares_enabled BOOLEAN NOT NULL DEFAULT 0');
     await conn.execute('UPDATE branches b SET tares_enabled = 1 WHERE EXISTS (SELECT 1 FROM tares t WHERE t.branch_id = b.id)');          // already working with packages: stays on
