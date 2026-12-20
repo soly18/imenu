@@ -290,6 +290,7 @@ export const kitchenApi = {
   printers: () => api.get<any[]>('/kitchen/printers').then(r => r.data),
   tickets: () => api.get<any[]>('/kitchen/tickets').then(r => r.data),
   done: (id: number) => api.post(`/kitchen/tickets/${id}/done`).then(r => r.data),
+  clear: (printerId?: number | null, groupId?: number | null) => api.post<{ cleared: number }>('/kitchen/tickets/clear', { printerId: printerId || undefined, groupId: groupId || undefined }).then(r => r.data),
   undo: (id: number) => api.post(`/kitchen/tickets/${id}/undo`).then(r => r.data),
   reprint: (id: number) => api.post<{ status: string | null; error: string | null }>(`/kitchen/tickets/${id}/reprint`).then(r => r.data),
 };

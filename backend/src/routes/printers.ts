@@ -5,7 +5,7 @@ import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 
 const router = Router();
 const MGR = requireRole('admin', 'manager');
-const map = (r: any) => ({ id: r.id, name: r.name, kind: r.kind, address: r.address ?? null, paperDots: r.paper_dots ?? 576, lang: r.lang ?? null, isDefault: !!r.is_default, isActive: !!r.is_active, sortOrder: r.sort_order });
+const map = (r: any) => ({ id: r.id, name: r.name, kind: r.kind, address: r.address ?? null, paperDots: r.paper_dots ?? 576, lang: r.lang ?? null, clearAfterDays: r.clear_after_days ?? 1, isDefault: !!r.is_default, isActive: !!r.is_active, sortOrder: r.sort_order });
 
 // ── Print functions (Kitchen, Bar…) and which printers each prints on, per terminal ──
 const fnMap = (r: any) => ({ id: r.id, name: r.name, nameSecondary: r.name_secondary ?? null, isDefault: !!r.is_default, isActive: !!r.is_active, sortOrder: r.sort_order });
@@ -121,18 +121,19 @@ function parse(b: any) {
   if (!name) return null;
   const dots = [384, 512, 576, 640].includes(Number(b?.paperDots)) ? Number(b.paperDots) : 576;
   const lang = ['he', 'en', 'ar', 'ru'].includes(String(b?.lang)) ? String(b.lang) : null;
-  return { name, kind, address, dots, lang, def: b?.isDefault ? 1 : 0, active: b?.isActive === false ? 0 : 1, sort: Number(b?.sortOrder) || 0 };
+  const days = b?.clearAfterDays === undefined || b?.clearAfterDays === '' ? 1 : Math.min(365, Math.max(0, Math.floor(Number(b.clearAfterDays)) || 0));
+  return { name, kind, address, dots, lang, days, def: b?.isDefault ? 1 : 0, active: b?.isActive === false ? 0 : 1, sort: Number(b?.sortOrder) || 0 };
 }
 
 router.post('/', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const d = parse(req.body); if (!d) return res.status(400).json({ code: 'NAME_REQUIRED' });
-  const [r]: any = await pool.execute('INSERT INTO printers (branch_id, name, kind, address, paper_dots, lang, is_default, is_active, sort_order) VALUES (?,?,?,?,?,?,?,?,?)', [req.user!.branchId, d.name, d.kind, d.address, d.dots, d.lang, d.def, d.active, d.sort]);
+  const [r]: any = await pool.execute('INSERT INTO printers (branch_id, name, kind, address, paper_dots, lang, clear_after_days, is_default, is_active, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?)', [req.user!.branchId, d.name, d.kind, d.address, d.dots, d.lang, d.days, d.def, d.active, d.sort]);
   return res.status(201).json({ id: r.insertId });
 });
 
 router.put('/:id', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const d = parse(req.body); if (!d) return res.status(400).json({ code: 'NAME_REQUIRED' });
-  await pool.execute('UPDATE printers SET name=?, kind=?, address=?, paper_dots=?, lang=?, is_default=?, is_active=?, sort_order=? WHERE id=? AND branch_id=?', [d.name, d.kind, d.address, d.dots, d.lang, d.def, d.active, d.sort, req.params.id, req.user!.branchId]);
+  await pool.execute('UPDATE printers SET name=?, kind=?, address=?, paper_dots=?, lang=?, clear_after_days=?, is_default=?, is_active=?, sort_order=? WHERE id=? AND branch_id=?', [d.name, d.kind, d.address, d.dots, d.lang, d.days, d.def, d.active, d.sort, req.params.id, req.user!.branchId]);
   return res.json({ success: true });
 });
 

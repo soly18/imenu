@@ -29,10 +29,21 @@ export default function KitchenPage() {
   const { data: printers = [] } = useQuery<any[]>({ queryKey: ['kitchen-printers'], queryFn: kitchenApi.printers, refetchInterval: 8000 });
   const [tab, setTab] = useState<string>(() => { try { return localStorage.getItem('kdsTab') || 'all'; } catch { return 'all'; } });
   const pick = (v: string) => { setTab(v); try { localStorage.setItem('kdsTab', v); } catch { /* ignore */ } };
-  const shown = tab === 'all' ? tickets : tickets.filter((x) => String(x.printerId) === tab);
+  const [grp, setGrp] = useState<string>(() => { try { return localStorage.getItem('kdsGroup') || 'all'; } catch { return 'all'; } });
+  const pickGrp = (v: string) => { setGrp(v); try { localStorage.setItem('kdsGroup', v); } catch { /* ignore */ } };
+  const inStation = tab === 'all' ? tickets : tickets.filter((x) => String(x.printerId) === tab);
+  // item groups that have a bon on this station (the filter chips)
+  const groups = Array.from(new Map(inStation.filter((x) => x.groupId).map((x) => [x.groupId, x])).values()).map((x) => ({ id: String(x.groupId), name: localName({ namePrimary: x.groupPrimary, nameSecondary: x.groupSecondary }, lng) }));
+  const grpOn = grp !== 'all' && groups.some((g) => g.id === grp) ? grp : 'all';
+  const shown = grpOn === 'all' ? inStation : inStation.filter((x) => String(x.groupId) === grpOn);
   const open = shown.filter((x) => !x.doneAt), finished = shown.filter((x) => x.doneAt);
   const stationName = (id: number | null) => printers.find((p) => p.id === id)?.name;
   const openCount = (id: number | null) => tickets.filter((x) => !x.doneAt && x.printerId === id).length;
+
+  const clearAll = useMutation({
+    mutationFn: () => kitchenApi.clear(tab === 'all' ? null : Number(tab), grpOn === 'all' ? null : Number(grpOn)),
+    onSuccess: () => { refresh(); toast.success(t('kitchen.cleared')); }, onError: () => toast.error(t('common.error')),
+  });
 
   const names = (list: Opt[] | null) => groupedChoices(t, list || [], (o: any) => localName(o, lng));
 
@@ -89,7 +100,9 @@ export default function KitchenPage() {
 
   return (
     <main className="p-4 space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('nav.kitchen')} <span className="text-base font-normal text-gray-400">({open.length})</span></h1>
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('nav.kitchen')} <span className="text-base font-normal text-gray-400">({open.length})</span>
+        {open.length > 0 && <button type="button" disabled={clearAll.isPending} onClick={() => { if (window.confirm(t('kitchen.clearConfirm', { n: open.length }))) clearAll.mutate(); }} className="ms-4 align-middle min-h-[44px] px-4 rounded-xl border-2 border-red-500 text-red-600 dark:text-red-400 text-base font-bold disabled:opacity-50">{t('kitchen.clearAll')}</button>}
+      </h1>
       {printers.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1" role="tablist">
           {[{ id: 'all', name: t('kitchen.all'), n: tickets.filter((x) => !x.doneAt).length }, ...printers.map((p) => ({ id: String(p.id), name: p.name, n: openCount(p.id) }))].map((x) => (
@@ -97,6 +110,14 @@ export default function KitchenPage() {
               className={`min-h-[48px] px-5 rounded-xl font-bold whitespace-nowrap border-2 ${tab === x.id ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
               {x.name}{x.n > 0 && <span className={`ms-2 text-sm px-2 py-0.5 rounded-full ${tab === x.id ? 'bg-white/25' : 'bg-red-500 text-white'}`}>{x.n}</span>}
             </button>
+          ))}
+        </div>
+      )}
+      {groups.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('kitchen.allGroups')}>
+          {[{ id: 'all', name: t('kitchen.allGroups') }, ...groups].map((g) => (
+            <button key={g.id} role="tab" aria-selected={grpOn === g.id} onClick={() => pickGrp(g.id)}
+              className={`min-h-[40px] px-4 rounded-full text-sm font-semibold whitespace-nowrap border ${grpOn === g.id ? 'bg-gray-800 dark:bg-gray-100 border-gray-800 dark:border-gray-100 text-white dark:text-gray-900' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{g.name}</button>
           ))}
         </div>
       )}

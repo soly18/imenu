@@ -557,6 +557,7 @@ async function upgrades(conn: any) {
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'kitchen_tickets', 'printer_id'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN printer_id INT NULL AFTER branch_id'); console.log('  ↑ kitchen_tickets.printer_id added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'print_status'))) { await conn.execute("ALTER TABLE kitchen_tickets ADD COLUMN print_status VARCHAR(10) NULL, ADD COLUMN print_error VARCHAR(255) NULL"); console.log('  ↑ kitchen_tickets.print_status added'); }
+  if (!(await columnExists(conn, 'printers', 'clear_after_days'))) { await conn.execute('ALTER TABLE printers ADD COLUMN clear_after_days INT NOT NULL DEFAULT 1'); console.log('  ↑ printers.clear_after_days added'); }
   if (!(await columnExists(conn, 'kitchen_tickets', 'lang'))) { await conn.execute('ALTER TABLE kitchen_tickets ADD COLUMN lang VARCHAR(5) NULL'); console.log('  ↑ kitchen_tickets.lang added'); }
   // Documents (receipt, invoice-receipt, tax invoice, delivery note) + sending them by SMS / WhatsApp
   await conn.execute(`CREATE TABLE IF NOT EXISTS documents (

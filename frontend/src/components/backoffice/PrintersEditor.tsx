@@ -193,7 +193,7 @@ function PrintersSection() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ['printers'] }); qc.invalidateQueries({ queryKey: ['print-functions'] }); qc.invalidateQueries({ queryKey: ['printers', 'all'] }); qc.invalidateQueries({ queryKey: ['kitchen-printers'] }); };
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: edit.name, kind: edit.kind, address: edit.kind === 'network' ? edit.address : null, paperDots: Number(edit.paperDots) || 576, lang: edit.lang || null, isDefault: !!edit.isDefault, isActive: edit.isActive !== false, sortOrder: Number(edit.sortOrder) || 0 };
+      const body = { name: edit.name, kind: edit.kind, address: edit.kind === 'network' ? edit.address : null, paperDots: Number(edit.paperDots) || 576, lang: edit.lang || null, clearAfterDays: edit.clearAfterDays === '' || edit.clearAfterDays == null ? 1 : Number(edit.clearAfterDays), isDefault: !!edit.isDefault, isActive: edit.isActive !== false, sortOrder: Number(edit.sortOrder) || 0 };
       return edit.id ? printersApi.update(edit.id, body) : printersApi.create(body);
     },
     onSuccess: () => { setEdit(null); refresh(); },
@@ -245,6 +245,9 @@ function PrintersSection() {
                 }} className="mt-2 min-h-[44px] px-4 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 font-semibold disabled:opacity-50">{t('printers.testPrint')}</button> : <p className="text-xs text-gray-400 mt-1">{t('printers.testAfterSave')}</p>}
               </div>
             )}
+            <label className="block"><span className="block text-sm mb-1 text-gray-600 dark:text-gray-300">{t('printers.clearAfter')}</span>
+              <input type="number" inputMode="numeric" min={0} max={365} dir="ltr" className="w-28 min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100" value={edit.clearAfterDays ?? 1} onChange={(e) => setEdit({ ...edit, clearAfterDays: e.target.value })} />
+              <span className="block text-xs text-gray-400 mt-1">{t('printers.clearAfterHelp')}</span></label>
             <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={!!edit.isDefault} onChange={(e) => setEdit({ ...edit, isDefault: e.target.checked })} /> {t('printers.default')} <span className="text-xs text-gray-400">({t('printers.defaultHelp')})</span></label>
             <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={edit.isActive !== false} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> {t('menuEditor.visible')}</label>
             <div className="flex gap-2 pt-1">
