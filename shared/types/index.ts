@@ -343,6 +343,8 @@ export interface TableOrderInfo {
 export interface FloorTable {
   id: number; label: string; shape: 'rect' | 'circle';
   x: number; y: number; width: number; height: number; capacity: number;
+  kind?: 'regular' | 'snooker'; hourlyRate?: number; lightWhere?: string | null; lightOn?: boolean; stepMin?: number; minMin?: number; rotation?: number;
   order: TableOrderInfo | null;
+  session?: { id: number; orderId: number; seconds: number; minutes: number; amount: number; rate: number } | null;
 }
 export interface FloorPlanWithOrders { id: number; name: string; tables: FloorTable[]; }

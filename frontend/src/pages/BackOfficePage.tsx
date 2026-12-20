@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import FloorEditor from '@/components/backoffice/FloorEditor';
 import MenuEditor from '@/components/backoffice/MenuEditor';
 import TipSettingsEditor from '@/components/backoffice/TipSettingsEditor';
 import PrintersEditor from '@/components/backoffice/PrintersEditor';
@@ -55,6 +56,7 @@ export default function BackOfficePage() {
         {(active === 'items' || active === 'groups') ? <MenuEditor key={active} mode={active} /> :
         active === 'options' ? <ChoiceGroupsEditor /> :
         active === 'employees' ? <EmployeesEditor /> :
+        active === 'tables' ? <FloorEditor /> :
         active === 'discounts' ? <DiscountsEditor /> :
         active === 'printers' ? <PrintersEditor /> :
         active === 'documents' ? <DocumentsEditor /> :

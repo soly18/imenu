@@ -6,6 +6,7 @@ import { getPeriodStart } from '../services/eodReport';
 import { autoDocuments, langOf as docLang } from '../services/documents';
 import { chargeOnAccount, creditCheck, managerPinOk, issueTabDocument } from '../services/customers';
 import { vatRateAt, effectiveRate } from '../services/vat';
+import { stopSessionsForOrder } from '../services/tableSessions';
 import { printTickets } from '../services/bonPrinter';
 import { getMode } from '../services/printPreview';
 import { itemFunctions, optionFunctions, splitByFunction, toPrinters, optionIdsOf, wholePizza } from '../services/printRouting';
@@ -534,6 +535,7 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
   }
 
   const branchId = req.user!.branchId;
+  await stopSessionsForOrder(branchId, req.params.id, true);     // a snooker table still running is stopped and billed first
   // Sale on account (הקפה): the whole bill, one customer, no tip
   const tab = payments.find((p: any) => p?.method === 'tab_client');
   if (tab && (payments.length !== 1 || !Number.isInteger(Number(tab.customerId)) || Number(tab.tip || 0) > 0)) return res.status(400).json({ code: 'TAB_FULL_ONLY', error: 'A sale on account must be the whole bill, for one customer, without a tip' });
@@ -731,6 +733,7 @@ async function recalcOrder(orderId: string | number, exactOnly = false) {
 // POST /api/orders/:id/cancel — manager/admin cancels an unpaid open order (e.g. one blocking a Z)
 router.post('/:id/cancel', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const branchId = req.user!.branchId;
+  await stopSessionsForOrder(branchId, req.params.id, false);
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();

@@ -9,11 +9,13 @@ import { usePosStore } from '@/store/posStore';
 import { useAuthStore } from '@/store/authStore';
 import { DragScroll } from '@/hooks/useDragScroll';
 import { fmtMoney } from '@/utils/format';
+import SnookerDialog, { clock } from '@/components/SnookerDialog';
 
 // Same colours as the orders board: free = white, open = blue, sent to kitchen = amber.
 const LOOK: Record<string, string> = {
   free: 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200',
   open: 'bg-blue-50 dark:bg-blue-900/30 border-blue-500 text-blue-900 dark:text-blue-100',
+  snooker: 'bg-emerald-700 border-amber-900 text-white',
   sent: 'bg-amber-50 dark:bg-amber-900/30 border-amber-500 text-amber-900 dark:text-amber-100',
 };
 
@@ -26,7 +28,10 @@ export default function TablesPage() {
   const [planId, setPlanId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const { data: plans = [], isLoading } = useQuery<FloorPlanWithOrders[]>({
+  const [snooker, setSnooker] = useState<number | null>(null);
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
+  const { data: plans = [], isLoading, dataUpdatedAt } = useQuery<FloorPlanWithOrders[]>({
     queryKey: ['tables'], queryFn: tablesApi.list, refetchInterval: 8_000,
   });
   useEffect(() => { if (planId === null && plans.length) setPlanId(plans[0].id); }, [plans, planId]);
@@ -37,6 +42,7 @@ export default function TablesPage() {
 
   const pick = async (tb: FloorTable) => {
     if (busy) return;
+    if (tb.kind === 'snooker') { setSnooker(tb.id); return; }
     setBusy(true);
     try {
       clearOrder();
@@ -51,7 +57,16 @@ export default function TablesPage() {
   // handhelds (3" wide): the room map would need sideways scrolling, so the tables are shown as a plain grid instead
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 639px)').matches);
   useEffect(() => { const m = window.matchMedia('(max-width: 639px)'); const f = () => setNarrow(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
-  const cell = (tb: FloorTable & { order?: any }) => { const o = (tb as any).order; return (<>
+  const cell = (tb: FloorTable & { order?: any }) => { const o = (tb as any).order;
+    if (tb.kind === 'snooker') { const ss = tb.session; return (<>
+      <span className="text-xl font-extrabold leading-none">🎱 {tb.label}</span>
+      {ss ? (<>
+        <span className="text-lg font-extrabold tabular-nums mt-1">{clock(ss.seconds + (Date.now() - dataUpdatedAt) / 1000)}</span>
+        <span className="text-xs font-bold tabular-nums">{fmtMoney(ss.amount, lng, t('common.currency'))}</span>
+      </>) : <span className="text-[11px] opacity-80 mt-1">{fmtMoney(tb.hourlyRate || 0, lng, t('common.currency'))}/{t('floor.hour')}{o ? ` · ${fmtMoney(o.total, lng, t('common.currency'))}` : ''}</span>}
+      {tb.lightWhere && <span className="text-[11px]">{tb.lightOn ? '💡' : ''}</span>}
+    </>); }
+    return (<>
                   <span className="text-xl font-extrabold leading-none">{tb.label}</span>
                   {o ? (
                     <>
@@ -98,7 +113,7 @@ export default function TablesPage() {
               const o = tb.order, mine = o && o.employeeId === me?.id;
               return (
                 <button key={tb.id} onClick={() => pick(tb)} disabled={busy}
-                  className={`min-h-[104px] border-4 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform rounded-2xl ${LOOK[o ? o.status : 'free']} ${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}>
+                  className={`min-h-[104px] border-4 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform rounded-2xl ${tb.kind === 'snooker' ? LOOK.snooker : LOOK[o ? o.status : 'free']} ${tb.session ? 'ring-4 ring-amber-400 ' : ''}${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}>
                   {cell(tb)}
                 </button>
               );
@@ -119,7 +134,7 @@ export default function TablesPage() {
                   style={{ left: tb.x, top: tb.y, width: Math.max(tb.width, 96), height: Math.max(tb.height, 96) }}
                   className={`absolute border-4 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform
                     ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'}
-                    ${LOOK[o ? o.status : 'free']} ${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}
+                    ${tb.kind === 'snooker' ? LOOK.snooker : LOOK[o ? o.status : 'free']} ${tb.session ? 'ring-4 ring-amber-400 ' : ''}${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}
                 >
                   {cell(tb)}
                 </button>
@@ -128,6 +143,7 @@ export default function TablesPage() {
           </div>
         )}
       </DragScroll>
+      {snooker !== null && (() => { const tb = plan?.tables.find((x) => x.id === snooker); return tb ? <SnookerDialog table={tb} fetchedAt={dataUpdatedAt} onClose={() => setSnooker(null)} /> : null; })()}
     </div>
   );
 }

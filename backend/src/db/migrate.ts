@@ -669,6 +669,37 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'menu_groups', 'parent_id'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN parent_id INT NULL, ADD INDEX idx_menu_groups_parent (parent_id)'); console.log('  ↑ menu_groups.parent_id added (groups can contain sub-groups)'); }
   if (!(await columnExists(conn, 'devices', 'serial'))) { await conn.execute("ALTER TABLE devices ADD COLUMN serial VARCHAR(80) NULL, ADD COLUMN android_id VARCHAR(64) NULL, ADD COLUMN model VARCHAR(100) NULL, ADD INDEX idx_devices_serial (branch_id, serial), ADD INDEX idx_devices_android (branch_id, android_id)"); console.log('  ↑ devices.serial / android_id / model added (a terminal keeps its record after a reinstall)'); }
   if (!(await columnExists(conn, 'branches', 'rounding_step'))) { await conn.execute('ALTER TABLE branches ADD COLUMN rounding_step DECIMAL(4,2) NOT NULL DEFAULT 0.01'); console.log('  ↑ branches.rounding_step added (round the bill to 0.10 / 0.50 / 1.00)'); }
+  // Tables: snooker / billiard tables are charged by the hour and have a light above them (BTicino MyHome / OpenWebNet gateway)
+  for (const [col, ddl] of [['kind', "VARCHAR(12) NOT NULL DEFAULT 'regular'"], ['hourly_rate', 'DECIMAL(8,2) NOT NULL DEFAULT 0'], ['light_where', 'VARCHAR(20) NULL'],
+                            ['light_on', 'TINYINT(1) NOT NULL DEFAULT 0'], ['step_min', 'INT NOT NULL DEFAULT 1'], ['min_min', 'INT NOT NULL DEFAULT 0'], ['rotation', 'INT NOT NULL DEFAULT 0']] as const) {
+    if (!(await columnExists(conn, 'tables', col))) { await conn.execute(`ALTER TABLE tables ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ tables.${col} added`); }
+  }
+  await conn.execute(`CREATE TABLE IF NOT EXISTS table_sessions (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id     INT NOT NULL,
+    table_id      INT NOT NULL,
+    order_id      INT NOT NULL,
+    started_at    DATETIME NOT NULL,
+    ended_at      DATETIME NULL,
+    hourly_rate   DECIMAL(8,2) NOT NULL,
+    step_min      INT NOT NULL DEFAULT 1,
+    min_min       INT NOT NULL DEFAULT 0,
+    minutes       INT NULL,
+    amount        DECIMAL(10,2) NULL,
+    order_item_id INT NULL,
+    started_by    INT NULL,
+    INDEX idx_ts_table (table_id, ended_at),
+    INDEX idx_ts_order (order_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS light_settings (
+    branch_id  INT NOT NULL PRIMARY KEY,
+    enabled    TINYINT(1) NOT NULL DEFAULT 0,
+    host       VARCHAR(150) NULL,
+    port       INT NOT NULL DEFAULT 20000,
+    password   VARCHAR(40) NULL,
+    who        VARCHAR(4) NOT NULL DEFAULT '1',
+    auto_light TINYINT(1) NOT NULL DEFAULT 1
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   // Email sending (SMTP) next to SMS / WhatsApp, and the customer statements that were sent (a link to each, frozen as sent)
   for (const [col, ddl] of [['mail_on', 'TINYINT(1) NOT NULL DEFAULT 0'], ['smtp_host', 'VARCHAR(150) NULL'], ['smtp_port', 'INT NOT NULL DEFAULT 587'], ['smtp_secure', 'TINYINT(1) NOT NULL DEFAULT 0'],
                             ['smtp_user', 'VARCHAR(150) NULL'], ['smtp_pass', 'VARCHAR(200) NULL'], ['mail_from', 'VARCHAR(150) NULL']] as const) {

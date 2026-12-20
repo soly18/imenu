@@ -259,6 +259,22 @@ export const eodApi = {
 
 export const tablesApi = {
   list: () => api.get<FloorPlanWithOrders[]>('/tables').then(r => r.data),
+  createPlan: (name: string) => api.post('/tables/plans', { name }).then(r => r.data),
+  renamePlan: (id: number, name: string) => api.put(`/tables/plans/${id}`, { name }).then(r => r.data),
+  deletePlan: (id: number) => api.delete(`/tables/plans/${id}`).then(r => r.data),
+  create: (b: any) => api.post('/tables', b).then(r => r.data),
+  update: (id: number, b: any) => api.put(`/tables/${id}`, b).then(r => r.data),
+  remove: (id: number) => api.delete(`/tables/${id}`).then(r => r.data),
+};
+
+export interface LightSettings { enabled: boolean; host: string; port: number; who: string; autoLight: boolean; hasPassword: boolean; password?: string }
+export const snookerApi = {
+  light: () => api.get<LightSettings>('/snooker/light').then(r => r.data),
+  saveLight: (b: any) => api.put('/snooker/light', b).then(r => r.data),
+  testLight: (where: string, on: boolean) => api.post<{ ok: boolean; error: string | null }>('/snooker/light/test', { where, on }).then(r => r.data),
+  start: (tableId: number, orderId: number) => api.post<{ id: number; light: { ok: boolean; error?: string; skipped?: boolean } }>('/snooker/start', { tableId, orderId }).then(r => r.data),
+  stop: (tableId: number) => api.post<{ minutes: number; amount: number; orderId: number; light: { ok: boolean; error?: string; skipped?: boolean } }>('/snooker/stop', { tableId }).then(r => r.data),
+  setLight: (tableId: number, on: boolean) => api.post<{ ok: boolean; error?: string; skipped?: boolean }>(`/snooker/light/${tableId}`, { on }).then(r => r.data),
 };
 
 // ── Migration from the old (Delphi) database ──────────────────
