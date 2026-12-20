@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -57,7 +57,7 @@ export default function TablesPage() {
   // handhelds (3" wide): the room map would need sideways scrolling, so the tables are shown as a plain grid instead
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 639px)').matches);
   useEffect(() => { const m = window.matchMedia('(max-width: 639px)'); const f = () => setNarrow(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
-  const cell = (tb: FloorTable & { order?: any }) => { const o = (tb as any).order;
+  const cell = (tb: FloorTable & { order?: any }) => { const o = (tb as any).order; const small = tb.height < 90 && !narrow;
     if (tb.kind === 'snooker') { const ss = tb.session; return (<>
       <span className="text-xl font-extrabold leading-none">🎱 {tb.label}</span>
       {ss ? (<>
@@ -68,19 +68,24 @@ export default function TablesPage() {
     </>); }
     return (<>
                   <span className="text-xl font-extrabold leading-none">{tb.label}</span>
-                  {o ? (
+                  {o && small ? <span className="text-xs font-bold tabular-nums">{fmtMoney(o.total, lng, t('common.currency'))}</span> : o ? (
                     <>
                       <span className="text-[11px] leading-tight truncate max-w-full mt-1">{o.employeeName}</span>
                       <span className="text-xs font-bold tabular-nums">{fmtMoney(o.total, lng, t('common.currency'))}</span>
                       <span className="text-[10px] opacity-70">{time(o.openedAt)}{o.orderCount > 1 ? ` · ×${o.orderCount}` : ''}</span>
                     </>
-                  ) : (
+                  ) : small ? null : (
                     <span className="text-[11px] text-gray-400 mt-1" title={t('hints.seats')}>👤 {tb.capacity}</span>
                   )}
 </>); };
   // canvas size = furthest table edge + margin
-  const w = Math.max(600, ...(plan?.tables.map((x) => x.x + x.width) ?? [0])) + 60;
-  const h = Math.max(400, ...(plan?.tables.map((x) => x.y + x.height) ?? [0])) + 60;
+  // …drawn exactly as designed in Back Office (same sizes, same places) and scaled to fit the width of this screen
+  const w = Math.max(...(plan?.tables.map((x) => x.x + x.width) ?? [0]), 100) + 20;
+  const h = Math.max(...(plan?.tables.map((x) => x.y + x.height) ?? [0]), 100) + 20;
+  const wrap = useRef<HTMLDivElement>(null);
+  const [boxW, setBoxW] = useState(0);
+  useEffect(() => { const el = wrap.current; if (!el) return; const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); setBoxW(el.clientWidth); return () => ro.disconnect(); }, [narrow, plan?.id]);
+  const scale = boxW ? Math.min(1.3, Math.max(0.35, boxW / w)) : 1;
 
   return (
     <div className="h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)] flex flex-col">
@@ -122,7 +127,7 @@ export default function TablesPage() {
         )}
         {plan && !narrow && (
           // The plan is drawn left-to-right in every language: it mirrors the real room, not the text.
-          <div className="relative" style={{ width: w, height: h }}>
+          <div ref={wrap} className="w-full"><div style={{ width: w * scale, height: h * scale }}><div className="relative" style={{ width: w, height: h, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
             {plan.tables.map((tb) => {
               const o = tb.order;
               const mine = o && o.employeeId === me?.id;
@@ -131,7 +136,7 @@ export default function TablesPage() {
                   key={tb.id}
                   onClick={() => pick(tb)}
                   disabled={busy}
-                  style={{ left: tb.x, top: tb.y, width: Math.max(tb.width, 96), height: Math.max(tb.height, 96) }}
+                  style={{ left: tb.x, top: tb.y, width: tb.width, height: tb.height }}
                   className={`absolute border-4 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform
                     ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'}
                     ${tb.kind === 'snooker' ? LOOK.snooker : LOOK[o ? o.status : 'free']} ${tb.session ? 'ring-4 ring-amber-400 ' : ''}${mine ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}
@@ -140,7 +145,7 @@ export default function TablesPage() {
                 </button>
               );
             })}
-          </div>
+          </div></div></div>
         )}
       </DragScroll>
       {snooker !== null && (() => { const tb = plan?.tables.find((x) => x.id === snooker); return tb ? <SnookerDialog table={tb} fetchedAt={dataUpdatedAt} onClose={() => setSnooker(null)} /> : null; })()}

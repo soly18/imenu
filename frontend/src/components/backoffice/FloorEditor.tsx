@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { Plus, Trash2, Pencil, RotateCw, Lightbulb, Save } from 'lucide-react';
+import { Plus, Trash2, Pencil, RotateCw, Lightbulb, Save, Copy, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, StretchHorizontal, StretchVertical, Maximize2 } from 'lucide-react';
 import type { FloorPlanWithOrders, FloorTable } from '@imenu25/shared';
 import { tablesApi, snookerApi } from '@/api';
 
@@ -20,71 +20,160 @@ const toDraft = (t: FloorTable): Draft => ({ id: t.id, label: t.label, kind: t.k
 const body = (d: Draft, floorPlanId?: number) => ({ floorPlanId, label: d.label, kind: d.kind, shape: d.shape, x: d.x, y: d.y, width: d.width, height: d.height, capacity: d.capacity,
   hourlyRate: Number(d.hourlyRate || 0), lightWhere: d.lightWhere.trim() || null, stepMin: d.stepMin, minMin: d.minMin });
 
-/** Back Office → Tables: the rooms, the tables (drag them where they stand), snooker tables with an hourly price and a light, and the light gateway. */
+/** Back Office → Tables: the rooms, the tables (drag them where they stand), groups of tables (rubber band / Shift-click) with align, spread, size, copy, delete, snooker tables with an hourly price and a light, and the light gateway. */
 export default function FloorEditor() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data: plans = [] } = useQuery<FloorPlanWithOrders[]>({ queryKey: ['tables'], queryFn: tablesApi.list });
   const [planId, setPlanId] = useState<number | null>(null);
-  const [sel, setSel] = useState<Draft | null>(null);
-  const [live, setLive] = useState<Record<number, { x: number; y: number }>>({});    // while a table is being dragged
+  const [ids, setIds] = useState<number[]>([]);                               // the selected tables (one = edit it, several = a group)
+  const [form, setForm] = useState<Draft | null>(null);                      // the form of a single selected table
+  const [live, setLive] = useState<Record<number, { x: number; y: number }>>({});    // while tables are being dragged
+  const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const plan = plans.find((p) => p.id === planId) ?? plans[0];
   useEffect(() => { if (planId === null && plans.length) setPlanId(plans[0].id); }, [plans, planId]);
+  const tables = plan?.tables ?? [];
+  const chosen = tables.filter((x) => ids.includes(x.id));
   const reload = () => qc.invalidateQueries({ queryKey: ['tables'] });
   const fail = (e: any) => toast.error(e?.response?.data?.code === 'TABLE_IN_USE' ? t('floor.inUse') : e?.response?.data?.code === 'BAD_INPUT' ? t('floor.badInput') : t('common.error'));
+  const choose = (list: number[]) => { setIds(list); const one = list.length === 1 ? tables.find((x) => x.id === list[0]) : null; setForm(one ? toDraft(one) : null); };
 
   const addPlan = async () => { const name = window.prompt(t('floor.planName'), ''); if (!name?.trim()) return; try { const r = await tablesApi.createPlan(name.trim()); await reload(); setPlanId(r.id); } catch (e) { fail(e); } };
   const renamePlan = async () => { if (!plan) return; const name = window.prompt(t('floor.planName'), plan.name); if (!name?.trim()) return; try { await tablesApi.renamePlan(plan.id, name.trim()); reload(); } catch (e) { fail(e); } };
-  const delPlan = async () => { if (!plan || !window.confirm(t('floor.deletePlan', { name: plan.name }))) return; try { await tablesApi.deletePlan(plan.id); setPlanId(null); setSel(null); reload(); } catch (e) { fail(e); } };
+  const delPlan = async () => { if (!plan || !window.confirm(t('floor.deletePlan', { name: plan.name }))) return; try { await tablesApi.deletePlan(plan.id); setPlanId(null); choose([]); reload(); } catch (e) { fail(e); } };
 
-  const nextLabel = () => { const n = (plan?.tables ?? []).map((x) => parseInt(x.label, 10)).filter(Number.isFinite); return String((n.length ? Math.max(...n) : 0) + 1); };
+  const nextLabels = (n: number, kind: string) => {
+    if (kind === 'snooker') { const k = tables.filter((x) => x.kind === 'snooker').length; return Array.from({ length: n }, (_, i) => `S${k + i + 1}`); }
+    const nums = tables.map((x) => parseInt(x.label, 10)).filter(Number.isFinite); const m = nums.length ? Math.max(...nums) : 0;
+    return Array.from({ length: n }, (_, i) => String(m + i + 1));
+  };
   const add = async (k: keyof typeof NEW) => {
     if (!plan) return;
-    const base = NEW[k], label = k === 'snooker' ? `S${(plan.tables.filter((x) => x.kind === 'snooker').length) + 1}` : nextLabel();
-    // first free spot: a column to the right of the furthest table keeps new tables from landing on top of old ones
-    const y = snap(Math.max(0, ...plan.tables.map((x) => x.y + x.height)) + 20);
-    const d: Draft = { id: null, label, kind: 'regular', shape: 'rect', x: 20, y: plan.tables.length ? y : 20, width: 100, height: 100, capacity: 4, hourlyRate: k === 'snooker' ? '60' : '', lightWhere: '', stepMin: 1, minMin: 0, ...base } as Draft;
-    try { const r = await tablesApi.create(body(d, plan.id)); await reload(); setSel({ ...d, id: r.id }); } catch (e) { fail(e); }
+    const base = NEW[k];
+    const y = snap(Math.max(0, ...tables.map((x) => x.y + x.height)) + 20);
+    const d: Draft = { id: null, label: nextLabels(1, String(base.kind))[0], kind: 'regular', shape: 'rect', x: 20, y: tables.length ? y : 20, width: 100, height: 100, capacity: 4, hourlyRate: k === 'snooker' ? '60' : '', lightWhere: '', stepMin: 1, minMin: 0, ...base } as Draft;
+    try { const r = await tablesApi.create(body(d, plan.id)); await reload(); setIds([r.id]); setForm({ ...d, id: r.id }); } catch (e) { fail(e); }
   };
   const save = async () => {
-    if (!sel?.id) return;
-    try { await tablesApi.update(sel.id, body(sel)); await reload(); toast.success(t('common.success')); } catch (e) { fail(e); }
+    if (!form?.id) return;
+    try { await tablesApi.update(form.id, body(form)); await reload(); toast.success(t('common.success')); } catch (e) { fail(e); }
   };
-  const del = async () => { if (!sel?.id || !window.confirm(t('floor.deleteTable', { name: sel.label }))) return; try { await tablesApi.remove(sel.id); setSel(null); reload(); } catch (e) { fail(e); } };
-  const set = (p: Partial<Draft>) => setSel((s) => (s ? { ...s, ...p } : s));
+  const del = async () => {
+    if (!ids.length || !window.confirm(ids.length === 1 ? t('floor.deleteTable', { name: chosen[0]?.label }) : t('floor.deleteGroup', { n: ids.length }))) return;
+    const res = await Promise.allSettled(ids.map((i) => tablesApi.remove(i)));
+    if (res.some((r) => r.status === 'rejected')) toast.error(t('floor.inUse'));
+    choose([]); reload();
+  };
+  const set = (p: Partial<Draft>) => setForm((s) => (s ? { ...s, ...p } : s));
 
-  // drag with mouse / finger / pen
-  const drag = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; moved: boolean; tb: FloorTable } | null>(null);
+  /** Changes every table of the group at once. */
+  const apply = async (fn: (d: Draft, i: number, all: Draft[]) => Draft) => {
+    const ds = chosen.map(toDraft); const out = ds.map(fn);
+    try { await Promise.all(out.map((d) => tablesApi.update(d.id!, body(d)))); await reload(); } catch (e) { fail(e); }
+  };
+  const box = (d: Draft) => ({ l: d.x, t: d.y, r: d.x + d.width, b: d.y + d.height });
+  const align = (how: 'l' | 'cx' | 'r' | 't' | 'cy' | 'b') => apply((d, _i, all) => {
+    const bs = all.map(box), L = Math.min(...bs.map((b) => b.l)), R = Math.max(...bs.map((b) => b.r)), T = Math.min(...bs.map((b) => b.t)), B = Math.max(...bs.map((b) => b.b));
+    return how === 'l' ? { ...d, x: L } : how === 'r' ? { ...d, x: R - d.width } : how === 'cx' ? { ...d, x: snap((L + R) / 2 - d.width / 2) } : how === 't' ? { ...d, y: T } : how === 'b' ? { ...d, y: B - d.height } : { ...d, y: snap((T + B) / 2 - d.height / 2) };
+  });
+  const spread = (axis: 'x' | 'y') => {
+    if (chosen.length < 3) return;
+    const sorted = chosen.map(toDraft).sort((a, b) => a[axis] - b[axis]);
+    const size = axis === 'x' ? 'width' : 'height';
+    const first = sorted[0], last = sorted[sorted.length - 1];
+    const total = last[axis] + last[size] - first[axis], used = sorted.reduce((n, d) => n + d[size], 0), gap = (total - used) / (sorted.length - 1);
+    let pos = first[axis]; const at = new Map<number, number>();
+    for (const d of sorted) { at.set(d.id!, snap(pos)); pos += d[size] + gap; }
+    return apply((d) => ({ ...d, [axis]: at.get(d.id!)! }));
+  };
+  const same = (what: 'width' | 'height' | 'both') => apply((d, _i, all) => ({ ...d, ...(what !== 'height' ? { width: all[0].width } : {}), ...(what !== 'width' ? { height: all[0].height } : {}) }));
+  const nudge = (dx: number, dy: number) => apply((d) => ({ ...d, x: Math.max(0, d.x + dx), y: Math.max(0, d.y + dy) }));
+  const copy = async () => {
+    if (!plan || !chosen.length) return;
+    const labels = chosen.map((c) => nextLabels(1, c.kind || 'regular')[0]);
+    // several copies in a row: numbers continue from the highest
+    const nums = tables.map((x) => parseInt(x.label, 10)).filter(Number.isFinite); let m = nums.length ? Math.max(...nums) : 0; let sn = tables.filter((x) => x.kind === 'snooker').length;
+    try {
+      const made = await Promise.all(chosen.map((c) => { const d = toDraft(c); d.label = c.kind === 'snooker' ? `S${++sn}` : String(++m); d.x += 30; d.y += 30; return tablesApi.create(body(d, plan.id)); }));
+      void labels; await reload(); choose(made.map((r: any) => r.id));
+    } catch (e) { fail(e); }
+  };
+
+  // dragging: one table or the whole group with the mouse / finger / pen; an empty spot starts a rubber band
+  const canvas = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ sx: number; sy: number; start: Record<number, { x: number; y: number }>; moved: boolean; id: number; wasIn: boolean; shift: boolean } | null>(null);
+  const bandRef = useRef<{ x0: number; y0: number; add: number[] } | null>(null);
+  const inCanvas = (e: React.PointerEvent) => { const r = canvas.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const onDown = (e: React.PointerEvent, tb: FloorTable) => {
+    e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { id: tb.id, sx: e.clientX, sy: e.clientY, ox: tb.x, oy: tb.y, moved: false, tb };
-    setSel((s) => (s?.id === tb.id ? s : toDraft(tb)));
+    const shift = e.shiftKey || e.ctrlKey || e.metaKey, wasIn = ids.includes(tb.id);
+    let now = ids;
+    if (shift) { now = wasIn ? ids.filter((i) => i !== tb.id) : [...ids, tb.id]; setIds(now); setForm(null); }
+    else if (!wasIn) { now = [tb.id]; choose(now); }
+    const start: Record<number, { x: number; y: number }> = {};
+    for (const x of tables) if (now.includes(x.id) || x.id === tb.id) start[x.id] = { x: x.x, y: x.y };
+    drag.current = { sx: e.clientX, sy: e.clientY, start, moved: false, id: tb.id, wasIn, shift };
   };
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current; if (!d) return;
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
-    if (!d.moved && Math.hypot(dx, dy) < 5) return;
-    d.moved = true;
-    setLive((l) => ({ ...l, [d.id]: { x: snap(d.ox + dx), y: snap(d.oy + dy) } }));
+    if (!d.moved) { if (Math.hypot(dx, dy) < 5 || d.shift) return; d.moved = true; }
+    const m: Record<number, { x: number; y: number }> = {};
+    for (const [k, p] of Object.entries(d.start)) m[Number(k)] = { x: snap(p.x + dx), y: snap(p.y + dy) };
+    setLive(m);
   };
   const onUp = async () => {
     const d = drag.current; drag.current = null; if (!d) return;
-    const p = live[d.id]; setLive({});
-    if (!d.moved || !p) return;
-    try { await tablesApi.update(d.id, body({ ...toDraft(d.tb), x: p.x, y: p.y })); await reload(); setSel((s) => (s?.id === d.id ? { ...s, x: p.x, y: p.y } : s)); } catch (er) { fail(er); }
+    const pos = live; setLive({});
+    if (!d.moved) { if (!d.shift && d.wasIn && ids.length > 1) choose([d.id]); return; }      // a plain click on a member of the group = just that one
+    const ds = tables.filter((x) => pos[x.id]).map((x) => ({ ...toDraft(x), x: pos[x.id].x, y: pos[x.id].y }));
+    try { await Promise.all(ds.map((x) => tablesApi.update(x.id!, body(x)))); await reload(); setForm((f) => (f && pos[f.id!] ? { ...f, x: pos[f.id!].x, y: pos[f.id!].y } : f)); } catch (er) { fail(er); }
   };
+  const bandDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const p = inCanvas(e), add = e.shiftKey || e.ctrlKey || e.metaKey ? ids : [];
+    bandRef.current = { x0: p.x, y0: p.y, add }; setBand({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+    if (!add.length) choose([]);
+  };
+  const bandMove = (e: React.PointerEvent) => {
+    const b = bandRef.current; if (!b) return;
+    const p = inCanvas(e); setBand({ x0: b.x0, y0: b.y0, x1: p.x, y1: p.y });
+    const l = Math.min(b.x0, p.x), r = Math.max(b.x0, p.x), tp = Math.min(b.y0, p.y), bt = Math.max(b.y0, p.y);
+    const hit = tables.filter((x) => x.x < r && x.x + x.width > l && x.y < bt && x.y + x.height > tp).map((x) => x.id);
+    setIds(Array.from(new Set([...b.add, ...hit]))); setForm(null);
+  };
+  const bandUp = () => { const b = bandRef.current; bandRef.current = null; setBand(null); if (b) choose(ids); };
 
-  const w = Math.max(700, ...(plan?.tables.map((x) => x.x + x.width) ?? [0])) + 80;
-  const h = Math.max(420, ...(plan?.tables.map((x) => x.y + x.height) ?? [0])) + 80;
+  // keyboard: arrows move the group by one grid step, Delete removes it, Ctrl+A selects all, Esc clears
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement; if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); choose(tables.map((x) => x.id)); return; }
+      if (!ids.length) return;
+      const st = e.shiftKey ? GRID * 5 : GRID;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); nudge(-st, 0); } else if (e.key === 'ArrowRight') { e.preventDefault(); nudge(st, 0); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); nudge(0, -st); } else if (e.key === 'ArrowDown') { e.preventDefault(); nudge(0, st); }
+      else if (e.key === 'Delete') del(); else if (e.key === 'Escape') choose([]);
+    };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  });
+
+  const w = Math.max(700, ...tables.map((x) => x.x + x.width)) + 80;
+  const h = Math.max(420, ...tables.map((x) => x.y + x.height)) + 80;
   const input = 'w-full min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100';
   const lab = 'block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1';
+  const tool = 'min-h-[40px] min-w-[40px] px-2 grid place-items-center rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700';
+  const allSnooker = chosen.length > 1 && chosen.every((x) => x.kind === 'snooker');
+  const [bulkSeats, setBulkSeats] = useState(''), [bulkRate, setBulkRate] = useState('');
 
   return (
     <div className="space-y-6">
       <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-4 space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           {plans.map((p) => (
-            <button key={p.id} onClick={() => { setPlanId(p.id); setSel(null); }} className={`min-h-[44px] px-4 rounded-full border text-sm font-semibold ${plan?.id === p.id ? 'bg-gray-900 text-white border-gray-900 dark:bg-gray-100 dark:text-gray-900' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{p.name}</button>
+            <button key={p.id} onClick={() => { setPlanId(p.id); choose([]); }} className={`min-h-[44px] px-4 rounded-full border text-sm font-semibold ${plan?.id === p.id ? 'bg-gray-900 text-white border-gray-900 dark:bg-gray-100 dark:text-gray-900' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{p.name}</button>
           ))}
           <button onClick={addPlan} className="min-h-[44px] px-3 rounded-full border border-dashed border-gray-400 text-gray-600 dark:text-gray-300 text-sm font-semibold flex items-center gap-1"><Plus className="w-4 h-4" />{t('floor.addPlan')}</button>
           {plan && <button onClick={renamePlan} aria-label={t('common.edit')} className="min-h-[44px] min-w-[44px] grid place-items-center rounded-full text-gray-500"><Pencil className="w-4 h-4" /></button>}
@@ -99,58 +188,92 @@ export default function FloorEditor() {
                 {k === 'snooker' ? '🎱 ' : ''}{t(`floor.kind_${k}`)}
               </button>
             ))}
+            <button onClick={() => choose(tables.map((x) => x.id))} className="min-h-[44px] px-4 rounded-xl border-2 border-dashed border-gray-400 text-sm font-semibold text-gray-700 dark:text-gray-200 ms-auto">{t('floor.selectAll')}</button>
           </div>
         )}
 
         {plan ? (
           <div className="flex flex-col lg:flex-row gap-4">
             <div dir="ltr" className="flex-1 min-w-0 overflow-auto rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 max-h-[70vh]">
-              <div className="relative" style={{ width: w, height: h, backgroundImage: 'radial-gradient(circle, rgba(120,120,120,.35) 1px, transparent 1px)', backgroundSize: `${GRID * 2}px ${GRID * 2}px` }} onClick={() => setSel(null)}>
-                {plan.tables.map((tb) => {
-                  const p = live[tb.id], on = sel?.id === tb.id, sn = tb.kind === 'snooker';
+              <div ref={canvas} className="relative select-none" style={{ width: w, height: h, touchAction: 'none', backgroundImage: 'radial-gradient(circle, rgba(120,120,120,.35) 1px, transparent 1px)', backgroundSize: `${GRID * 2}px ${GRID * 2}px` }}
+                onPointerDown={bandDown} onPointerMove={bandMove} onPointerUp={bandUp} onPointerCancel={bandUp}>
+                {tables.map((tb) => {
+                  const p = live[tb.id], on = ids.includes(tb.id), sn = tb.kind === 'snooker';
                   return (
-                    <div key={tb.id} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => onDown(e, tb)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+                    <div key={tb.id} onPointerDown={(e) => onDown(e, tb)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
                       style={{ left: p?.x ?? tb.x, top: p?.y ?? tb.y, width: tb.width, height: tb.height, touchAction: 'none' }}
                       className={`absolute select-none cursor-move flex flex-col items-center justify-center text-center border-4 shadow-sm ${tb.shape === 'circle' ? 'rounded-full' : 'rounded-2xl'} ${sn ? 'bg-emerald-700 border-amber-900 text-white' : 'bg-white dark:bg-gray-800 border-gray-400 text-gray-800 dark:text-gray-100'} ${on ? 'ring-4 ring-brand-400 ring-offset-1' : ''}`}>
-                      <span className="text-lg font-extrabold leading-none">{sn ? '🎱 ' : ''}{on && sel ? sel.label : tb.label}</span>
+                      <span className="text-lg font-extrabold leading-none">{sn ? '🎱 ' : ''}{on && form?.id === tb.id ? form.label : tb.label}</span>
                       <span className="text-[11px] opacity-80 mt-1">{sn ? `${tb.hourlyRate}/h${tb.lightWhere ? ' 💡' : ''}` : `👤 ${tb.capacity}`}</span>
                     </div>
                   );
                 })}
+                {band && <div className="absolute border-2 border-brand-500 bg-brand-500/10 pointer-events-none" style={{ left: Math.min(band.x0, band.x1), top: Math.min(band.y0, band.y1), width: Math.abs(band.x1 - band.x0), height: Math.abs(band.y1 - band.y0) }} />}
               </div>
             </div>
 
             <div className="lg:w-80 flex-shrink-0 rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-3 self-start">
-              {!sel ? <p className="text-sm text-gray-400">{t('floor.hint')}</p> : (<>
+              {ids.length === 0 && <p className="text-sm text-gray-400">{t('floor.hint')}</p>}
+              {ids.length > 1 && (<>
+                <div className="font-bold text-gray-900 dark:text-gray-100">{t('floor.group', { n: ids.length })}</div>
+                <div><div className={lab}>{t('floor.align')}</div>
+                  <div className="flex flex-wrap gap-2">
+                    <button className={tool} aria-label={t('floor.alignL')} onClick={() => align('l')}><AlignStartVertical className="w-5 h-5" /></button>
+                    <button className={tool} aria-label={t('floor.alignCX')} onClick={() => align('cx')}><AlignCenterVertical className="w-5 h-5" /></button>
+                    <button className={tool} aria-label={t('floor.alignR')} onClick={() => align('r')}><AlignEndVertical className="w-5 h-5" /></button>
+                    <button className={tool} aria-label={t('floor.alignT')} onClick={() => align('t')}><AlignStartHorizontal className="w-5 h-5" /></button>
+                    <button className={tool} aria-label={t('floor.alignCY')} onClick={() => align('cy')}><AlignCenterHorizontal className="w-5 h-5" /></button>
+                    <button className={tool} aria-label={t('floor.alignB')} onClick={() => align('b')}><AlignEndHorizontal className="w-5 h-5" /></button>
+                  </div></div>
+                <div><div className={lab}>{t('floor.spread')}</div>
+                  <div className="flex flex-wrap gap-2">
+                    <button className={tool} aria-label={t('floor.spreadH')} disabled={ids.length < 3} onClick={() => spread('x')}><StretchHorizontal className="w-5 h-5" /></button>
+                    <button className={tool} aria-label={t('floor.spreadV')} disabled={ids.length < 3} onClick={() => spread('y')}><StretchVertical className="w-5 h-5" /></button>
+                    <button className={`${tool} gap-1 text-sm`} onClick={() => same('both')}><Maximize2 className="w-4 h-4" />{t('floor.sameSize')}</button>
+                  </div></div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div><label className={lab}>{t('floor.seats')}</label><div className="flex gap-1"><input className={input} type="number" min={0} value={bulkSeats} onChange={(e) => setBulkSeats(e.target.value)} /><button className={tool} disabled={bulkSeats === ''} onClick={() => apply((d) => ({ ...d, capacity: Number(bulkSeats) }))}>✓</button></div></div>
+                  {allSnooker && <div><label className={lab}>{t('floor.rate')}</label><div className="flex gap-1"><input className={input} type="number" min={0} step="0.5" value={bulkRate} onChange={(e) => setBulkRate(e.target.value)} /><button className={tool} disabled={!(Number(bulkRate) > 0)} onClick={() => apply((d) => ({ ...d, hourlyRate: bulkRate }))}>✓</button></div></div>}
+                </div>
+                {chosen.every((x) => x.kind !== 'snooker') && <div className="flex gap-2">
+                  {(['rect', 'circle'] as const).map((s) => <button key={s} className={`${tool} flex-1 text-sm`} onClick={() => apply((d) => ({ ...d, shape: s }))}>{t(s === 'rect' ? 'floor.shapeRect' : 'floor.shapeCircle')}</button>)}
+                </div>}
+                <div className="text-xs text-gray-400">{t('floor.groupHelp')}</div>
+                <div className="flex gap-2 pt-1">
+                  <button onClick={copy} className="flex-1 min-h-[44px] rounded-xl border-2 border-gray-300 dark:border-gray-600 font-bold text-gray-800 dark:text-gray-100 flex items-center justify-center gap-2"><Copy className="w-4 h-4" />{t('floor.copy')}</button>
+                  <button onClick={del} aria-label={t('common.delete')} className="min-h-[44px] min-w-[44px] grid place-items-center rounded-xl border-2 border-red-500 text-red-600"><Trash2 className="w-5 h-5" /></button>
+                </div>
+              </>)}
+              {form && ids.length === 1 && (<>
                 <div className="grid grid-cols-2 gap-3">
-                  <div><label className={lab}>{t('floor.label')}</label><input className={input} value={sel.label} maxLength={50} onChange={(e) => set({ label: e.target.value })} /></div>
-                  <div><label className={lab}>{t('floor.seats')}</label><input className={input} type="number" min={0} value={sel.capacity} onChange={(e) => set({ capacity: Number(e.target.value) })} /></div>
-                  <div><label className={lab}>{t('floor.width')}</label><input className={input} type="number" min={40} step={10} value={sel.width} onChange={(e) => set({ width: Number(e.target.value) })} /></div>
-                  <div><label className={lab}>{t('floor.height')}</label><input className={input} type="number" min={40} step={10} value={sel.height} onChange={(e) => set({ height: Number(e.target.value) })} /></div>
+                  <div><label className={lab}>{t('floor.label')}</label><input className={input} value={form.label} maxLength={50} onChange={(e) => set({ label: e.target.value })} /></div>
+                  <div><label className={lab}>{t('floor.seats')}</label><input className={input} type="number" min={0} value={form.capacity} onChange={(e) => set({ capacity: Number(e.target.value) })} /></div>
+                  <div><label className={lab}>{t('floor.width')}</label><input className={input} type="number" min={40} step={10} value={form.width} onChange={(e) => set({ width: Number(e.target.value) })} /></div>
+                  <div><label className={lab}>{t('floor.height')}</label><input className={input} type="number" min={40} step={10} value={form.height} onChange={(e) => set({ height: Number(e.target.value) })} /></div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => set({ width: sel.height, height: sel.width })} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-sm flex items-center gap-1 text-gray-700 dark:text-gray-200"><RotateCw className="w-4 h-4" />{t('floor.rotate')}</button>
-                  {sel.kind === 'regular' && (['rect', 'circle'] as const).map((s) => (
-                    <button key={s} type="button" onClick={() => set({ shape: s })} className={`min-h-[40px] px-3 rounded-lg border text-sm ${sel.shape === s ? 'bg-gray-900 text-white border-gray-900 dark:bg-gray-100 dark:text-gray-900' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{t(s === 'rect' ? 'floor.shapeRect' : 'floor.shapeCircle')}</button>
+                  <button type="button" onClick={() => set({ width: form.height, height: form.width })} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-sm flex items-center gap-1 text-gray-700 dark:text-gray-200"><RotateCw className="w-4 h-4" />{t('floor.rotate')}</button>
+                  {form.kind === 'regular' && (['rect', 'circle'] as const).map((s) => (
+                    <button key={s} type="button" onClick={() => set({ shape: s })} className={`min-h-[40px] px-3 rounded-lg border text-sm ${form.shape === s ? 'bg-gray-900 text-white border-gray-900 dark:bg-gray-100 dark:text-gray-900' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{t(s === 'rect' ? 'floor.shapeRect' : 'floor.shapeCircle')}</button>
                   ))}
                 </div>
                 <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-200 min-h-[40px]">
-                  <input type="checkbox" className="w-5 h-5" checked={sel.kind === 'snooker'} onChange={(e) => set({ kind: e.target.checked ? 'snooker' : 'regular', shape: 'rect', hourlyRate: e.target.checked && !sel.hourlyRate ? '60' : sel.hourlyRate })} />
+                  <input type="checkbox" className="w-5 h-5" checked={form.kind === 'snooker'} onChange={(e) => set({ kind: e.target.checked ? 'snooker' : 'regular', shape: 'rect', hourlyRate: e.target.checked && !form.hourlyRate ? '60' : form.hourlyRate })} />
                   🎱 {t('floor.isSnooker')}
                 </label>
-                {sel.kind === 'snooker' && (
+                {form.kind === 'snooker' && (
                   <div className="space-y-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 p-3">
-                    <div><label className={lab}>{t('floor.rate')}</label><input className={input} type="number" min={0} step="0.5" inputMode="decimal" value={sel.hourlyRate} onChange={(e) => set({ hourlyRate: e.target.value })} /></div>
-                    <div><label className={lab}><Lightbulb className="w-3.5 h-3.5 inline me-1" />{t('floor.lightWhere')}</label><input className={input} dir="ltr" inputMode="numeric" placeholder="51" value={sel.lightWhere} onChange={(e) => set({ lightWhere: e.target.value.replace(/[^\d#]/g, '') })} /></div>
+                    <div><label className={lab}>{t('floor.rate')}</label><input className={input} type="number" min={0} step="0.5" inputMode="decimal" value={form.hourlyRate} onChange={(e) => set({ hourlyRate: e.target.value })} /></div>
+                    <div><label className={lab}><Lightbulb className="w-3.5 h-3.5 inline me-1" />{t('floor.lightWhere')}</label><input className={input} dir="ltr" inputMode="numeric" placeholder="51" value={form.lightWhere} onChange={(e) => set({ lightWhere: e.target.value.replace(/[^\d#]/g, '') })} /></div>
                     <div className="grid grid-cols-2 gap-3">
                       <div><label className={lab}>{t('floor.step')}</label>
-                        <select className={input} value={sel.stepMin} onChange={(e) => set({ stepMin: Number(e.target.value) })}>{[1, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} {t('floor.min')}</option>)}</select></div>
-                      <div><label className={lab}>{t('floor.minimum')}</label><input className={input} type="number" min={0} value={sel.minMin} onChange={(e) => set({ minMin: Number(e.target.value) })} /></div>
+                        <select className={input} value={form.stepMin} onChange={(e) => set({ stepMin: Number(e.target.value) })}>{[1, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} {t('floor.min')}</option>)}</select></div>
+                      <div><label className={lab}>{t('floor.minimum')}</label><input className={input} type="number" min={0} value={form.minMin} onChange={(e) => set({ minMin: Number(e.target.value) })} /></div>
                     </div>
-                    {sel.lightWhere && (
+                    {form.lightWhere && (
                       <div className="flex gap-2">
                         {[true, false].map((on) => (
-                          <button key={String(on)} type="button" onClick={async () => { try { const r = await snookerApi.testLight(sel.lightWhere, on); r.ok ? toast.success(t('floor.lightSent')) : toast.error(r.error || t('common.error')); } catch { toast.error(t('floor.lightSetup')); } }}
+                          <button key={String(on)} type="button" onClick={async () => { try { const r = await snookerApi.testLight(form.lightWhere, on); r.ok ? toast.success(t('floor.lightSent')) : toast.error(r.error || t('common.error')); } catch { toast.error(t('floor.lightSetup')); } }}
                             className="flex-1 min-h-[40px] rounded-lg border border-emerald-600 text-emerald-700 dark:text-emerald-300 text-sm font-semibold">{on ? `💡 ${t('floor.lightOn')}` : t('floor.lightOff')}</button>
                         ))}
                       </div>
@@ -159,6 +282,7 @@ export default function FloorEditor() {
                 )}
                 <div className="flex gap-2 pt-1">
                   <button onClick={save} className="flex-1 min-h-[44px] rounded-xl bg-brand-500 text-white font-bold flex items-center justify-center gap-2"><Save className="w-4 h-4" />{t('common.save')}</button>
+                  <button onClick={copy} aria-label={t('floor.copy')} className="min-h-[44px] min-w-[44px] grid place-items-center rounded-xl border-2 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200"><Copy className="w-5 h-5" /></button>
                   <button onClick={del} aria-label={t('common.delete')} className="min-h-[44px] min-w-[44px] grid place-items-center rounded-xl border-2 border-red-500 text-red-600"><Trash2 className="w-5 h-5" /></button>
                 </div>
               </>)}

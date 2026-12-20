@@ -1410,6 +1410,23 @@
     "start": "Start the game",
     "stop": "Stop and add to the bill",
     "notRunning": "Not running",
-    "openOrder": "Open the bill"
+    "openOrder": "Open the bill",
+    "selectAll": "Select all",
+    "group": "{{n}} tables selected",
+    "align": "Align",
+    "alignL": "Align left",
+    "alignCX": "Centre horizontally",
+    "alignR": "Align right",
+    "alignT": "Align top",
+    "alignCY": "Centre vertically",
+    "alignB": "Align bottom",
+    "spread": "Spread evenly / size",
+    "spreadH": "Spread horizontally",
+    "spreadV": "Spread vertically",
+    "sameSize": "Same size",
+    "copy": "Copy",
+    "deleteGroup": "Remove these {{n}} tables?",
+    "groupHelp": "Drag a frame around tables, or Shift-click. Arrows move the group, Delete removes it.",
+    "deleteTable": "Remove table \"{{name}}\"?"
   }
 }
