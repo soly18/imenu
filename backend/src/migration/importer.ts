@@ -367,6 +367,9 @@ export async function importMasters(opts: {
       sample(r, { group: name, role: roleOf(name), hourlyRate: rate, active });
     }
     r.notes.push('Roles are guessed from the group names (manager / cashier / kitchen, otherwise waiter): check them in Back Office → Employees → Groups.');
+  } else {
+    const r = blank('employeesgroups → employee groups'); report.entities.push(r);
+    r.notes.push('No legacy table named employeesgroups was found in the connection profile (tables seen: ' + profile.tables.map((x) => x.name).filter((n) => /emp|group/i.test(n)).join(', ') + '). Use "Test connection" again to refresh the profile.');
   }
 
   // ── Employees ─────────────────────────────────────────────────────────────
