@@ -331,7 +331,12 @@
     "title": "Тема",
     "system": "По умолчанию",
     "light": "День",
-    "dark": "Ночь"
+    "dark": "Ночь",
+    "palette": "Цвета",
+    "pal": {
+      "amber": "Янтарный",
+      "verifone": "Verifone"
+    }
   },
   "server": {
     "title": "Сервер",

@@ -331,7 +331,12 @@
     "title": "ערכת נושא",
     "system": "ברירת מחדל",
     "light": "יום",
-    "dark": "לילה"
+    "dark": "לילה",
+    "palette": "צבעים",
+    "pal": {
+      "amber": "ענבר",
+      "verifone": "Verifone"
+    }
   },
   "server": {
     "title": "שרת",

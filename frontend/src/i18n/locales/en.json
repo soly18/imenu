@@ -331,7 +331,12 @@
     "title": "Theme",
     "system": "Default",
     "light": "Day",
-    "dark": "Night"
+    "dark": "Night",
+    "palette": "Colours",
+    "pal": {
+      "amber": "Amber",
+      "verifone": "Verifone"
+    }
   },
   "server": {
     "title": "Server",

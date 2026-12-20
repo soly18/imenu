@@ -2,6 +2,33 @@
 @tailwind components;
 @tailwind utilities;
 
+/* colour palettes: amber (the original) and verifone (blue) */
+:root, :root[data-palette='amber'] {
+  --brand-50: 255 247 237;
+  --brand-100: 255 237 213;
+  --brand-200: 254 215 170;
+  --brand-300: 253 186 116;
+  --brand-400: 251 146 60;
+  --brand-500: 249 115 22;
+  --brand-600: 234 88 12;
+  --brand-700: 194 65 12;
+  --brand-800: 154 52 18;
+  --brand-900: 124 45 18;
+}
+:root[data-palette='verifone'] {
+  --brand-50: 238 240 255;
+  --brand-100: 223 227 255;
+  --brand-200: 192 200 255;
+  --brand-300: 150 162 255;
+  --brand-400: 91 109 255;
+  --brand-500: 18 52 255;
+  --brand-600: 14 43 224;
+  --brand-700: 11 34 184;
+  --brand-800: 9 26 143;
+  --brand-900: 7 18 104;
+}
+
+
 /* ── RTL/LTR base ──────────────────────────────────────────── */
 :root {
   --font-primary: 'Heebo', 'Inter', system-ui, sans-serif;

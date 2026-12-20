@@ -331,7 +331,12 @@
     "title": "المظهر",
     "system": "الافتراضي",
     "light": "نهاري",
-    "dark": "ليلي"
+    "dark": "ليلي",
+    "palette": "الألوان",
+    "pal": {
+      "amber": "كهرماني",
+      "verifone": "Verifone"
+    }
   },
   "server": {
     "title": "الخادم",

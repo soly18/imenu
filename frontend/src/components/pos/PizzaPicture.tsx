@@ -76,7 +76,7 @@ export default function PizzaPicture({ n, layers, selected, onToggle, className 
         const on = !selected || selected.has(i);
         return (
           <path key={i} d={wedge(106, a(i), a(i + 1))} onClick={() => onToggle(i)} style={{ cursor: 'pointer' }}
-            fill={partial && !on ? 'rgba(15,23,42,.5)' : 'transparent'} stroke={partial && on ? '#1234ff' : 'transparent'} strokeWidth="3" strokeLinejoin="round" />
+            fill={partial && !on ? 'rgba(15,23,42,.5)' : 'transparent'} stroke={partial && on ? 'rgb(var(--brand-500))' : 'transparent'} strokeWidth="3" strokeLinejoin="round" />
         );
       })}
       {onToggle && Array.from({ length: n }, (_, i) => (
