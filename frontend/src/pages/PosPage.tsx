@@ -16,6 +16,8 @@ import NoteModal from '@/components/pos/NoteModal';
 import { taresApi } from '@/api';
 import ScaleBar from '@/components/pos/ScaleBar';
 import { useAuthStore } from '@/store/authStore';
+import { snookerApi } from '@/api';
+import SnookerBar from '@/components/SnookerBar';
 import { usePosStore, useTableStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
 import { childMap, groupChain } from '@/utils/groupTree';
@@ -253,7 +255,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
     const on = () => { if (mq.matches) setCartOpen(false); };
     mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
   }, []);
-  const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, roundingTotal, subtotal, tableLabel, setTable } = store();
+  const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, roundingTotal, subtotal, tableLabel, tableId, setTable } = store();
   const employee = useAuthStore((s) => s.employee);
   const { data: board = [] } = useQuery({ queryKey: ['open-orders'], queryFn: ordersApi.board, refetchInterval: 6000 });
   const others = mode === 'table' ? [] : board.filter((o: any) => ['open', 'sent'].includes(o.status) && o.id !== orderId && o.itemCount > 0 && !o.tableLabel);      // the Kupa lists Kupa orders only
@@ -484,6 +486,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
             <div className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">🍽️ {t('eod.table')} {tableLabel} · 👥 {info.guests}{info.waiter ? ` · ${info.waiter}` : ''}</div>
           </div>
         )}
+        {mode === 'table' && orderId && tableId ? <SnookerBar tableId={tableId} orderId={orderId} onBilled={() => refresh(orderId)} /> : null}
         {/* Quick search */}
         <div className="p-3 pb-0 bg-white dark:bg-gray-800">
           <div className="relative">
@@ -705,7 +708,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
             🍽️ {t('pos.sendToKitchen')}
           </button>
           <button title={t('hints.pay')}
-            onClick={() => setShowPay(true)}
+            onClick={async () => { if (mode === 'table') { try { const run = await snookerApi.running(); if (run.some((r: any) => r.orderId === orderId)) { toast.error(t('floor.stopFirst')); return; } } catch { /* offline: the server stops the game when it is paid */ } } setShowPay(true); }}
             disabled={items.length === 0}
             className="w-full pos-btn bg-brand-500 text-white h-14 text-base hover:bg-brand-600 disabled:opacity-40"
           >

@@ -1477,6 +1477,8 @@
     "d_fridge": "Fridge",
     "d_tv": "TV",
     "d_piano": "Piano",
-    "d_text": "Text"
+    "d_text": "Text",
+    "stopSure": "Tap again to stop",
+    "stopFirst": "Stop the snooker game first, so its time is on the bill"
   }
 }

@@ -12,7 +12,7 @@ import { fmtMoney } from '@/utils/format';
 import { rotBox, zoneStyle } from '@/utils/floor';
 import DecorView from '@/components/DecorView';
 import NewOrderDialog from '@/components/NewOrderDialog';
-import SnookerDialog, { clock } from '@/components/SnookerDialog';
+import { clock } from '@/components/SnookerBar';
 
 // Same colours as the orders board: free = white, open = blue, sent to kitchen = amber.
 const LOOK: Record<string, string> = {
@@ -34,7 +34,6 @@ export default function TablesPage() {
   const [newFor, setNewFor] = useState<FloorTable | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [snooker, setSnooker] = useState<number | null>(null);
   const [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
   const { data: plans = [], isLoading, dataUpdatedAt } = useQuery<FloorPlanWithOrders[]>({
@@ -51,7 +50,6 @@ export default function TablesPage() {
 
   const pick = async (tb: FloorTable) => {
     if (busy) return;
-    if (tb.kind === 'snooker') { setSnooker(tb.id); return; }
     if (!tb.order) { setNewFor(tb); return; }        // a free table: who is the waiter, how many guests
     setBusy(true);
     try {
@@ -177,7 +175,6 @@ export default function TablesPage() {
         )}
       </DragScroll>
       {newFor && <NewOrderDialog label={newFor.label} capacity={newFor.capacity} busy={busy} onCancel={() => setNewFor(null)} onConfirm={openNew} />}
-      {snooker !== null && (() => { const tb = plan?.tables.find((x) => x.id === snooker); return tb ? <SnookerDialog table={tb} fetchedAt={dataUpdatedAt} onClose={() => setSnooker(null)} /> : null; })()}
     </div>
   );
 }

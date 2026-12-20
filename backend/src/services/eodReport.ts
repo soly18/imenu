@@ -78,15 +78,17 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
   );
 
   const [groups]: any = await db.execute(
-    `SELECT mg.id AS groupId, COALESCE(mg.name_primary, 'General items') AS namePrimary, mg.name_secondary AS nameSecondary,
+    `SELECT mg.id AS groupId, IF(ts.id IS NOT NULL, 'Snooker tables', COALESCE(mg.name_primary, 'General items')) AS namePrimary,
+            IF(ts.id IS NOT NULL, 'שולחנות סנוקר', mg.name_secondary) AS nameSecondary,
             SUM(oi.quantity) AS quantity, SUM(${ITEM_GROSS}) AS amount
      FROM order_items oi
      JOIN orders o ON o.id = oi.order_id
      LEFT JOIN menu_items mi ON mi.id = oi.menu_item_id
      LEFT JOIN menu_groups mg ON mg.id = mi.group_id
+     LEFT JOIN table_sessions ts ON ts.order_item_id = oi.id      -- the "alut shulhan" line of a snooker game gets its own line in the sales by group
      ${EXTRAS}
      WHERE ${PAID} AND oi.is_voided = 0
-     GROUP BY mg.id, mg.name_primary, mg.name_secondary ORDER BY amount DESC`, p
+     GROUP BY mg.id, namePrimary, nameSecondary ORDER BY amount DESC`, p
   );
 
   const [emps]: any = await db.execute(

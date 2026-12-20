@@ -386,11 +386,7 @@ export default function FloorEditor() {
                   <div className="space-y-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 p-3">
                     <div><label className={lab}>{t('floor.rate')}</label><input className={input} type="number" min={0} step="0.5" inputMode="decimal" value={form.hourlyRate} onChange={(e) => set({ hourlyRate: e.target.value })} /></div>
                     <div><label className={lab}><Lightbulb className="w-3.5 h-3.5 inline me-1" />{t('floor.lightWhere')}</label><input className={input} dir="ltr" inputMode="numeric" placeholder="51" value={form.lightWhere} onChange={(e) => set({ lightWhere: e.target.value.replace(/[^\d#]/g, '') })} /></div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div><label className={lab}>{t('floor.step')}</label>
-                        <select className={input} value={form.stepMin} onChange={(e) => set({ stepMin: Number(e.target.value) })}>{[1, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} {t('floor.min')}</option>)}</select></div>
-                      <div><label className={lab}>{t('floor.minimum')}</label><input className={input} type="number" min={0} value={form.minMin} onChange={(e) => set({ minMin: Number(e.target.value) })} /></div>
-                    </div>
+                    <div><label className={lab}>{t('floor.minimum')}</label><input className={input} type="number" min={0} value={form.minMin} onChange={(e) => set({ minMin: Number(e.target.value) })} /></div>
                     {form.lightWhere && (
                       <div className="flex gap-2">
                         {[true, false].map((on) => (

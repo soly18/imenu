@@ -4,11 +4,9 @@ import { vatRateAt } from './vat';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Minutes charged for a session: the real time rounded up to whole minutes, at least `minMin`, then up to a multiple of `stepMin`. */
-export function billableMinutes(seconds: number, stepMin: number, minMin: number): number {
-  const step = Math.max(1, stepMin || 1);
-  const m = Math.max(Math.ceil(seconds / 60), minMin || 0, 1);
-  return Math.ceil(m / step) * step;
+/** Minutes charged for a session: every started minute counts (price is by 1 minute); `minMin` is an optional minimum. */
+export function billableMinutes(seconds: number, _stepMin?: number, minMin?: number): number {
+  return Math.max(Math.ceil(seconds / 60), minMin || 0, 1);
 }
 export const sessionAmount = (minutes: number, rate: number) => r2(minutes / 60 * rate);
 

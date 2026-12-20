@@ -277,6 +277,7 @@ export const snookerApi = {
   testLight: (where: string, on: boolean) => api.post<{ ok: boolean; error: string | null }>('/snooker/light/test', { where, on }).then(r => r.data),
   start: (tableId: number, orderId: number) => api.post<{ id: number; light: { ok: boolean; error?: string; skipped?: boolean } }>('/snooker/start', { tableId, orderId }).then(r => r.data),
   stop: (tableId: number) => api.post<{ minutes: number; amount: number; orderId: number; light: { ok: boolean; error?: string; skipped?: boolean } }>('/snooker/stop', { tableId }).then(r => r.data),
+  running: () => api.get<any[]>('/snooker/running').then(r => r.data),
   setLight: (tableId: number, on: boolean) => api.post<{ ok: boolean; error?: string; skipped?: boolean }>(`/snooker/light/${tableId}`, { on }).then(r => r.data),
 };
 
