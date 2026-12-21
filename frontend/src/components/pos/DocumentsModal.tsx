@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import NumInput from '@/components/common/NumInput';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +8,7 @@ import { documentsApi, deviceTerminal, type AutoDoc } from '@/api';
 const inp = 'w-full min-h-[52px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 text-lg';
 
 /** Shown after a payment: the invoice-receipt has already been issued and printed on this device's printer; here the customer may also get it by SMS / WhatsApp (phone needed). */
-export default function DocumentsModal({ orderId, orderNo, auto, onClose }: { orderId: number; orderNo?: string; auto: AutoDoc[]; onClose: () => void }) {
+export default function DocumentsModal({ orderId, orderNo, auto, reopen, onClose }: { orderId: number; orderNo?: string; auto: AutoDoc[]; reopen?: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data: docs = [] } = useQuery({ queryKey: ['order-docs', orderId], queryFn: () => documentsApi.list(orderId) });
@@ -16,6 +16,7 @@ export default function DocumentsModal({ orderId, orderNo, auto, onClose }: { or
   const [sentTo, setSentTo] = useState<string[]>([]);
   const [reprinted, setReprinted] = useState<number[]>([]);
   const info = (id: number) => auto.find((a) => a.id === id);
+  useEffect(() => { if (!phone) { const d = docs.find((x) => x.customerPhone); if (d?.customerPhone) setPhone(d.customerPhone); } }, [docs]);   // the customer's phone typed when the document was issued
 
   const print = useMutation({
     mutationFn: (id: number) => documentsApi.print(id, undefined, deviceTerminal.get()),
@@ -33,7 +34,7 @@ export default function DocumentsModal({ orderId, orderNo, auto, onClose }: { or
     <div className="fixed inset-0 z-[60] bg-black/50 flex items-end md:items-center justify-center p-4" onClick={onClose}>
       <div className="bg-white dark:bg-gray-800 w-full max-w-md rounded-2xl p-5 space-y-4 max-h-[92dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div>
-          <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">✅ {t('docs.paidTitle')}</h2>
+          <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">{reopen ? t('docs.reopenTitle') : `✅ ${t('docs.paidTitle')}`}</h2>
           {orderNo && <p className="text-sm text-gray-500">{t('docs.order', { n: orderNo })}</p>}
         </div>
 
@@ -44,7 +45,7 @@ export default function DocumentsModal({ orderId, orderNo, auto, onClose }: { or
               <div className="flex justify-between font-semibold text-gray-900 dark:text-gray-100"><span>{t(`docs.type.${d.type}`)} #{d.number}</span><span dir="ltr">₪{d.total.toFixed(2)}</span></div>
               <div className="flex items-center justify-between gap-2">
                 <span className={`text-sm ${ok ? 'text-green-600' : 'text-red-600'}`}>
-                  {ok ? `🖨 ✓ ${a?.printerName ? t('docs.printedOn', { name: a.printerName }) : t('docs.printed')}` : a?.error === 'NO_PRINTER' || (!a && !ok) ? t('docs.noPrinterHere') : `⚠ ${t('docs.printFailed')}`}
+                  {ok ? `🖨 ✓ ${a?.printerName ? t('docs.printedOn', { name: a.printerName }) : t('docs.printed')}` : reopen && !a ? '' : a?.error === 'NO_PRINTER' || (!a && !ok) ? t('docs.noPrinterHere') : `⚠ ${t('docs.printFailed')}`}
                 </span>
                 <button type="button" disabled={print.isPending} onClick={() => print.mutate(d.id)} title={t('docs.printHint')}
                   className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 font-semibold disabled:opacity-40">🖨 {ok ? t('docs.reprint') : t('docs.print')}</button>

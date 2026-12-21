@@ -56,7 +56,7 @@ export interface OrderSearchOptions { employees: { id: number; name: string }[];
 export const ordersApi = {
   list: (params?: { status?: string; tableId?: number }) =>
     api.get<Order[]>('/orders', { params }).then(r => r.data),
-  board: () => api.get<OrderBoardItem[]>('/orders/board').then(r => r.data),
+  board: (params?: Record<string, string>) => api.get<OrderBoardItem[]>('/orders/board', { params }).then(r => r.data),
   search: (params: Record<string, string | number>) => api.get<OrderSearchResult>('/orders/search', { params }).then(r => r.data),
   searchOptions: () => api.get<OrderSearchOptions>('/orders/search/options').then(r => r.data),
   get: (id: number) => api.get<Order>(`/orders/${id}`).then(r => r.data),

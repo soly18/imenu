@@ -250,7 +250,12 @@
       "paid": "Paid",
       "cancelled": "Cancelled",
       "void": "Void"
-    }
+    },
+    "yesterday": "Yesterday",
+    "payments": "Payment",
+    "documents": "Invoice / receipt: print, SMS, WhatsApp",
+    "found": "{{count}} orders",
+    "limit": "only the newest 400 are shown"
   },
   "tables": {
     "title": "Tables",
@@ -784,7 +789,7 @@
     "reprint": "Print again",
     "noPrinterHere": "No printer is set for documents on this device",
     "noneIssued": "No document was issued",
-    "printInvoice": "Print the invoice / receipt of this order",
+    "printInvoice": "Invoice / receipt: print, SMS, WhatsApp",
     "phoneToSend": "Phone to send to the customer",
     "phoneNeeded": "Enter a phone number to send",
     "devices": "Where to print — per device",
@@ -816,7 +821,8 @@
     "ftpSelf": "Accept a self-signed SSL certificate",
     "ftpKeep": "Days before old files are deleted",
     "testFtp": "Test FTP",
-    "msgLog": "Last messages sent (what the gateway answered)"
+    "msgLog": "Last messages sent (what the gateway answered)",
+    "reopenTitle": "Documents of the order"
   },
   "search": {
     "title": "Search orders",

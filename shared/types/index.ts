@@ -333,6 +333,8 @@ export interface OrderBoardItem {
   status: OrderStatus; orderType: OrderType;
   guestCount: number; itemCount: number; total: number;
   openedAt: string; closedAt: string | null;
+  /** payment methods used, invoice / receipt numbers and customer name (empty while the order is open) */
+  methods?: string[]; docs?: { type: string; number: number }[]; customer?: string | null;
 }
 
 /** Floor plan with tables and the open order on each (GET /api/tables). */

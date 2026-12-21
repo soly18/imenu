@@ -260,7 +260,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   }, []);
   const { items, orderId, clearOrder, setOrderId, setItems, setDiscounts, discounts, discountTotal, lineDiscountTotal, roundingTotal, subtotal, tableLabel, tableId, setTable } = store();
   const employee = useAuthStore((s) => s.employee);
-  const { data: board = [] } = useQuery({ queryKey: ['open-orders'], queryFn: ordersApi.board, refetchInterval: 6000 });
+  const { data: board = [] } = useQuery({ queryKey: ['open-orders'], queryFn: () => ordersApi.board(), refetchInterval: 6000 });
   const others = mode === 'table' ? [] : board.filter((o: any) => ['open', 'sent'].includes(o.status) && o.id !== orderId && o.itemCount > 0 && !o.tableLabel);      // the Kupa lists Kupa orders only
   const [info, setInfo] = useState<{ orderNumber: string; openedAt: string; planId: number | null; waiter: string; guests: number } | null>(null);
   const navigate = useNavigate();

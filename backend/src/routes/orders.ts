@@ -60,9 +60,8 @@ router.get('/search/options', authenticate, async (req: AuthRequest, res: Respon
   return res.json({ employees, tables, zReports: zs });
 });
 
-// GET /api/orders/search — any order of the branch, filtered on any of its fields (all filters are optional and combine with AND)
-router.get('/search', authenticate, async (req: AuthRequest, res: Response) => {
-  const b = req.user!.branchId, q = req.query as Record<string, string>;
+/** The WHERE of an order filter (shared by the search screen and the orders board). Needs the aliases o, t (tables), e (employees), z (z_reports). */
+function orderFilter(q: Record<string, string>, b: number): { where: string[]; p: any[] } {
   const where: string[] = ['o.branch_id = ?']; const p: any[] = [b];
   const has = (k: string) => q[k] !== undefined && String(q[k]).trim() !== '';
   const isNum = (k: string) => has(k) && Number.isFinite(Number(q[k]));
@@ -106,6 +105,13 @@ router.get('/search', authenticate, async (req: AuthRequest, res: Response) => {
     if (Number.isFinite(Number(t)) && t !== '') { or.push('o.total = ?'); qp.push(Number(t)); }
     where.push('(' + or.join(' OR ') + ')'); p.push(...qp);
   }
+  return { where, p };
+}
+
+// GET /api/orders/search — any order of the branch, filtered on any of its fields (all filters are optional and combine with AND)
+router.get('/search', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, q = req.query as Record<string, string>;
+  const { where, p } = orderFilter(q, b);
 
   const from = `FROM orders o LEFT JOIN tables t ON t.id = o.table_id JOIN employees e ON e.id = o.employee_id LEFT JOIN z_reports z ON z.id = o.z_report_id WHERE ${where.join(' AND ')}`;
   const [[sum]]: any = await pool.execute(`SELECT COUNT(*) AS n, COALESCE(SUM(o.total), 0) AS total ${from}`, p);
@@ -133,26 +139,39 @@ router.get('/search', authenticate, async (req: AuthRequest, res: Response) => {
 // GET /api/orders/board — every order of the current period for the whole branch, with employee name.
 // Period = open/sent orders + paid orders not yet in a Z + orders cancelled since the last Z.
 router.get('/board', authenticate, async (req: AuthRequest, res: Response) => {
-  const branchId = req.user!.branchId;
-  const since = await getPeriodStart(pool, branchId);
-  const [rows]: any = await pool.execute(
-    `SELECT o.id, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNumber, t.label AS tableLabel,
+  const branchId = req.user!.branchId, q = req.query as Record<string, string>;
+  const SEL = `SELECT o.id, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNumber, t.label AS tableLabel,
             o.employee_id AS employeeId, CONCAT(e.first_name, ' ', e.last_name) AS employeeName,
             o.status, o.order_type AS orderType, o.guest_count AS guestCount, o.total,
             o.opened_at AS openedAt, o.closed_at AS closedAt,
-            (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi
-              WHERE oi.order_id = o.id AND oi.is_voided = 0) AS itemCount
-     FROM orders o
-     LEFT JOIN tables t ON t.id = o.table_id
-     JOIN employees e ON e.id = o.employee_id
-     WHERE o.branch_id = ?
-       AND ( o.status IN ('open','sent')
-          OR (o.status = 'paid' AND o.z_report_id IS NULL)
-          OR (o.status IN ('cancelled','void') AND o.closed_at >= ?) )
-     ORDER BY o.opened_at DESC`,
-    [branchId, since]
-  );
-  return res.json(rows.map((r: any) => ({ ...r, total: Number(r.total), itemCount: Number(r.itemCount) })));
+            (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_items oi WHERE oi.order_id = o.id AND oi.is_voided = 0) AS itemCount,
+            (SELECT GROUP_CONCAT(DISTINCT pm.method ORDER BY pm.id) FROM payments pm WHERE pm.order_id = o.id) AS methods,
+            (SELECT GROUP_CONCAT(CONCAT(d.doc_type, ':', d.seq) ORDER BY d.id) FROM documents d WHERE d.order_id = o.id) AS docs,
+            (SELECT d.customer_name FROM documents d WHERE d.order_id = o.id AND d.customer_name IS NOT NULL ORDER BY d.id DESC LIMIT 1) AS customer`;
+  const JOINS = `FROM orders o LEFT JOIN tables t ON t.id = o.table_id JOIN employees e ON e.id = o.employee_id LEFT JOIN z_reports z ON z.id = o.z_report_id`;
+  const FILTERS = ['from', 'to', 'employeeId', 'method', 'docNo', 'docType', 'q', 'customer', 'orderNo', 'type', 'minTotal', 'maxTotal', 'tableId', 'item', 'notes'];
+  const filtered = FILTERS.some((k) => q[k] !== undefined && String(q[k]).trim() !== '');
+  let rows: any[];
+  if (filtered) {
+    // a filter looks through every order of the branch (any date), newest first
+    const { where, p } = orderFilter(q, branchId);
+    [rows] = await pool.execute(`${SEL} ${JOINS} WHERE ${where.join(' AND ')} ORDER BY o.opened_at DESC, o.id DESC LIMIT 400`, p) as any;
+  } else {
+    const since = await getPeriodStart(pool, branchId);
+    [rows] = await pool.execute(
+      `${SEL} ${JOINS}
+       WHERE o.branch_id = ?
+         AND ( o.status IN ('open','sent')
+            OR (o.status = 'paid' AND o.z_report_id IS NULL)
+            OR (o.status IN ('cancelled','void') AND o.closed_at >= ?) )
+       ORDER BY o.opened_at DESC`,
+      [branchId, since]) as any;
+  }
+  return res.json(rows.map((r: any) => ({
+    ...r, total: Number(r.total), itemCount: Number(r.itemCount),
+    methods: r.methods ? String(r.methods).split(',') : [],
+    docs: r.docs ? String(r.docs).split(',').map((x: string) => { const [type, no] = x.split(':'); return { type, number: Number(no) }; }) : [],
+  })));
 });
 
 // GET /api/orders/:id  (full order with items)
@@ -198,7 +217,9 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   );
 
   const o = orders[0];
-  return res.json({ ...o, guestCount: o.guest_count, orderNumber: o.seq ? String(o.seq) : o.order_number, openedAt: o.opened_at, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), roundingTotal: Number(o.rounding_total || 0), lineDiscountTotal: Number(o.line_discount_total || 0), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
+  const [payRows]: any = await pool.execute('SELECT method, amount, reference FROM payments WHERE order_id = ? ORDER BY id', [req.params.id]);
+  const [docRows]: any = await pool.execute('SELECT id, doc_type AS type, seq AS number, customer_name AS customerName, customer_phone AS customerPhone, total FROM documents WHERE order_id = ? AND branch_id = ? ORDER BY id', [req.params.id, req.user!.branchId]);
+  return res.json({ ...o, closedAt: o.closed_at, payments: payRows.map((r: any) => ({ ...r, amount: Number(r.amount) })), documents: docRows.map((r: any) => ({ ...r, total: Number(r.total) })), guestCount: o.guest_count, orderNumber: o.seq ? String(o.seq) : o.order_number, openedAt: o.opened_at, subtotal: Number(o.subtotal), discountTotal: Number(o.discount_total), roundingTotal: Number(o.rounding_total || 0), lineDiscountTotal: Number(o.line_discount_total || 0), vatTotal: Number(o.vat_total), total: Number(o.total), tipTotal: Number(o.tip_total || 0), tableId: o.table_id ?? undefined, items, discounts: discounts.map((d: any) => ({ ...d, value: Number(d.value) })) });
 });
 
 // POST /api/orders  (open new order)

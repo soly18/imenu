@@ -6,11 +6,15 @@ import { useTranslation } from 'react-i18next';
 import { localName } from '@/utils/localName';
 import type { OrderBoardItem, OrderStatus } from '@imenu25/shared';
 import { ordersApi } from '@/api';
+import DocumentsModal from '@/components/pos/DocumentsModal';
 import { usePosStore } from '@/store/posStore';
 import { useAuthStore } from '@/store/authStore';
 import { DragScroll } from '@/hooks/useDragScroll';
-import { fmtMoney } from '@/utils/format';
+import { fmtMoney, fmtDateTime } from '@/utils/format';
 import PrintDocButton from '@/components/common/PrintDocButton';
+import NumInput from '@/components/common/NumInput';
+import TouchDateTime from '@/components/common/TouchDateTime';
+import { SlidersHorizontal } from 'lucide-react';
 
 /**
  * One colour set per status. To add a future status (e.g. "ready", "served"),
@@ -28,7 +32,14 @@ const FALLBACK = { bar: 'border-s-purple-500', badge: 'bg-purple-100 dark:bg-pur
 const st = (s: string) => STYLE[s] ?? FALLBACK;
 
 const ORDER: string[] = ['open', 'sent', 'paid', 'cancelled', 'void'];
+const METHODS = ['cash', 'credit_card', 'cheque', 'voucher', 'tab_client', 'member_points', 'gift_card'] as const;
+const NO_FILTER = { from: '', to: '', employeeId: '', method: '', docNo: '' };
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const RANK = (s: string) => { const i = ORDER.indexOf(s); return i < 0 ? 99 : i; };
+
+const lab = 'block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1';
+const fld = 'w-full min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-sm';
+const chip = (on: boolean) => `flex-shrink-0 min-h-[44px] px-4 rounded-full border text-sm font-semibold ${on ? 'bg-gray-900 text-white border-gray-900 dark:bg-gray-100 dark:text-gray-900 dark:border-gray-100' : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 border-gray-300 dark:border-gray-600'}`;
 
 export default function OrdersPage() {
   const { t, i18n } = useTranslation();
@@ -39,10 +50,18 @@ export default function OrdersPage() {
   const [filter, setFilter] = useState<OrderStatus | 'all' | 'active'>('active');
   const [detailId, setDetailId] = useState<number | null>(null);
 
+  const [fl, setFl] = useState<Record<string, string>>({ ...NO_FILTER });   // filters (applied as soon as they change)
+  const [showFilters, setShowFilters] = useState(false);
+  const params = useMemo(() => { const p: Record<string, string> = {}; for (const [k, v] of Object.entries(fl)) if (v) p[k] = v; return p; }, [fl]);
+  const nFilters = Object.keys(params).length;
+  const setF = (k: string, v: string) => { setFl((p) => ({ ...p, [k]: v })); if (v) setFilter('all'); };   // a filter looks at every status
+  const opts = useQuery({ queryKey: ['order-search-options'], queryFn: ordersApi.searchOptions, staleTime: 60_000 });
+
   const { data = [], isLoading } = useQuery<OrderBoardItem[]>({
-    queryKey: ['orders-board'],
-    queryFn: ordersApi.board,
+    queryKey: ['orders-board', params],
+    queryFn: () => ordersApi.board(params),
     refetchInterval: 10_000,   // live board
+    placeholderData: (prev) => prev,
   });
 
   const counts = useMemo(() => {
@@ -96,6 +115,10 @@ export default function OrdersPage() {
             </button>
           ))}
         </DragScroll>
+        <button type="button" onClick={() => setShowFilters((v) => !v)} aria-pressed={showFilters}
+          className={`min-h-[44px] px-4 rounded-xl border text-sm font-semibold flex items-center gap-2 ${showFilters || nFilters ? 'bg-gray-900 text-white border-gray-900 dark:bg-gray-100 dark:text-gray-900' : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 border-gray-300 dark:border-gray-600'}`}>
+          <SlidersHorizontal className="w-4 h-4" /> {t('search.filters')}{nFilters > 0 && ` · ${nFilters}`}
+        </button>
         <button
           onClick={() => { clearOrder(); navigate('/pos'); }}
           className="min-h-[44px] px-5 rounded-xl bg-brand-500 text-white font-bold text-sm"
@@ -103,6 +126,39 @@ export default function OrdersPage() {
           + {t('orders.newOrder')}
         </button>
       </div>
+
+      {showFilters && (
+        <div className="px-4 py-3 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 space-y-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex gap-2">
+              <button type="button" className={chip(fl.from === ymd(new Date()) + 'T00:00' && !fl.to)} onClick={() => setFl((p) => ({ ...p, from: ymd(new Date()) + 'T00:00', to: '' }))}>{t('search.today')}</button>
+              <button type="button" className={chip(fl.from === ymd(new Date(Date.now() - 864e5)) + 'T00:00' && fl.to === ymd(new Date(Date.now() - 864e5)) + 'T23:59')} onClick={() => { const y = ymd(new Date(Date.now() - 864e5)); setFl((p) => ({ ...p, from: y + 'T00:00', to: y + 'T23:59' })); setFilter('all'); }}>{t('orders.yesterday')}</button>
+            </div>
+            <div className="w-52"><span className={lab}>{t('search.from')}</span><TouchDateTime className={fld} label={t('search.from')} value={fl.from} onChange={(v) => setF('from', v)} /></div>
+            <div className="w-52"><span className={lab}>{t('search.to')}</span><TouchDateTime className={fld} label={t('search.to')} value={fl.to} onChange={(v) => setF('to', v)} /></div>
+            <div className="w-44"><span className={lab}>{t('search.docNo')}</span><NumInput integer label={t('search.docNo')} className={fld} dir="ltr" value={fl.docNo} onChange={(e) => setF('docNo', e.target.value)} /></div>
+            {nFilters > 0 && <button type="button" onClick={() => setFl({ ...NO_FILTER })} className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 text-sm font-semibold text-gray-700 dark:text-gray-200">{t('search.clear')}</button>}
+          </div>
+          <div>
+            <span className={lab}>{t('search.waiter')}</span>
+            <DragScroll className="flex gap-2 overflow-x-auto py-1">
+              {(opts.data?.employees || []).map((x) => <button key={x.id} type="button" aria-pressed={fl.employeeId === String(x.id)} className={chip(fl.employeeId === String(x.id))} onClick={() => setF('employeeId', fl.employeeId === String(x.id) ? '' : String(x.id))}>{x.name}</button>)}
+            </DragScroll>
+          </div>
+          <div>
+            <span className={lab}>{t('search.method')}</span>
+            <DragScroll className="flex gap-2 overflow-x-auto py-1">
+              {METHODS.map((m) => <button key={m} type="button" aria-pressed={fl.method === m} className={chip(fl.method === m)} onClick={() => setF('method', fl.method === m ? '' : m)}>{t(`payments.${m}`)}</button>)}
+            </DragScroll>
+          </div>
+        </div>
+      )}
+      {nFilters > 0 && (
+        <div className="px-4 py-1.5 text-sm text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-900/40 border-b border-gray-200 dark:border-gray-700">
+          {t('orders.found', { count: visible.length })} · <bdi dir="ltr" className="font-semibold tabular-nums">{fmtMoney(visible.filter((o) => o.status === 'paid').reduce((n, o) => n + o.total, 0), lng, t('common.currency'))}</bdi> <span className="text-gray-400">({t('orders.status.paid')})</span>
+          {data.length >= 400 && <span className="text-amber-600"> · {t('orders.limit')}</span>}
+        </div>
+      )}
 
       <DragScroll className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4 flex gap-4 items-stretch">
         {isLoading && <p className="text-gray-400">{t('common.loading')}</p>}
@@ -132,15 +188,21 @@ export default function OrdersPage() {
                       <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${st(o.status).badge}`}>
                         {t(`orders.status.${o.status}`, { defaultValue: o.status })}
                       </span>
-                      {o.status === 'paid' && <PrintDocButton orderId={o.id} />}
+                      {o.status === 'paid' && <PrintDocButton orderId={o.id} orderNo={o.orderNumber} />}
                     </span>
                   </div>
                   <div className="mt-1 flex items-center justify-between text-sm text-gray-600 dark:text-gray-300">
-                    <span>{o.itemCount} {t('orders.items')} · <bdi>{time(o.openedAt)}</bdi></span>
+                    <span>{o.itemCount} {t('orders.items')} · <bdi>{nFilters ? fmtDateTime(o.openedAt, lng) : time(o.openedAt)}</bdi></span>
                     <span dir="ltr" className="font-semibold text-gray-900 dark:text-gray-100 tabular-nums">
                       {fmtMoney(o.total, lng, t('common.currency'))}
                     </span>
                   </div>
+                  {((o.docs?.length ?? 0) > 0 || (o.methods?.length ?? 0) > 0) && (
+                    <div className="mt-1 text-xs text-gray-500 dark:text-gray-400 space-y-0.5">
+                      {(o.docs?.length ?? 0) > 0 && <div dir="ltr" className="text-start">{o.docs!.map((d) => `${t(`docs.type.${d.type}`, { defaultValue: d.type })} #${d.number}`).join(' · ')}</div>}
+                      {(o.methods?.length ?? 0) > 0 && <div>{o.methods!.map((m) => t(`payments.${m}`, { defaultValue: m })).join(', ')}{o.customer ? ` · ${o.customer}` : ''}</div>}
+                    </div>
+                  )}
                 </button>
               ))}
             </div>
@@ -156,6 +218,9 @@ export default function OrdersPage() {
 export function OrderDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const { data } = useQuery<any>({ queryKey: ['order', id], queryFn: () => ordersApi.get(id) });
+  const [docsOpen, setDocsOpen] = useState(false);
+  const lng = i18n.language, cur = t('common.currency');
+  const row = 'flex justify-between gap-3 text-sm';
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={onClose}>
       <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md p-6 max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
@@ -171,6 +236,13 @@ export function OrderDetail({ id, onClose }: { id: number; onClose: () => void }
                   {t(`orders.status.${data.status}`, { defaultValue: data.status })}
                 </span>
               </span>
+            </div>
+            <div className="mb-3 rounded-xl bg-gray-50 dark:bg-gray-900/40 p-3 space-y-1 text-gray-800 dark:text-gray-100">
+              <div className={row}><span className="text-gray-500 dark:text-gray-400">{t('search.waiter')}</span><span className="font-semibold">{data.employeeName}</span></div>
+              <div className={row}><span className="text-gray-500 dark:text-gray-400">{t('search.opened')}</span><bdi>{fmtDateTime(data.openedAt, lng)}</bdi></div>
+              {data.closedAt && <div className={row}><span className="text-gray-500 dark:text-gray-400">{t('search.closed')}</span><bdi>{fmtDateTime(data.closedAt, lng)}</bdi></div>}
+              {(data.documents || []).map((d: any) => <div key={d.id} className={row}><span className="text-gray-500 dark:text-gray-400">{t(`docs.type.${d.type}`, { defaultValue: d.type })}</span><span dir="ltr" className="font-semibold tabular-nums">#{d.number}{d.customerName ? ` · ${d.customerName}` : ''}</span></div>)}
+              {(data.payments || []).map((p: any, i: number) => <div key={i} className={row}><span className="text-gray-500 dark:text-gray-400">{i === 0 ? t('orders.payments') : ''}</span><span>{t(`payments.${p.method}`, { defaultValue: p.method })} <bdi dir="ltr" className="tabular-nums font-semibold">{fmtMoney(p.amount, lng, cur)}</bdi></span></div>)}
             </div>
             <DragScroll className="flex-1 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700 border border-gray-100 dark:border-gray-700 rounded-xl">
               {data.items.map((it: any) => (
@@ -190,7 +262,11 @@ export function OrderDetail({ id, onClose }: { id: number; onClose: () => void }
             </div>
           </>
         )}
-        <button onClick={onClose} className="pos-btn w-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 mt-4">{t('common.close')}</button>
+        {data?.status === 'paid' && (data.documents || []).length > 0 && (
+          <button onClick={() => setDocsOpen(true)} className="pos-btn w-full bg-brand-500 text-white mt-4">🖨 {t('orders.documents')}</button>
+        )}
+        <button onClick={onClose} className="pos-btn w-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 mt-3">{t('common.close')}</button>
+        {docsOpen && data && <DocumentsModal orderId={id} orderNo={String(data.orderNumber)} auto={[]} reopen onClose={() => setDocsOpen(false)} />}
       </div>
     </div>
   );
