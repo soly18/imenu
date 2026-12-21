@@ -111,6 +111,14 @@ router.post('/messaging/test', authenticate, MGR, async (req: AuthRequest, res: 
   return res.json(r);
 });
 
+// The last attempts to send a document: what was sent where, and exactly what the gateway answered (manager)
+router.get('/messages/recent', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute(
+    `SELECT m.id, m.channel, m.phone, m.status, m.response, m.created_at AS createdAt, d.doc_type AS docType, d.seq AS number
+       FROM document_messages m JOIN documents d ON d.id = m.document_id WHERE d.branch_id = ? ORDER BY m.id DESC LIMIT 20`, [req.user!.branchId]);
+  return res.json(rows);
+});
+
 // ── Issue / read / print / send ──
 router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute(

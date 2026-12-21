@@ -98,6 +98,29 @@ function Devices({ st }: { st: DocSettings }) {
   );
 }
 
+/** The last 20 sends of documents: when, to which number, and what the gateway answered — so a message that never arrived can be traced. */
+function MessageLog({ refresh }: { refresh: string }) {
+  const { t, i18n } = useTranslation();
+  const { data = [], refetch } = useQuery({ queryKey: ['doc-messages'], queryFn: documentsApi.recentMessages });
+  useEffect(() => { refetch(); }, [refresh]);      // eslint-disable-line react-hooks/exhaustive-deps
+  if (!data.length) return null;
+  return (
+    <div className="rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
+      <div className="px-3 py-2 bg-gray-50 dark:bg-gray-900/40 font-bold text-sm text-gray-700 dark:text-gray-200">{t('docs.msgLog')}</div>
+      <div className="divide-y divide-gray-100 dark:divide-gray-700 max-h-72 overflow-y-auto">
+        {data.map((m) => (
+          <div key={m.id} className="px-3 py-2 text-xs space-y-0.5">
+            <div className="flex gap-2 flex-wrap items-center"><span className={m.status === 'sent' ? 'text-green-600 font-bold' : 'text-red-600 font-bold'}>{m.status === 'sent' ? '✓' : '✗'} {m.channel.toUpperCase()}</span>
+              <span dir="ltr" className="tabular-nums">{m.phone}</span><span className="text-gray-500">{t(`docs.type.${m.docType}`)} #{m.number}</span>
+              <span className="text-gray-400 ms-auto" dir="ltr">{new Date(m.createdAt).toLocaleString(i18n.language)}</span></div>
+            <div dir="ltr" className="font-mono text-gray-600 dark:text-gray-300 break-all">{m.response}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Messaging() {
   const { t } = useTranslation();
   const { data } = useQuery({ queryKey: ['messaging'], queryFn: documentsApi.messaging });
@@ -191,6 +214,7 @@ function Messaging() {
         <button className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100 disabled:opacity-40" disabled={!phone} onClick={() => test('sms')}>{t('docs.testSms')}</button>
         <button className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100 disabled:opacity-40" disabled={!phone} onClick={() => test('whatsapp')}>{t('docs.testWa')}</button>
       </div>
+      <MessageLog refresh={result} />
       {result && <pre dir="ltr" className="text-xs bg-gray-100 dark:bg-gray-900 rounded-xl p-3 whitespace-pre-wrap break-all text-gray-700 dark:text-gray-200">{result}</pre>}
     </div>
   );

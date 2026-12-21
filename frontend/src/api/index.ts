@@ -343,6 +343,7 @@ export const documentsApi = {
   messaging: () => api.get<MessagingSettings & { defaults: Partial<MessagingSettings> }>('/documents/messaging').then(r => r.data),
   saveMessaging: (d: Partial<MessagingSettings>) => api.put('/documents/messaging', d).then(r => r.data),
   testMessaging: (channel: 'sms' | 'whatsapp', phone: string) => api.post<{ ok: boolean; status: number; response: string }>('/documents/messaging/test', { channel, phone }).then(r => r.data),
+  recentMessages: () => api.get<{ id: number; channel: string; phone: string; status: string; response: string; createdAt: string; docType: string; number: number }[]>('/documents/messages/recent').then(r => r.data),
   testFtp: () => api.post<{ ok: boolean; response: string }>('/documents/messaging/test', { channel: 'ftp' }).then(r => r.data),
   testEmail: (to: string) => api.post<{ ok: boolean; response: string }>('/documents/messaging/test', { channel: 'email', to }).then(r => r.data),
   list: (orderId: number) => api.get<{ id: number; type: DocType; number: number; customerName: string | null; customerPhone: string | null; total: number; sent: number }[]>('/documents', { params: { orderId } }).then(r => r.data),

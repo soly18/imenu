@@ -810,7 +810,8 @@
     "ftpSecure": "FTPS (encrypted)",
     "ftpSelf": "Accept a self-signed SSL certificate",
     "ftpKeep": "Days before old files are deleted",
-    "testFtp": "Test FTP"
+    "testFtp": "Test FTP",
+    "msgLog": "Last messages sent (what the gateway answered)"
   },
   "search": {
     "title": "Search orders",
