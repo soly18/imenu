@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import NumInput from '@/components/common/NumInput';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -55,7 +56,7 @@ export default function DocumentsModal({ orderId, orderNo, auto, onClose }: { or
 
         {main && (
           <div className="space-y-2">
-            <input className={inp} dir="ltr" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t('docs.phoneToSend')} />
+            <NumInput phone className={inp} dir="ltr" label={t('docs.phoneToSend')} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t('docs.phoneToSend')} />
             <div className="grid grid-cols-2 gap-2">
               {(['sms', 'whatsapp'] as const).map((ch) => (
                 <button key={ch} type="button" disabled={send.isPending || !phone.trim()} onClick={() => send.mutate({ id: main.id, ch })} title={phone.trim() ? t('docs.sendHint') : t('docs.phoneNeeded')}

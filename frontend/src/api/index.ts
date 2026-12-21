@@ -168,6 +168,7 @@ export const printPreviewApi = {
   get: (id: number) => api.get<{ id: number; at: string; address: string; width: number; height: number; png: string }>(`/print-preview/${id}`).then(r => r.data),
 };
 export const printersApi = {
+  relay: () => api.get<{ configured: boolean; online: boolean; lastSeenSec: number | null }>('/printers/relay').then(r => r.data),
   functions: (all = false) => api.get<PrintFunction[]>('/printers/functions', { params: all ? { all: 1 } : {} }).then(r => r.data),
   saveFunction: (id: number | null, d: Partial<PrintFunction>) => (id ? api.put(`/printers/functions/${id}`, d) : api.post('/printers/functions', d)).then(r => r.data),
   removeFunction: (id: number) => api.delete(`/printers/functions/${id}`).then(r => r.data),

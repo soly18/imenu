@@ -210,7 +210,7 @@ function Messaging() {
       <p className="text-xs text-gray-400" dir="ltr">{'{{phone}} {{phoneIntl}} {{message}} {{link}} {{sender}} {{user}} {{pass}} {{ref}}'}</p>
       <div className="flex gap-2 flex-wrap items-center">
         <button className={primary} disabled={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</button>
-        <input className={`${inp} !w-44`} dir="ltr" inputMode="tel" placeholder={t('docs.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <NumInput phone className={`${inp} !w-44`} dir="ltr" placeholder={t('docs.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} />
         <button className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100 disabled:opacity-40" disabled={!phone} onClick={() => test('sms')}>{t('docs.testSms')}</button>
         <button className="min-h-[44px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100 disabled:opacity-40" disabled={!phone} onClick={() => test('whatsapp')}>{t('docs.testWa')}</button>
       </div>

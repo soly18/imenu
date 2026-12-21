@@ -14,6 +14,8 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | '
   integer?: boolean;
   /** a code, not a quantity (light address, 0015): leading zeros are kept, '#' is allowed, the value stays text */
   code?: boolean;
+  /** a phone number: digits and a leading '+', kept as text (0501234567, +972501234567) */
+  phone?: boolean;
   label?: string;
 };
 
@@ -21,28 +23,29 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | '
  * A number field. With a mouse/keyboard it is a plain input; on a touch screen tapping it opens a big on-screen keypad made for
  * this field (decimal point only when the field takes decimals) and the OS keyboard is not used at all.
  */
-export default function NumInput({ value, onChange, integer, code, label, inputMode, min, max, className, placeholder, ...rest }: Props) {
+export default function NumInput({ value, onChange, integer, code, phone, label, inputMode, min, max, className, placeholder, ...rest }: Props) {
   const [open, setOpen] = useState(false);
   const touch = keypadOn();
-  const int = integer || code || inputMode === 'numeric';
+  const int = integer || code || phone || inputMode === 'numeric';
+  if (phone) code = true;
   const commit = (v: string) => {
     let out = v;
     if (!code && out !== '' && min !== undefined && Number(out) < Number(min)) out = String(min);
     if (!code && out !== '' && max !== undefined && Number(out) > Number(max)) out = String(max);
     onChange({ target: { value: out }, currentTarget: { value: out } } as unknown as ChangeEvent<HTMLInputElement>);
   };
-  if (!touch) return <input {...rest} className={className} placeholder={placeholder} inputMode={int ? 'numeric' : 'decimal'} value={value} onChange={code ? (e) => onChange({ ...e, target: { value: e.target.value.replace(/[^\d#]/g, '') }, currentTarget: { value: e.target.value.replace(/[^\d#]/g, '') } } as unknown as ChangeEvent<HTMLInputElement>) : onChange} />;
+  if (!touch) return <input {...rest} className={className} placeholder={placeholder} inputMode={int ? 'numeric' : 'decimal'} value={value} onChange={code ? (e) => { const v = phone ? e.target.value.replace(/(?!^)\+|[^\d+]/g, '') : e.target.value.replace(/[^\d#]/g, ''); return onChange({ ...e, target: { value: v }, currentTarget: { value: v } } as unknown as ChangeEvent<HTMLInputElement>); } : onChange} />;
   return (
     <>
       <input {...rest} readOnly inputMode="none" className={`${className || ''} cursor-pointer`} placeholder={placeholder} value={value}
         onClick={() => setOpen(true)} onFocus={(e) => { rest.onFocus?.(e); setOpen(true); }} />
-      {open && <NumPad initial={String(value ?? '')} integer={int} code={code} title={label || rest['aria-label'] || placeholder || ''} onCancel={() => setOpen(false)} onOk={(v) => { commit(v); setOpen(false); }} />}
+      {open && <NumPad initial={String(value ?? '')} integer={int} code={code} phone={phone} title={label || rest['aria-label'] || placeholder || ''} onCancel={() => setOpen(false)} onOk={(v) => { commit(v); setOpen(false); }} />}
     </>
   );
 }
 
 /** The keypad itself (also usable on its own). */
-export function NumPad({ initial, integer, code, title, onOk, onCancel }: { initial: string; integer?: boolean; code?: boolean; title?: string; onOk: (v: string) => void; onCancel: () => void }) {
+export function NumPad({ initial, integer, code, phone, title, onOk, onCancel }: { initial: string; integer?: boolean; code?: boolean; phone?: boolean; title?: string; onOk: (v: string) => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const [v, setV] = useState(initial);
   const fresh = useRef(true);                      // the first key replaces the old value (like a calculator)
@@ -53,6 +56,7 @@ export function NumPad({ initial, integer, code, title, onOk, onCancel }: { init
       if (k === '⌫') return d.slice(0, -1);
       if (k === 'C') return '';
       if (k === '.') return integer || base.includes('.') ? base : (base || '0') + '.';
+      if (phone) return /^\d$/.test(k) || (k === '+' && base === '') ? (base.length < 16 ? base + k : base) : base;          // a phone number: digits, '+' only first
       if (code) return k === '#' || /^\d$/.test(k) ? (base.length < 12 ? base + k : base) : base;          // a code keeps every digit, zeros first
       const next = (base === '0' ? '' : base) + k;
       if (next.replace('.', '').length > 9) return base;
@@ -62,7 +66,7 @@ export function NumPad({ initial, integer, code, title, onOk, onCancel }: { init
   };
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (/^[0-9]$/.test(e.key)) press(e.key); else if (code && e.key === '#') press('#'); else if (e.key === '.' || e.key === ',') press('.'); else if (e.key === 'Backspace') press('⌫');
+      if (/^[0-9]$/.test(e.key)) press(e.key); else if (code && !phone && e.key === '#') press('#'); else if (phone && e.key === '+') press('+'); else if (e.key === '.' || e.key === ',') press('.'); else if (e.key === 'Backspace') press('⌫');
       else if (e.key === 'Enter') onOk(v); else if (e.key === 'Escape') onCancel();
     };
     window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on);
@@ -75,7 +79,7 @@ export function NumPad({ initial, integer, code, title, onOk, onCancel }: { init
         <div className="rounded-2xl px-4 py-3 text-end text-4xl font-bold tabular-nums bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 min-h-[64px]" dir="ltr" aria-live="polite">{v || '0'}</div>
         <div className="grid grid-cols-3 gap-2" dir="ltr">
           {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map((k) => <button key={k} type="button" className={key} onClick={() => press(k)}>{k}</button>)}
-          {code ? <button type="button" className={key} onClick={() => press('#')}>#</button> : integer ? <button type="button" className={key} onClick={() => press('C')}>C</button> : <button type="button" className={key} onClick={() => press('.')}>.</button>}
+          {phone ? <button type="button" className={key} onClick={() => press('+')}>+</button> : code ? <button type="button" className={key} onClick={() => press('#')}>#</button> : integer ? <button type="button" className={key} onClick={() => press('C')}>C</button> : <button type="button" className={key} onClick={() => press('.')}>.</button>}
           <button type="button" className={key} onClick={() => press('0')}>0</button>
           <button type="button" className={key} onClick={() => press('⌫')} aria-label={t('keypad.backspace')}><Delete className="w-7 h-7 mx-auto" /></button>
         </div>

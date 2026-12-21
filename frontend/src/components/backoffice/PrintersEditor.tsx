@@ -13,6 +13,19 @@ const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border
 const label = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
 
 /** Terminals (tills, tablets, payment terminals) → for each print function, the printer(s) its bon goes to. Each printer is a KDS tab. */
+/** The print relay (a program in the restaurant) lets a server outside the restaurant print on the LAN printers. */
+function RelayStatus() {
+  const { t } = useTranslation();
+  const { data } = useQuery({ queryKey: ['print-relay'], queryFn: () => printersApi.relay(), refetchInterval: 15000 });
+  if (!data) return null;
+  const on = data.online;
+  return (
+    <div className={`rounded-xl border px-3 py-2 text-sm ${on ? 'border-green-300 bg-green-50 text-green-800 dark:border-green-700 dark:bg-green-900/20 dark:text-green-200' : 'border-gray-200 bg-gray-50 text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'}`}>
+      <span className="font-semibold">{t('printers.relay')}:</span> {on ? t('printers.relayOn') : data.configured ? t('printers.relayOff') : t('printers.relayNone')}
+    </div>
+  );
+}
+
 export default function PrintersEditor() {
   return (
     <div className="space-y-8 max-w-2xl">
@@ -77,6 +90,7 @@ function TerminalsSection() {
         <h3 className="flex-1 font-bold text-lg text-gray-900 dark:text-gray-100">{t('printers.terminals')}</h3>
         <button onClick={() => setEdit({ id: null, name: '', ip: '', isActive: true, map: { ...(setup?.defaults || {}) }, thisDevice: false, scale: { ...EMPTY_SCALE } })} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-semibold flex items-center gap-2"><Plus className="w-5 h-5" strokeWidth={2} /> {t('printers.addTerminal')}</button>
       </div>
+      <RelayStatus />
       <p className="text-sm text-gray-500 dark:text-gray-400">{t('printers.terminalsHelp')}</p>
       <div className={`rounded-2xl border p-3 space-y-2 ${device ? 'border-brand-300 dark:border-brand-700 bg-brand-50 dark:bg-brand-900/20' : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20'}`}>
         <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">{t('printers.thisDeviceIs')}: {device ? ((setup?.terminals || []).find((x) => x.id === device)?.name || '#' + device) : <span className="text-amber-700 dark:text-amber-300">{t('printers.thisDeviceNone')}</span>}</div>

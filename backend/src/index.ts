@@ -29,6 +29,7 @@ import kitchenRoutes from './routes/kitchen';
 import migrationRoutes from './routes/migration';
 import { startMigrationWatcher } from './migration/service';
 import eodRoutes       from './routes/eod';
+import relayRoutes     from './routes/relay';
 
 dotenv.config();
 
@@ -75,6 +76,7 @@ app.use('/api/discounts', discountRoutes);
 app.use('/api/settings',  settingsRoutes);
 app.use('/api/tares',     taresRoutes);
 app.use('/api/printers',  printerRoutes);
+app.use('/api/relay',     relayRoutes);
 app.use('/api/print-preview', printPreviewRoutes);
 app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);

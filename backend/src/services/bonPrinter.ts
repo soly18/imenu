@@ -4,6 +4,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { pool } from '../db/connection';
 import { partLabel, parseSlices, isWhole } from './pizza';
 import { getMode, capture } from './printPreview';
+import { relayOnline, relaySend } from './printRelay';
 
 /**
  * Bons for network printers (Epson ESC/POS). The bon is drawn as a picture and sent as a raster image, so Hebrew, Arabic and Russian
@@ -171,6 +172,11 @@ export async function sendToPrinter(address: string, data: Buffer, timeoutMs = 5
   const mode = await getMode();                                  // dev preview: keep the bitmap for the on-screen view
   if (mode !== 'off') capture(address, data);
   if (mode === 'only') return;                                   // no printer needed
+  if (relayOnline()) {                                           // the server is not on the printers' network: the relay in the restaurant prints for us
+    const m = /^\[?([A-Za-z0-9._-]+)\]?(?::(\d{2,5}))?$/.exec(address.trim());
+    if (!m) throw new Error('Bad printer address (use IP:port, e.g. 192.168.1.50:9100)');
+    return relaySend(m[1], Number(m[2] || 9100), data, timeoutMs);
+  }
   return sendRaw(address, data, timeoutMs);
 }
 

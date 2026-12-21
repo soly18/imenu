@@ -1,0 +1,5 @@
+{
+  "server": "https://pos.analyzadata.co.il",
+  "token": "PUT-THE-RELAY_TOKEN-OF-THE-SERVER-HERE",
+  "ports": [9100]
+}

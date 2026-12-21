@@ -62,7 +62,7 @@ function EmployeeForm({ initial, current, onClose }: { initial: Form; current: E
               {ROLES.filter((r) => r !== 'admin' || me?.role === 'admin' || f.role === 'admin').map((r) => <option key={r} value={r}>{t(`emp.roles.${r}`)}</option>)}
             </select></label>
           <label><span className={lab}>{isNew ? t('emp.pin') : t('emp.pinChange')}</span><NumInput integer className={inp} dir="ltr" maxLength={6} value={f.pin} onChange={(e) => set({ pin: e.target.value })} placeholder={isNew ? '' : '••••'} /></label>
-          <label><span className={lab}>{t('emp.phone')}</span><input className={inp} dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></label>
+          <label><span className={lab}>{t('emp.phone')}</span><NumInput phone className={inp} dir="ltr" label={t('emp.phone')} value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></label>
           <label><span className={lab}>{t('emp.email')}</span><input className={inp} dir="ltr" type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} /></label>
           <label><span className={lab}>{t('emp.hireDate')}</span><TouchDateTime withTime={false} className={inp} value={f.hireDate} onChange={(v) => set({ hireDate: v })} /></label>
           <label><span className={lab}>{t('emp.language')}</span>

@@ -23,6 +23,9 @@ function once(fn: () => void) {
   };
 }
 
+/** Date and time the bon was created (24 h), e.g. 21/12 11:07 — the minutes counter alone does not say when it was. */
+function stamp(iso: string, lng: string) { return new Date(iso).toLocaleString(lng === 'en' ? 'en-GB' : lng, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }); }
+
 function minutesAgo(iso: string) { return Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); }
 
 /** Kitchen / bar screen: what to prepare, what changed (old add-ons crossed out, new ones highlighted), what was cancelled. */
@@ -66,7 +69,7 @@ export default function KitchenPage() {
           <span className={`px-2.5 py-1 rounded-lg text-xs font-bold uppercase ${KIND[k.kind]}`}>{t(`kitchen.${k.kind}`)}</span>
           <span className="font-bold text-gray-900 dark:text-gray-100">{k.tableLabel ? `${t('kitchen.table')} ${k.tableLabel}` : `#${k.orderNumber}`}</span>
           {tab === 'all' && stationName(k.printerId) && <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200">{stationName(k.printerId)}</span>}
-          <span className="text-xs text-gray-500 dark:text-gray-400 ms-auto">{minutesAgo(k.createdAt)} {t('kitchen.min')}</span>
+          <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 ms-auto tabular-nums" dir="ltr">{stamp(k.createdAt, lng)} <span className="text-xs font-normal text-gray-500 dark:text-gray-400">· {minutesAgo(k.createdAt)} {t('kitchen.min')}</span></span>
         </div>
         <div className="text-lg font-semibold text-gray-900 dark:text-gray-100">
           <span className="text-brand-600 dark:text-brand-400">{k.quantity}×</span> {localName(k, lng)}

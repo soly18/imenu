@@ -2,10 +2,14 @@ import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { printTest } from '../services/bonPrinter';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
+import { relayConfigured, relayOnline, relayLastSeenSec } from '../services/printRelay';
 
 const router = Router();
 const MGR = requireRole('admin', 'manager');
 const map = (r: any) => ({ id: r.id, name: r.name, kind: r.kind, address: r.address ?? null, paperDots: r.paper_dots ?? 576, lang: r.lang ?? null, clearAfterDays: r.clear_after_days ?? 1, isDefault: !!r.is_default, isActive: !!r.is_active, sortOrder: r.sort_order });
+
+// GET /api/printers/relay — is the print relay of the restaurant connected? (a server outside the restaurant prints through it)
+router.get('/relay', authenticate, MGR, (_req, res) => res.json({ configured: relayConfigured(), online: relayOnline(), lastSeenSec: relayLastSeenSec() }));
 
 // ── Print functions (Kitchen, Bar…) and which printers each prints on, per terminal ──
 const fnMap = (r: any) => ({ id: r.id, name: r.name, nameSecondary: r.name_secondary ?? null, isDefault: !!r.is_default, isActive: !!r.is_active, sortOrder: r.sort_order });

@@ -70,7 +70,7 @@ function CustomerForm({ customer, onClose, onSaved }: { customer?: Customer; onC
       <div className="space-y-3">
         <L k="name"><input className={field} value={f.name} onChange={(e) => set('name', e.target.value)} autoFocus /></L>
         <div className="grid grid-cols-2 gap-3">
-          <L k="phone"><input className={field} inputMode="tel" dir="ltr" value={f.phone} onChange={(e) => set('phone', e.target.value)} /></L>
+          <L k="phone"><NumInput phone className={field} dir="ltr" label={t('customers.phone')} value={f.phone} onChange={(e) => set('phone', e.target.value)} /></L>
           <L k="taxId"><input className={field} dir="ltr" value={f.taxId} onChange={(e) => set('taxId', e.target.value)} /></L>
         </div>
         <L k="group">
