@@ -1,3 +1,4 @@
+import { cleanCourse } from '../services/courses';
 import { sliceFee, normalizeSlices, parseSlices } from '../services/pizza';
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
@@ -190,7 +191,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu,
             oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice,
             oi.discount_type AS discountType, oi.discount_value AS discountValue, oi.discount_amount AS discountAmount, oi.discount_label AS discountLabel,
-            oi.notes, oi.tare_of AS tareOf, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate, mi.is_pizza AS isPizza, mi.weight_item AS weightItem, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
+            oi.notes, oi.tare_of AS tareOf, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.course, oi.held, oi.fired_at AS firedAt, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate, mi.is_pizza AS isPizza, mi.weight_item AS weightItem, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
             (SELECT MAX(kt.created_at) FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id) AS printedAt,
             (SELECT kt.print_status FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id AND kt.print_status IS NOT NULL ORDER BY kt.id DESC LIMIT 1) AS printStatus,
             EXISTS (SELECT 1 FROM item_choice_groups ig JOIN choice_groups cg ON cg.id = ig.group_id WHERE ig.item_id = oi.menu_item_id AND cg.is_active = 1) AS hasChoices
@@ -282,7 +283,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   if (!(quantity > 0)) return res.status(400).json({ error: 'Quantity must be positive' });
 
   const [menu]: any = await pool.execute(
-    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_share, mi.weight_item AS weightItem, mi.allow_tare AS allowTare
+    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_share, mi.weight_item AS weightItem, mi.allow_tare AS allowTare, mi.course
      FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id
      WHERE mi.id = ? AND mi.is_active = 1 AND mg.branch_id = ?`,
     [menuItemId, req.user!.branchId]
@@ -305,10 +306,10 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   const options = chk.options;
 
   const [itemRes]: any = await pool.execute(
-    `INSERT INTO order_items (order_id, menu_item_id, name_primary, name_secondary, quantity, unit_price, total_price, notes, vat_rate)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO order_items (order_id, menu_item_id, name_primary, name_secondary, quantity, unit_price, total_price, notes, vat_rate, course)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [req.params.id, m.id, m.name_primary, m.name_secondary, quantity, m.price,
-     round2(Number(m.price) * quantity), notes || null, effectiveRate(await vatRateAt(req.user!.branchId), Number(m.vat_share))]
+     round2(Number(m.price) * quantity), notes || null, effectiveRate(await vatRateAt(req.user!.branchId), Number(m.vat_share)), m.course || null]
   );
   const orderItemId = itemRes.insertId;
   for (const o of options) await insertChoice(orderItemId, o);
@@ -450,16 +451,14 @@ async function orderTerminal(orderId: string | number, branchId: number, wanted:
   return id;
 }
 
-// POST /api/orders/:id/send  (send to kitchen)
-router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) => {
-  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
-  const branchId = req.user!.branchId;
+/** Makes the kitchen tickets of the order's pending lines (all of them, or only `only`) and prints them. `fired` marks them as a FIRE of held courses. */
+async function sendLines(req: AuthRequest, opts: { reprint: boolean; only?: number[]; fired?: boolean }): Promise<number> {
+  const branchId = req.user!.branchId, reprint = opts.reprint;
   const terminalId = await orderTerminal(req.params.id, branchId, req.body?.terminalId);
-  // dev preview mode: "reprint" sends every line again as a new bon without touching what the kitchen is recorded as having
-  const reprint = req.body?.reprint === true && (await getMode()) !== 'off';
   const [lines]: any = await pool.execute(
-    `SELECT id, menu_item_id AS itemId, quantity, ${reprint ? '0' : 'sent_to_kitchen'} AS sent, kitchen_qty AS kq, kitchen_choices AS kc FROM order_items
-      WHERE order_id = ? AND is_voided = 0${reprint ? '' : ' AND (sent_to_kitchen = 0 OR kitchen_dirty = 1)'}`, [req.params.id]);
+    `SELECT id, menu_item_id AS itemId, quantity, ${reprint ? '0' : 'sent_to_kitchen'} AS sent, kitchen_qty AS kq, kitchen_choices AS kc, course FROM order_items
+      WHERE order_id = ? AND is_voided = 0 AND held = 0${reprint ? '' : ' AND (sent_to_kitchen = 0 OR kitchen_dirty = 1)'}${opts.only ? ' AND id IN (' + (opts.only.length ? opts.only.map(Number).join(',') : '0') + ')' : ''}
+      ORDER BY id`, [req.params.id]);
   let tickets = 0; const madeIds: number[] = []; const sendLang = langOf(req.body?.lang);
   for (const l of lines) {
     const now = await currentChoices(l.id);
@@ -471,8 +470,8 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
     const ins = async (printer: number | null, kind: string, oldCh: Snap | null, newCh: Snap, oldQty: number | null) => {
       tickets++;
       const [r]: any = await pool.execute(
-        `INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_quantity, old_choices, new_choices, created_by, lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [branchId, printer, req.params.id, l.id, kind, l.quantity, oldQty, oldCh ? JSON.stringify(oldCh) : null, JSON.stringify(newCh), req.user!.employeeId, sendLang]);
+        `INSERT INTO kitchen_tickets (branch_id, printer_id, order_id, order_item_id, kind, quantity, old_quantity, old_choices, new_choices, created_by, lang, course, fired) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [branchId, printer, req.params.id, l.id, kind, l.quantity, oldQty, oldCh ? JSON.stringify(oldCh) : null, JSON.stringify(newCh), req.user!.employeeId, sendLang, l.course || null, opts.fired ? 1 : 0]);
       madeIds.push(r.insertId);
     };
     if (!l.sent) { for (const [p, part] of newSplit) await ins(p, 'new', null, part.choices, null); }
@@ -486,9 +485,46 @@ router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) =
     }
     if (!reprint) await pool.execute('UPDATE order_items SET sent_to_kitchen = 1, sent_at = COALESCE(sent_at, NOW()), kitchen_choices = ?, kitchen_qty = quantity, kitchen_dirty = 0 WHERE id = ?', [JSON.stringify(now), l.id]);
   }
-  if (!reprint) await pool.execute(`UPDATE orders SET status = 'sent', sent_at = NOW() WHERE id = ?`, [req.params.id]);
+  if (!reprint && lines.length) await pool.execute(`UPDATE orders SET status = 'sent', sent_at = COALESCE(sent_at, NOW()) WHERE id = ?`, [req.params.id]);
   void printTickets(madeIds);      // paper bons for network printers (KDS tabs need nothing); never blocks or fails the send
+  return tickets;
+}
+
+// POST /api/orders/:id/send  { hold?: string[] }  (send to kitchen)
+// hold = courses (table meals only, when the branch works with courses) that are kept back as "held" until someone FIREs them.
+router.post('/:id/send', authenticate, async (req: AuthRequest, res: Response) => {
+  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  // dev preview mode: "reprint" sends every line again as a new bon without touching what the kitchen is recorded as having
+  const reprint = req.body?.reprint === true && (await getMode()) !== 'off';
+  const hold: string[] = Array.isArray(req.body?.hold) ? req.body.hold.map(cleanCourse).filter(Boolean) : [];
+  if (hold.length && !reprint) {
+    const [[o]]: any = await pool.execute('SELECT o.table_id AS tableId, b.courses_enabled AS ce FROM orders o JOIN branches b ON b.id = o.branch_id WHERE o.id = ?', [req.params.id]);
+    if (o?.tableId && o.ce) await pool.query('UPDATE order_items SET held = 1 WHERE order_id = ? AND is_voided = 0 AND sent_to_kitchen = 0 AND course IN (?)', [req.params.id, hold]);
+  }
+  const tickets = await sendLines(req, { reprint });
   return res.json({ success: true, tickets });
+});
+
+// POST /api/orders/:id/fire { course: 'main' | … | 'all' } — release held courses: their dishes go to the kitchen now (bon headed FIRE)
+router.post('/:id/fire', authenticate, async (req: AuthRequest, res: Response) => {
+  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  const course = req.body?.course === 'all' ? null : cleanCourse(req.body?.course);
+  if (req.body?.course !== 'all' && !course) return res.status(400).json({ code: 'BAD_COURSE' });
+  const [held]: any = await pool.execute(`SELECT id FROM order_items WHERE order_id = ? AND is_voided = 0 AND held = 1${course ? ' AND course = ?' : ''}`, course ? [req.params.id, course] : [req.params.id]);
+  if (!held.length) return res.json({ success: true, tickets: 0 });
+  const ids = held.map((h: any) => h.id);
+  await pool.query('UPDATE order_items SET held = 0, fired_at = NOW() WHERE id IN (?)', [ids]);
+  const tickets = await sendLines(req, { reprint: false, only: ids, fired: true });
+  return res.json({ success: true, tickets });
+});
+
+// PUT /api/orders/:id/items/:itemId/course { course: key | null } — change the course of one line (before it is sent / while held)
+router.put('/:id/items/:itemId/course', authenticate, async (req: AuthRequest, res: Response) => {
+  if (!(await isOpenOrder(req.params.id, req.user!.branchId))) return res.status(409).json(CLOSED);
+  const course = cleanCourse(req.body?.course);
+  const [r]: any = await pool.execute('UPDATE order_items SET course = ?, held = IF(? IS NULL, 0, held) WHERE id = ? AND order_id = ? AND is_voided = 0 AND sent_to_kitchen = 0', [course, course, req.params.itemId, req.params.id]);
+  if (!r.affectedRows) return res.status(404).json({ error: 'Item not found or already sent' });
+  return res.json({ success: true });
 });
 
 /** Works out { type, value, label } of a discount request: a ready-made preset, or (managers only) a typed one. */

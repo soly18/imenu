@@ -25,6 +25,7 @@ import { usePosStore, useTableStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
 import { childMap, groupChain } from '@/utils/groupTree';
 import { mediaUrl } from '@/api/client';
+import { CoursePickModal, CourseSendModal, FireBar, courseLabel, useCourses } from '@/components/pos/courses';
 import MenuThumb from '@/components/common/MenuThumb';
 import ChoicePicker from '@/components/common/ChoicePicker';
 import PizzaBuilder, { type PizzaPick } from '@/components/pos/PizzaBuilder';
@@ -40,7 +41,9 @@ const dayAndClock = (iso?: string | null) => { if (!iso) return ''; const d = ne
 
 
 // ── Order Item Row ────────────────────────────────────────────
-function OrderItemRow({ item, tares = [], onVoidTare, onVoid, onQty, onEdit, onDiscount, onWeight, onNote }: {
+function OrderItemRow({ item, tares = [], courseText, onCourse, onVoidTare, onVoid, onQty, onEdit, onDiscount, onWeight, onNote }: {
+  courseText?: string;                  // course label (only when the branch works with courses and this is a table order)
+  onCourse?: () => void;
   onWeight: () => void;
   onNote: () => void;
   tares?: any[];                       // the minus lines of the packages of this weighed item: shown under it
@@ -105,6 +108,10 @@ function OrderItemRow({ item, tares = [], onVoidTare, onVoid, onQty, onEdit, onD
             <span>{item.printStatus === 'failed' ? t('pos.printFailed') : t('pos.printed')}</span> <bdi>{clock(item.printedAt)}</bdi>
           </p>
         )}
+        {courseText != null && (
+          <button type="button" disabled={!onCourse} onClick={onCourse} className={`mt-0.5 px-2 min-h-[28px] rounded-full text-xs font-semibold border ${item.held ? 'bg-amber-100 dark:bg-amber-900/40 border-amber-400 text-amber-800 dark:text-amber-200' : item.firedAt ? 'bg-red-50 dark:bg-red-900/30 border-red-300 text-red-700 dark:text-red-200' : 'border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300'}`}>
+            {item.held ? '⏸ ' : item.firedAt ? '🔥 ' : '🍽️ '}{courseText || t('courses.none')}{item.held ? ` · ${t('courses.held')}` : ''}
+          </button>)}
         {item.kitchenDirty && <p className="text-xs font-semibold text-amber-600 dark:text-amber-400" title={t('hints.dirty')}>{t('choices.changedResend')}</p>}
         {item.discountAmount > 0 && <p className="text-xs font-semibold text-green-700 dark:text-green-400">{item.discountLabel || t('pos.discount')} · −₪{item.discountAmount.toFixed(2)}</p>}
       </div>
@@ -328,10 +335,21 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   const previewStatus = useQuery({ queryKey: ['print-preview'], queryFn: printPreviewApi.status, refetchInterval: 2500, retry: false });
   const previewOn = !!previewStatus.data && previewStatus.data.mode !== 'off';
 
+  const courseCfg = useCourses();
+  const useCoursing = courseCfg.enabled && mode === 'table';            // courses only matter where guests sit and wait
+  const pending = (i: any) => (!i.sentToKitchen && !i.held) || i.kitchenDirty;      // a held line is waiting for its FIRE, not for a send
+  const [courseAsk, setCourseAsk] = useState(false);
+  const [coursePick, setCoursePick] = useState<any | null>(null);
   const sendToKitchen = useMutation({
-    mutationFn: () => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2), previewOn && !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty)),
-    onSuccess: () => { toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (store.getState().orderId === id) refresh(id); }, 3500); if (mode === 'table' && info?.planId) { clearOrder(); navigate(`/tables?plan=${info.planId}`); } },    // a table order: after the bons are sent the waiter is back in the zone he came from    // the 2nd refresh picks up a failed print
+    mutationFn: (hold: string[] = []) => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2), previewOn && !items.some(pending), hold),
+    onSuccess: () => { setCourseAsk(false); toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (store.getState().orderId === id) refresh(id); }, 3500); if (mode === 'table' && info?.planId) { clearOrder(); navigate(`/tables?plan=${info.planId}`); } },    // a table order: after the bons are sent the waiter is back in the zone he came from    // the 2nd refresh picks up a failed print
   });
+
+  const fire = useMutation({
+    mutationFn: (course: string) => ordersApi.fire(orderId!, course, deviceTerminal.get(), i18n.language.slice(0, 2)),
+    onSuccess: () => { toast.success('🔥 ' + t('courses.fire')); const id = orderId!; refresh(id); setTimeout(() => { if (store.getState().orderId === id) refresh(id); }, 3500); },
+  });
+  const trySend = () => { if (!orderId) return; if (useCoursing && items.some((i: any) => pending(i) && !i.sentToKitchen && i.course)) setCourseAsk(true); else sendToKitchen.mutate([]); };
 
   const leave = useRef<number | null>(null);          // table mode: the zone to go back to once the bill is paid
   const [docsFor, setDocsFor] = useState<{ id: number; no?: string; auto: AutoDoc[] } | null>(null);
@@ -596,6 +614,9 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
         </DragScroll>
       </div>
 
+      {courseAsk && <CourseSendModal lines={items.filter((i: any) => pending(i) && !i.sentToKitchen)} onClose={() => setCourseAsk(false)} onSend={(hold) => sendToKitchen.mutate(hold)} />}
+      {coursePick && <CoursePickModal name={localName(coursePick, i18n.language)} value={coursePick.course || null} onClose={() => setCoursePick(null)}
+        onPick={async (v) => { try { await ordersApi.setItemCourse(orderId!, coursePick.id, v); refresh(orderId!); } catch { toast.error(t('common.error')); } }} />}
       {noting && <NoteModal name={localName(noting, i18n.language)} initial={noting.notes || ''} sent={!!noting.sentToKitchen}
         onClose={() => setNoting(null)}
         onOk={async (note) => { try { await ordersApi.setItemNotes(orderId!, noting.id, note); await refresh(orderId!); } catch (e) { toast.error(t('common.error')); throw e; } }} />}
@@ -671,6 +692,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
           )}
         </div>
 
+        {useCoursing && <FireBar items={items} busy={fire.isPending} onFire={(c) => fire.mutate(c)} />}
         {/* Order items */}
         <DragScroll className="flex-1 overflow-y-auto p-3">
           {items.length === 0 ? (
@@ -688,6 +710,8 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
                 onQty={(q) => handleQty(item.id, q)}
                 onWeight={() => setWeighing({ item: item as any, line: item })}
                 onNote={() => setNoting(item)}
+                courseText={useCoursing && (item.course || courseCfg.courses.length) && item.menuItemId != null ? courseLabel(courseCfg.courses, item.course, i18n.language) : undefined}
+                onCourse={useCoursing && !item.sentToKitchen ? () => setCoursePick(item) : undefined}
                 onEdit={() => editLine(item)}
                 onDiscount={() => setDiscountLine(item)}
               />
@@ -734,14 +758,14 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
             <span className="text-brand-600 dark:text-brand-400">₪{total.toFixed(2)}</span>
           </div>
           <button title={t('hints.send')}
-            onClick={() => orderId && sendToKitchen.mutate()}
-            disabled={!orderId || items.length === 0 || (!previewOn && !items.some((i: any) => !i.sentToKitchen || i.kitchenDirty)) || sendToKitchen.isPending}
+            onClick={trySend}
+            disabled={!orderId || items.length === 0 || (!previewOn && !items.some(pending)) || sendToKitchen.isPending}
             className="w-full pos-btn bg-brand-500 text-white h-12 hover:bg-brand-600 disabled:opacity-40"
           >
             🍽️ {t('pos.sendToKitchen')}
           </button>
           <button title={t('hints.pay')}
-            onClick={async () => { if (mode === 'table') { try { const run = await snookerApi.running(); if (run.some((r: any) => r.orderId === orderId)) { toast.error(t('floor.stopFirst')); return; } } catch { /* offline: the server stops the game when it is paid */ } } setShowPay(true); }}
+            onClick={async () => { if (items.some((i: any) => i.held && !i.isVoided)) { toast.error(t('courses.heldBlock')); return; } if (mode === 'table') { try { const run = await snookerApi.running(); if (run.some((r: any) => r.orderId === orderId)) { toast.error(t('floor.stopFirst')); return; } } catch { /* offline: the server stops the game when it is paid */ } } setShowPay(true); }}
             disabled={items.length === 0}
             className="w-full pos-btn bg-brand-500 text-white h-14 text-base hover:bg-brand-600 disabled:opacity-40"
           >

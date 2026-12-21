@@ -13,6 +13,7 @@ import PrinterPicker, { parseIds } from './PrinterPicker';
 import { cutOutBackground } from '@/utils/cutout';
 import MenuThumb, { MENU_ICONS } from '@/components/common/MenuThumb';
 import NumInput from '@/components/common/NumInput';
+import { CourseChips, useCourses } from '@/components/pos/courses';
 
 type Mode = 'groups' | 'items';
 const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
@@ -81,7 +82,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
     namePrimary: row.namePrimary || '', nameSecondary: row.nameSecondary || '', nameAr: row.nameAr || '', nameRu: row.nameRu || '',
     icon: row.icon || '', color: row.color || '', parentId: row.parentId || 0, groupId: row.groupId || groups[0]?.id || 0,
     price: row.price ?? '', vatShare: row.vatShare == null ? (row.id ? '100' : '') : String(Number(row.vatShare)), priceTakeaway: row.priceTakeaway ?? '', barcode: row.barcode || '', isActive: row.isActive !== false && row.isActive !== 0,
-    isPizza: !!row.isPizza, weightItem: !!row.weightItem, allowTare: row.allowTare == null ? true : !!row.allowTare, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
+    isPizza: !!row.isPizza, weightItem: !!row.weightItem, allowTare: row.allowTare == null ? true : !!row.allowTare, course: (row.course || null) as string | null, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
   });
   const vatField = (
     <div>
@@ -114,6 +115,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
   const fileRef = useRef<HTMLInputElement>(null);
   const kind = mode;
   const set = (k: string, v: any) => setF((p) => ({ ...p, [k]: v }));
+  const courseCfg = useCourses();
 
   const pick = async (file?: File) => {
     if (!file) return;
@@ -241,6 +243,12 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
                   <input type="checkbox" className="w-5 h-5" checked={f.allowTare} onChange={(e) => set('allowTare', e.target.checked)} /> 📦 {t('menuEditor.allowTare')}
                 </label>)}
             </div>
+            {(courseCfg.enabled || f.course) && (
+              <div className="col-span-full">
+                <span className={label}>🍽️ {t('courses.menuField')}</span>
+                <CourseChips value={f.course} onChange={(v) => set('course', v)} />
+                <p className="text-xs text-gray-400 mt-1">{t('courses.menuHelp')}</p>
+              </div>)}
             <div className="col-span-full">{vatField}</div>
             <div className="col-span-full rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-3">
               <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100">

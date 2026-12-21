@@ -1,3 +1,4 @@
+import { courseName, FIRE_WORD } from './courses';
 import net from 'net';
 import path from 'path';
 import fs from 'fs';
@@ -245,7 +246,10 @@ export function bonLines(printerName: string, rows: Row[], opts: OptNames = new 
     { text: `#${shortNo(first.orderNumber ?? first.orderId)}   ${where}`, size: 36, bold: true, align: 'center', gapBefore: 8 },
     { text: `${hh}   ${when.toLocaleDateString('en-GB')}`, size: 22, align: 'center', gapBefore: 2 },
   ];
+  let lastCourse: any = undefined;
   for (const r of rows) {
+    if (r.course && r.course !== lastCourse) { const cn = courseName(r.course, lang); L.push({ text: (r.fired ? `${FIRE_WORD[lang]} — ` : '') + cn, size: 30, bold: true, align: 'center', box: true, invert: !!r.fired, gapBefore: 12 }); }
+    lastCourse = r.course;
     const cancel = r.kind === 'cancel', ch = names(parse(cancel ? r.oldChoices : r.newChoices)), oldCh = names(parse(r.oldChoices));
     const name = pick(lang, r.namePrimary, r.nameSecondary, r.nameAr, r.nameRu), al = RTL.test(name) ? 'end' : 'start';
     L.push({ lead: `${r.quantity}×`, text: name, size: 34, bold: true, strike: cancel, gapBefore: 14 });
@@ -274,7 +278,7 @@ export async function printTickets(ticketIds: number[]): Promise<void> {
   try {
     if (!ticketIds.length) return;
     const [rows]: any = await pool.query(
-      `SELECT kt.id, kt.printer_id AS printerId, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices, kt.created_at AS createdAt, kt.lang,
+      `SELECT kt.id, kt.printer_id AS printerId, kt.order_id AS orderId, kt.kind, kt.quantity, kt.old_quantity AS oldQuantity, kt.old_choices AS oldChoices, kt.new_choices AS newChoices, kt.created_at AS createdAt, kt.lang, kt.course, kt.fired,
               mi.name_ar AS nameAr, mi.name_ru AS nameRu,
               COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNumber, t.label AS tableLabel, o.order_type AS orderType, oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, oi.notes,
               p.name AS printerName, p.address, p.kind AS printerKind, p.paper_dots AS paperDots, p.lang AS printerLang

@@ -3,7 +3,19 @@ import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { getTipSettings } from '../services/tipSplit';
 
+import { COURSES } from '../services/courses';
 const router = Router();
+
+// GET /api/settings/courses — does the branch serve table meals in courses (hold / fire)? + the course catalogue (any signed-in user)
+router.get('/courses', authenticate, async (req: AuthRequest, res: Response) => {
+  const [[b]]: any = await pool.execute('SELECT courses_enabled AS e FROM branches WHERE id = ?', [req.user!.branchId]);
+  return res.json({ enabled: !!b?.e, courses: COURSES.map((c, i) => ({ key: c.key, sort: i, names: c.names })) });
+});
+// PUT /api/settings/courses { enabled }
+router.put('/courses', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  await pool.execute('UPDATE branches SET courses_enabled = ? WHERE id = ?', [req.body?.enabled ? 1 : 0, req.user!.branchId]);
+  return res.json({ success: true });
+});
 const ROLES = ['admin', 'manager', 'cashier', 'waiter', 'kitchen'];
 
 // GET /api/settings/tips — how tips are shared between the staff

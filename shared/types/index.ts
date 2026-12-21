@@ -77,6 +77,7 @@ export interface MenuItem {
   nameRu?: string | null;
   barcode?: string;
   weightItem: boolean;
+  course?: string | null;
   allowTare?: boolean | number;
 }
 
@@ -152,6 +153,8 @@ export interface OrderItem {
   voidReason?: string;
   isVoided: boolean;
   sentToKitchen: boolean;
+  course?: string | null;    // course of a table meal (null = prints at once)
+  held?: boolean | number;   // kept back until the course is FIRED
   addedAt?: string;          // when the dish was added to the order
   printedAt?: string | null; // when its bon was last sent / printed
   printStatus?: 'printed' | 'failed' | null;

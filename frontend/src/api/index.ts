@@ -77,7 +77,9 @@ export const ordersApi = {
   voidItem: (orderId: number, itemId: number, reason?: string, lang?: string) =>
     api.delete(`/orders/${orderId}/items/${itemId}`, { data: { reason, lang } }).then(r => r.data),
   cancel: (orderId: number) => api.post(`/orders/${orderId}/cancel`).then(r => r.data),
-  sendToKitchen: (orderId: number, terminalId?: number | null, lang?: string, reprint = false) => api.post(`/orders/${orderId}/send`, { ...(terminalId ? { terminalId } : {}), ...(lang ? { lang } : {}), ...(reprint ? { reprint: true } : {}) }).then(r => r.data),
+  sendToKitchen: (orderId: number, terminalId?: number | null, lang?: string, reprint = false, hold: string[] = []) => api.post(`/orders/${orderId}/send`, { ...(terminalId ? { terminalId } : {}), ...(lang ? { lang } : {}), ...(reprint ? { reprint: true } : {}), ...(hold.length ? { hold } : {}) }).then(r => r.data),
+  fire: (orderId: number, course: string, terminalId?: number | null, lang?: string) => api.post(`/orders/${orderId}/fire`, { course, ...(terminalId ? { terminalId } : {}), ...(lang ? { lang } : {}) }).then(r => r.data),
+  setItemCourse: (orderId: number, itemId: number, course: string | null) => api.put(`/orders/${orderId}/items/${itemId}/course`, { course }).then(r => r.data),
   setDiscount: (orderId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>
     api.post(`/orders/${orderId}/discount`, body).then(r => r.data),
   setItemDiscount: (orderId: number, itemId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>
@@ -132,6 +134,11 @@ export const quickNotesApi = {
   save: (phrases: string[] | null) => api.put('/settings/quick-notes', { phrases }).then(r => r.data),
 };
 
+export interface CourseInfo { key: string; sort: number; names: { he: string; en: string; ar: string; ru: string } }
+export const coursesApi = {
+  get: () => api.get<{ enabled: boolean; courses: CourseInfo[] }>('/settings/courses').then(r => r.data),
+  save: (enabled: boolean) => api.put('/settings/courses', { enabled }).then(r => r.data),
+};
 export const taresApi = {
   list: (all = false) => api.get<{ enabled: boolean; mode: TareMode; tares: Tare[] }>('/tares', { params: all ? { all: 1 } : {} }).then(r => r.data),
   create: (d: { name: string; tareKg: number; price: number; isActive?: boolean }) => api.post('/tares', d).then(r => r.data),

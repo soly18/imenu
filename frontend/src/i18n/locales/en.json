@@ -1544,5 +1544,31 @@
     "lang_en": "English",
     "lang_ar": "العربية",
     "lang_ru": "Русский"
+  },
+  "courses": {
+    "title": "Courses (table meals)",
+    "help": "For tables where guests sit and wait: dishes can have a course (starter, main, dessert…). When the order is sent you choose per course: print at once, or hold it and FIRE it when the table is ready. Dishes without a course always print at once.",
+    "enabled": "Work with courses and FIRE",
+    "enabledOn": "On – dishes with a course can be held and fired",
+    "enabledOff": "Off – every dish prints as soon as it is sent",
+    "list": "Courses, in serving order:",
+    "none": "No course (prints at once)",
+    "menuField": "Course",
+    "menuHelp": "Only used for table orders. No course = the bon prints at once.",
+    "pick": "Course",
+    "sendTitle": "Send to the kitchen",
+    "sendHelp": "Per course: print now, or hold until you FIRE it.",
+    "now": "Print now",
+    "hold": "Hold (FIRE later)",
+    "noCourseNote": "{{n}} dish(es) without a course print now.",
+    "allNow": "Print everything now",
+    "sendAll": "Send",
+    "sendHold": "Send · hold {{n}}",
+    "heldBar": "On hold – tap to FIRE",
+    "fire": "FIRE",
+    "fireAll": "FIRE all",
+    "held": "On hold",
+    "fired": "Fired",
+    "heldBlock": "Some courses are still on hold – FIRE them or remove them before paying"
   }
 }
