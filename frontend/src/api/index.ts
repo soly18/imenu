@@ -1,4 +1,4 @@
-import api, { platform } from './client';
+import api, { platform, getBranch } from './client';
 import type {
   LoginRequest, LoginResponse, DashboardKPIs, MenuGroup, MenuItem, Order,
   PaymentMethod, SnookerPriceRow, SnookerPricelist, OrderBoardItem, FloorPlanWithOrders, EodReport, EodStatus, ZReportListItem, TipSettings,
@@ -6,7 +6,7 @@ import type {
 
 // ── Auth ──────────────────────────────────────────────────────
 export const authApi = {
-  login: (data: LoginRequest) => api.post<LoginResponse>('/auth/login', { ...data, platform: platform() }).then(r => r.data),
+  login: (data: LoginRequest) => api.post<LoginResponse>('/auth/login', { ...data, branchId: getBranch(), platform: platform() }).then(r => r.data),
   logout: () => api.post('/auth/logout'),
   me: () => api.get('/auth/me').then(r => r.data),
 };
@@ -229,8 +229,8 @@ export interface PayEmployee { employeeId: number; code: string; name: string; h
 export interface RestPeriod { id: number; kind: 'shabbat' | 'holiday'; label: string | null; startsAt: string; endsAt: string }
 export interface BioDevice { id: number; name: string; driver: string; host: string | null; port: number | null; deviceKey: string; isActive: boolean; lastSeenAt: string | null }
 export const attendanceApi = {
-  identify: (pin: string) => api.post<ShiftState>('/attendance/identify', { pin }).then(r => r.data),
-  punch: (pin: string, action: 'in' | 'out') => api.post<{ ok: true; action: 'in' | 'out'; time: string; state: ShiftState }>('/attendance/punch', { pin, action }).then(r => r.data),
+  identify: (pin: string) => api.post<ShiftState>('/attendance/identify', { pin, branchId: getBranch() }).then(r => r.data),
+  punch: (pin: string, action: 'in' | 'out') => api.post<{ ok: true; action: 'in' | 'out'; time: string; state: ShiftState }>('/attendance/punch', { pin, action, branchId: getBranch() }).then(r => r.data),
   me: () => api.get<ShiftState>('/attendance/me').then(r => r.data),
   mePunch: (action: 'in' | 'out') => api.post('/attendance/me/punch', { action }).then(r => r.data),
   now: () => api.get<{ employeeId: number; name: string; since: string }[]>('/attendance/now').then(r => r.data),

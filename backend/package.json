@@ -8,7 +8,9 @@
     "build": "tsc",
     "start": "node dist/backend/src/index.js",
     "migrate": "ts-node src/db/migrate.ts",
-    "seed": "ts-node src/db/seed.ts"
+    "seed": "ts-node src/db/seed.ts",
+    "create-business": "ts-node src/db/create-business.ts",
+    "import-woo-menu": "ts-node src/db/import-woo-menu.ts"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

@@ -364,7 +364,9 @@
     "ok": "Server found",
     "fail": "No iMenu25 server answered at this address",
     "supplier": "Supplier console (licence)",
-    "customerCode": "Customer code"
+    "customerCode": "Customer code",
+    "business": "Business number",
+    "businessHelp": "Only needed when this server runs more than one business. Leave 1 for the first one."
   },
   "admin": {
     "title": "Administration",

@@ -13,6 +13,13 @@ export function getServerUrl(): string {
 export function setServerUrl(url: string) {
   try { url ? localStorage.setItem(SERVER_KEY, url) : localStorage.removeItem(SERVER_KEY); } catch { /* ignore */ }
 }
+/** Which business of this server signs in here (several businesses can share one server). 1 = the first one. */
+export function getBranch(): number {
+  try { return Number(localStorage.getItem('imenu.branch')) || 1; } catch { return 1; }
+}
+export function setBranch(n: number) {
+  try { n > 1 ? localStorage.setItem('imenu.branch', String(n)) : localStorage.removeItem('imenu.branch'); } catch { /* ignore */ }
+}
 /** Base for API calls: `<server>/api`, or just `/api` when served by the same host. */
 export function apiBase(): string {
   const s = getServerUrl().replace(/\/+$/, '').replace(/\/api$/, '');

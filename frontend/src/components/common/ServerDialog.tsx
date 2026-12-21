@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getConsoleUrl, setConsoleUrl, getEnrol, setEnrol, useLicenceStore } from '@/store/licenceStore';
-import { getServerUrl, setServerUrl } from '@/api/client';
+import { getServerUrl, setServerUrl, getBranch, setBranch } from '@/api/client';
+import NumInput from '@/components/common/NumInput';
 
 /** Where is the iMenu25 server? Needed once on an installed app (APK). */
 export default function ServerDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [url, setUrl] = useState(getServerUrl());
+  const [branch, setBranchState] = useState(String(getBranch()));
   const [result, setResult] = useState<'ok' | 'fail' | 'busy' | null>(null);
   const [consoleUrl, setConsoleUrlState] = useState(getConsoleUrl());
   const [enrol, setEnrolState] = useState(getEnrol());
@@ -28,6 +30,11 @@ export default function ServerDialog({ onClose }: { onClose: () => void }) {
         <input dir="ltr" value={url} onChange={(e) => { setUrl(e.target.value); setResult(null); }} placeholder="http://192.168.1.20:3001"
           autoCapitalize="off" autoCorrect="off" spellCheck={false}
           className="w-full min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3" />
+        <label className="block text-sm text-gray-600 dark:text-gray-300">{t('server.business')}
+          <NumInput dir="ltr" inputMode="numeric" value={branch} onChange={(e) => setBranchState(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            className="mt-1 w-full min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3" />
+          <span className="block text-xs text-gray-400 mt-0.5">{t('server.businessHelp')}</span>
+        </label>
         <details className="text-sm" open={!!consoleUrl}>
           <summary className="cursor-pointer text-gray-500 dark:text-gray-400 min-h-[32px]">{t('server.supplier')}</summary>
           <div className="space-y-2 pt-2">
@@ -44,7 +51,7 @@ export default function ServerDialog({ onClose }: { onClose: () => void }) {
         </p>}
         <div className="flex gap-2 pt-1">
           <button onClick={test} className="flex-1 min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 font-semibold">{t('server.test')}</button>
-          <button onClick={() => { setServerUrl(clean()); setConsoleUrl(consoleUrl.trim().replace(/\/+$/, '')); setEnrol(enrol); useLicenceStore.getState().check(); onClose(); }} className="flex-1 min-h-[48px] rounded-xl bg-brand-500 text-white font-semibold">{t('common.save')}</button>
+          <button onClick={() => { setServerUrl(clean()); setBranch(Number(branch) || 1); setConsoleUrl(consoleUrl.trim().replace(/\/+$/, '')); setEnrol(enrol); useLicenceStore.getState().check(); onClose(); }} className="flex-1 min-h-[48px] rounded-xl bg-brand-500 text-white font-semibold">{t('common.save')}</button>
         </div>
       </div>
     </div>

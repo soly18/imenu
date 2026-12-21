@@ -9,20 +9,21 @@ import { CITIES, shabbatsOfYear, localToUtc, TZ } from '../services/shabbatTimes
 
 const router = Router();
 const mgr = [authenticate, requireRole('admin', 'manager')] as const;
-const BRANCH = 1;
+const branchOf = (req: any): number => { const n = Number(req.body?.branchId); return Number.isInteger(n) && n > 0 ? n : 1; };   // the business whose time clock this is (login screen → business number)
 
 // ── the punch screen (no sign-in: the PIN is the key) ───────────────────────────
 const fails = new Map<string, { n: number; until: number }>();
 const throttled = (k: string) => { const f = fails.get(k); return !!f && f.until > Date.now(); };
 const failed = (k: string) => { const f = fails.get(k) ?? { n: 0, until: 0 }; f.n += 1; if (f.n >= 6) { f.until = Date.now() + 60_000; f.n = 0; } fails.set(k, f); };
 
-async function byPin(pin: string): Promise<number | null> {
+async function byPin(pin: string, BRANCH: number): Promise<number | null> {
   const [rows]: any = await pool.execute('SELECT id, pin FROM employees WHERE branch_id = ? AND is_active = 1 AND pin LIKE \'$2%\'', [BRANCH]);
   for (const e of rows) if (await bcrypt.compare(pin, e.pin)) return e.id;
   return null;
 }
 /** a branch that approves devices lets only an allowed device punch by PIN (otherwise anybody with a PIN could punch from anywhere) */
 async function deviceOk(req: Request): Promise<boolean> {
+  const BRANCH = branchOf(req);
   if (!(await requiresApproval(BRANCH))) return true;
   const uid = deviceUidOf(req);
   return !!uid && (await deviceStatus(BRANCH, uid)) === 'allowed';
@@ -34,7 +35,8 @@ router.post('/identify', async (req: Request, res: Response) => {
   if (throttled(k)) return res.status(429).json({ code: 'TOO_MANY' });
   if (!(await deviceOk(req))) return res.status(403).json({ code: 'DEVICE_PENDING' });
   const pin = String(req.body?.pin ?? '');
-  const id = pin ? await byPin(pin) : null;
+  const BRANCH = branchOf(req);
+  const id = pin ? await byPin(pin, BRANCH) : null;
   if (!id) { failed(k); return res.status(401).json({ code: 'BAD_PIN' }); }
   return res.json(await stateOf(BRANCH, id));
 });
@@ -45,7 +47,8 @@ router.post('/punch', async (req: Request, res: Response) => {
   if (throttled(k)) return res.status(429).json({ code: 'TOO_MANY' });
   if (!(await deviceOk(req))) return res.status(403).json({ code: 'DEVICE_PENDING' });
   const pin = String(req.body?.pin ?? '');
-  const id = pin ? await byPin(pin) : null;
+  const BRANCH = branchOf(req);
+  const id = pin ? await byPin(pin, BRANCH) : null;
   if (!id) { failed(k); return res.status(401).json({ code: 'BAD_PIN' }); }
   const action = req.body?.action === 'in' || req.body?.action === 'out' ? req.body.action : undefined;
   const r = await punch(BRANCH, id, 'pin', deviceUidOf(req) ?? null, action);
