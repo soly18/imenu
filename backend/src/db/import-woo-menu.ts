@@ -61,8 +61,12 @@ function soldBy(p: any): { weight: boolean; factor: number; per100: boolean; why
 }
 /** the shop's reference price per 100 g shown beside a unit price (e.g. "₪22.50 / 100 גרם"), or null */
 function per100Ref(p: any): number | null {
-  const m = decode(p.price_html).match(/(\d+(?:\.\d+)?)\s*₪?\s*\/\s*100\s*(?:גרם|g)/i) || decode(p.price_html).match(/₪\s*(\d+(?:\.\d+)?)\s*\/\s*100/);
-  return m ? Number(m[1]) : null;
+  // the shop prints it in the description as a paragraph like "16.67 ₪/100 גרם" (the digits may come before or after the words)
+  const t = decode(`${p.price_html || ''} ${p.short_description || ''} ${p.description || ''}`);
+  const m = t.match(/.{0,16}100\s*(?:גרם|g\b).{0,16}/i);
+  if (!m) return null;
+  const nums = (m[0].replace(/100\s*(?:גרם|g\b)/i, ' ').match(/\d+(?:\.\d+)?/g) || []).map(Number).filter((n) => n > 0 && n < 5000);
+  return nums.length === 1 ? nums[0] : null;
 }
 /** a built-in outline icon that fits a group name (used when the group has no photo) */
 function iconFor(name: string, slug = ''): string {
