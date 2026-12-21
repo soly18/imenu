@@ -390,7 +390,7 @@ export default function FloorEditor() {
                       <select className={input} value={form.pricelistId ?? ''} onChange={(e) => set({ pricelistId: e.target.value ? Number(e.target.value) : null })}>
                         <option value="">{t('floor.flatRate')}</option>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></div>
                     <div><label className={lab}>{form.pricelistId ? t('floor.rateOutside') : t('floor.rate')}</label><NumInput className={input} min={0} step="0.5" inputMode="decimal" value={form.hourlyRate} onChange={(e) => set({ hourlyRate: e.target.value })} /></div>
-                    <div><label className={lab}><Lightbulb className="w-3.5 h-3.5 inline me-1" />{t('floor.lightWhere')}</label><input className={input} dir="ltr" inputMode="numeric" placeholder="51" value={form.lightWhere} onChange={(e) => set({ lightWhere: e.target.value.replace(/[^\d#]/g, '') })} /></div>
+                    <div><label className={lab}><Lightbulb className="w-3.5 h-3.5 inline me-1" />{t('floor.lightWhere')}</label><NumInput code className={input} dir="ltr" placeholder="51" value={form.lightWhere} onChange={(e) => set({ lightWhere: e.target.value })} /></div>
                     <div><label className={lab}>{t('floor.minimum')}</label><NumInput integer className={input} min={0} value={form.minMin} onChange={(e) => set({ minMin: Number(e.target.value) })} /></div>
                     {form.lightWhere && (
                       <div className="flex gap-2">

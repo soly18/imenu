@@ -70,7 +70,7 @@ export default function TablePropsDialog({ table, onClose }: { table: FloorTable
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div><label className="text-xs font-semibold text-gray-500">{pl ? t('floor.rateOutside') : t('floor.rate')}</label><NumInput className={input} min={0} value={rate} onChange={(e) => setRate(e.target.value)} /></div>
-                  <div><label className="text-xs font-semibold text-gray-500">{t('floor.lightWhere')}</label><NumInput integer className={input} dir="ltr" value={where} onChange={(e) => setWhere(e.target.value)} /></div>
+                  <div><label className="text-xs font-semibold text-gray-500">{t('floor.lightWhere')}</label><NumInput code className={input} dir="ltr" value={where} onChange={(e) => setWhere(e.target.value)} /></div>
                 </div>
               </>)}
             </div>
