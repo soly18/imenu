@@ -143,6 +143,7 @@ const TICK_MS = 20_000;
 const RESYNC_MS = 10 * 60_000;
 
 /** Every 20 s: for each branch with auto mode on, see whether the old computer is reachable and sync when it is. */
+let lastWatcherError = '';
 export function startMigrationWatcher() {
   const tick = async () => {
     try {
@@ -156,7 +157,13 @@ export function startMigrationWatcher() {
           if (res.ok) console.log(`[migration] branch ${r.branch_id}: ${res.state}`);
         }
       }
-    } catch (e) { console.error('[migration] watcher', e); }
+    } catch (e) {
+      // the same failure every 20 s would fill the log (e.g. the saved legacy password was encrypted with another server's secret): say it once
+      const msg = String((e as any)?.message || e);
+      if (msg !== lastWatcherError) { lastWatcherError = msg; console.error('[migration] watcher', e, /authenticate data/.test(msg) ? '— the saved legacy-DB password was made with another JWT_SECRET/LEGACY_SECRET: enter it again in Back Office → Migration, or switch the automatic mode off' : ''); }
+      return;
+    }
+    lastWatcherError = '';
   };
   setInterval(tick, TICK_MS);
   setTimeout(tick, 5_000);
