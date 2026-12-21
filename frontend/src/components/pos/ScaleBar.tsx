@@ -15,7 +15,7 @@ const TONE: Record<'ok' | 'moving' | 'wait' | 'bad', Tone> = {
 };
 
 /** The status of the built-in / external scale, always visible next to the weight: a digital display with connection LED, net weight, tare and stability, and the Tare / Zero keys. */
-export function ScaleStatusBar({ cfg, compact = false }: { cfg: ScaleConfig; compact?: boolean }) {
+export function ScaleStatusBar({ cfg, compact = false, inline = false }: { cfg: ScaleConfig; compact?: boolean; inline?: boolean }) {
   const { t } = useTranslation();
   const [setup, setSetup] = useState(false);
   const s = useScale(setup ? null : cfg);          // the setup window opens the port itself to test it
@@ -23,29 +23,29 @@ export function ScaleStatusBar({ cfg, compact = false }: { cfg: ScaleConfig; com
   const ok = s.status === 'ok';
   const tone = TONE[s.status === 'error' || s.status === 'nodata' ? 'bad' : ok ? (s.stable ? 'ok' : 'moving') : 'wait'];
   const label = s.status === 'error' ? (s.error || t('scale.status.error')) : t(`scale.status.${s.status}`);
-  const key = 'px-3 min-h-[34px] rounded-lg text-xs font-bold tracking-wide text-slate-200 bg-white/5 ring-1 ring-white/15 hover:bg-white/15 active:scale-95 transition disabled:opacity-30 disabled:hover:bg-white/5 dark:text-slate-700 dark:bg-slate-900/5 dark:ring-slate-400/60 dark:hover:bg-slate-900/10 dark:disabled:hover:bg-slate-900/5';
+  const key = 'px-3 min-h-[34px] rounded-lg text-xs whitespace-nowrap font-bold tracking-wide text-slate-200 bg-white/5 ring-1 ring-white/15 hover:bg-white/15 active:scale-95 transition disabled:opacity-30 disabled:hover:bg-white/5 dark:text-slate-700 dark:bg-slate-900/5 dark:ring-slate-400/60 dark:hover:bg-slate-900/10 dark:disabled:hover:bg-slate-900/5';
   return (
     <>
       <div dir="ltr" role="status" aria-label={t('scale.title')}
-        className={`relative overflow-hidden rounded-2xl border ${tone.ring} ${tone.glow} bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 dark:from-slate-50 dark:via-white dark:to-slate-200 transition-all duration-300 ${compact ? 'px-3 py-2' : 'px-4 py-3'}`}>
+        className={`relative overflow-hidden rounded-2xl border ${tone.ring} ${tone.glow} bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800 dark:from-slate-50 dark:via-white dark:to-slate-200 transition-all duration-300 ${inline ? 'px-3 h-[52px] flex items-center' : compact ? 'px-3 py-2' : 'px-4 py-3'}`}>
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 dark:via-slate-400/50 to-transparent" />
-        <div className="flex items-center gap-x-4 gap-y-2 flex-wrap">
+        <div className={`flex items-center w-full ${inline ? 'gap-x-3 flex-nowrap' : 'gap-x-4 gap-y-2 flex-wrap'}`}>
           {/* connection LED + name */}
           <div className="flex items-center gap-2 min-w-0">
             <span className={`w-3 h-3 rounded-full flex-shrink-0 ${tone.led}`} title={label} />
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500 truncate max-w-[9rem]" title={label}>{ok ? t('scale.title') : label}</span>
+            <span className={`text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500 truncate max-w-[9rem] ${inline && ok ? 'hidden' : ''}`} title={label}>{ok ? t('scale.title') : label}</span>
           </div>
           {/* the display */}
           <div className="flex items-baseline gap-2">
-            <span className={`font-mono font-bold tabular-nums leading-none transition-colors duration-300 [text-shadow:0_0_18px_currentColor] dark:[text-shadow:none] ${compact ? 'text-4xl' : 'text-6xl lg:text-7xl'} ${tone.digits}`}
+            <span className={`font-mono font-bold tabular-nums leading-none transition-colors duration-300 [text-shadow:0_0_18px_currentColor] dark:[text-shadow:none] ${inline ? 'text-3xl' : compact ? 'text-4xl' : 'text-6xl lg:text-7xl'} ${tone.digits}`}
               style={ok ? undefined : { textShadow: 'none' }}>
               {net == null ? '–.–––' : net.toFixed(3)}
             </span>
-            <span className={`font-semibold text-slate-400 dark:text-slate-500 ${compact ? 'text-lg' : 'text-2xl'}`}>kg</span>
+            <span className={`font-semibold text-slate-400 dark:text-slate-500 ${inline ? 'text-base' : compact ? 'text-lg' : 'text-2xl'}`}>kg</span>
           </div>
           {/* stability + tare */}
           <div className="flex items-center gap-2 flex-wrap">
-            {ok && <span className={`text-xs font-bold px-3 py-1 rounded-full ${tone.pill}`}>{s.stable ? '● ' + t('scale.stable') : '≈ ' + t('scale.unstable')}</span>}
+            {ok && <span className={`text-xs font-bold px-3 py-1 rounded-full ${tone.pill}`}>{inline ? (s.stable ? '●' : '≈') : (s.stable ? '● ' + t('scale.stable') : '≈ ' + t('scale.unstable'))}</span>}
             {ok && (s.tare > 0 || s.hwTare > 0 || s.hwNet) && <span className="text-xs font-bold px-3 py-1 rounded-full bg-sky-400/15 text-sky-300 ring-1 ring-sky-400/40 dark:bg-sky-100 dark:text-sky-800 dark:ring-sky-500/40">{t('scale.tare')} {s.tare > 0 ? s.tare.toFixed(3) : s.hwTare > 0 ? s.hwTare.toFixed(3) : 'NET'}</span>}
           </div>
           <span className="flex-1" />
@@ -67,7 +67,9 @@ export function ScaleStatusBar({ cfg, compact = false }: { cfg: ScaleConfig; com
 }
 
 /** Shows the bar on a terminal that is set up as a scale terminal (nothing otherwise). */
-export default function ScaleBar({ compact = false }: { compact?: boolean }) {
+export default function ScaleBar({ compact = false, inline = false }: { compact?: boolean; inline?: boolean }) {
   const cfg = useDeviceScale();
-  return cfg ? <ScaleStatusBar cfg={cfg} compact={compact} /> : null;
+  if (!cfg) return null;
+  const bar = <ScaleStatusBar cfg={cfg} compact={compact} inline={inline} />;
+  return inline ? <div className="flex-[1.4] min-w-0 flex"><div className="w-full">{bar}</div></div> : bar;
 }

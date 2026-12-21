@@ -38,8 +38,6 @@ const money = (n: number) => (Math.abs(n % 1) > 0.004 ? n.toFixed(2) : n.toFixed
 const clock = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 const dayAndClock = (iso?: string | null) => { if (!iso) return ''; const d = new Date(iso); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { day: '2-digit', month: '2-digit' }) + ' ') + clock(iso); };
 
-/** The scale terminal's scale: always visible above the menu (nothing on a terminal without a scale). */
-function ScaleBarRow() { return <div className="empty:hidden px-3 pt-2 bg-white dark:bg-gray-800"><ScaleBar /></div>; }
 
 // ── Order Item Row ────────────────────────────────────────────
 function OrderItemRow({ item, tares = [], onVoidTare, onVoid, onQty, onEdit, onDiscount, onWeight, onNote }: {
@@ -513,8 +511,9 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
         )}
         {mode === 'table' && orderId && tableId ? <SnookerBar tableId={tableId} orderId={orderId} onBilled={() => refresh(orderId)} /> : null}
         {/* Quick search */}
-        <div className="p-3 pb-0 bg-white dark:bg-gray-800">
-          <div className="relative">
+        <div className="p-3 pb-0 bg-white dark:bg-gray-800 flex items-stretch gap-2">
+          {/* the scale (scale terminals only) sits beside the search box: a full-width bar wasted a lot of height */}
+          <div className="relative flex-1 min-w-[200px]">
             <SearchIcon className="w-5 h-5 absolute top-1/2 -translate-y-1/2 start-4 text-gray-400 pointer-events-none" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('pos.searchItems')} aria-label={t('pos.searchItems')}
               onKeyDown={(e) => { if (e.key === 'Enter' && q.trim().length >= 4 && !/\s/.test(q.trim())) { e.preventDefault(); scanBarcode(q.trim(), true); } }}
@@ -523,6 +522,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
               className={`absolute top-1/2 -translate-y-1/2 end-1 w-11 h-11 rounded-xl flex items-center justify-center ${voice.on ? 'bg-red-600 text-white animate-pulse' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700'}`}><Mic className="w-6 h-6" /></button>}
             {q && <button type="button" onClick={() => setQ('')} aria-label={t('picker.clear')} className="absolute top-1/2 -translate-y-1/2 end-1 w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center"><XIcon className="w-5 h-5" /></button>}
           </div>
+          <ScaleBar inline />
         </div>
         {voice.on && (
           <div className="px-3 py-2 bg-red-50 dark:bg-red-900/20 border-b border-red-100 dark:border-red-900/40 flex items-center gap-2 flex-wrap" aria-live="polite">
@@ -531,7 +531,6 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
             <span className="flex-1 min-w-[120px] text-sm text-gray-700 dark:text-gray-200 truncate">{voice.interim || (heard ? `“${heard.said}” → ${heard.added.length ? '✓ ' + heard.added.join(', ') : t('voice.noMatch')}` : t('voice.sayItem'))}</span>
           </div>
         )}
-        <ScaleBarRow />
         {/* Group bars: top groups, then the sub-groups of the selected one */}
         {levels.map((lvl, li) => (
           <DragScroll key={li} className={`flex gap-2 overflow-x-auto bg-white dark:bg-gray-800 border-b border-gray-100 dark:border-gray-700 ${li ? 'px-3 py-2 bg-gray-50 dark:bg-gray-900/60' : 'p-3'}`}>
