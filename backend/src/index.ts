@@ -20,7 +20,7 @@ import adminRoutes from './routes/admin';
 import printerRoutes from './routes/printers';
 import vatRoutes from './routes/vat';
 import customerRoutes, { publicStatementRouter } from './routes/customers';
-import documentRoutes, { publicRouter as publicDocRoutes } from './routes/documents';
+import documentRoutes, { publicRouter as publicDocRoutes, payRouter } from './routes/documents';
 import settingsRoutes from './routes/settings';
 import taresRoutes from './routes/tares';
 import printPreviewRoutes from './routes/printPreview';
@@ -82,6 +82,7 @@ app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/d',             publicDocRoutes);
+app.use('/pay',           payRouter);
 app.use('/s',             publicStatementRouter);
 
 // Health check

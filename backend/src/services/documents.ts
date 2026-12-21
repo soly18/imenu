@@ -314,3 +314,33 @@ export function docSummary(s: any): string {
   if (s.customer.name) lines.push(`${T.customer}: ${s.customer.name}`);
   return lines.join('\n');
 }
+
+
+// ── The bill: what the guests of a table get to see what they have to pay (not a tax document, nothing is issued or numbered) ──
+const BILL: Record<Lang, { title: string; note: string; scan: string }> = {
+  he: { title: 'חשבון לתשלום', note: 'אינו חשבונית מס / קבלה', scan: 'סרקו לתשלום מהיר' },
+  en: { title: 'BILL', note: 'Not a tax invoice / receipt', scan: 'Scan to pay' },
+  ar: { title: 'الحساب', note: 'ليست فاتورة ضريبية / إيصال', scan: 'امسح للدفع السريع' },
+  ru: { title: 'СЧЁТ', note: 'Не является налоговым документом', scan: 'Сканируйте для оплаты' },
+};
+/** The signature of the pay link of an order (so a link cannot be guessed for another order). */
+export const payToken = (orderId: number) => `${orderId}.${crypto.createHmac('sha256', process.env.JWT_SECRET || 'imenu').update(`pay:${orderId}`).digest('hex').slice(0, 20)}`;
+export const payTokenOrder = (token: string): number | null => { const id = Number(String(token).split('.')[0]); return Number.isInteger(id) && id > 0 && payToken(id) === token ? id : null; };
+
+/** The bill of an open order as bon lines: the dishes and the amount to pay, with a QR code to the (future) online payment page. */
+export async function billLines(orderId: number, branchId: number, lang: Lang, payUrl: string | null): Promise<BonLine[]> {
+  const snap: any = await snapshotOf(orderId, branchId, 'invoice', 0, lang, {});
+  const out = docLines(snap), T = BILL[lang];
+  const h = out.findIndex((l) => l.invert);
+  if (h >= 0) out.splice(h, 1, { text: T.title, size: 38, bold: true, align: 'center', invert: true, gapBefore: 10 }, { text: T.note, size: 22, align: 'center', gapBefore: 4 });
+  out.pop();                                   // the trailing spacer: the QR goes before it
+  if (payUrl) out.push({ text: T.scan, size: 28, bold: true, align: 'center', gapBefore: 14 }, { text: '', qr: payUrl, gapBefore: 6 });
+  out.push({ text: ' ', size: 10 });
+  return out;
+}
+
+export async function printBill(orderId: number, branchId: number, printerId: number, lang: Lang, payUrl: string | null): Promise<void> {
+  const [[p]]: any = await pool.execute("SELECT address, paper_dots FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network' AND is_active = 1", [printerId, branchId]);
+  if (!p?.address) throw new Error('Choose a network printer');
+  await sendToPrinter(p.address, escposRaster(renderBon(await billLines(orderId, branchId, lang, payUrl), Number(p.paper_dots) || 576)));
+}

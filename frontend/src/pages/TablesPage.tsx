@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import type { FloorPlanWithOrders, FloorTable } from '@imenu25/shared';
-import { ordersApi, tablesApi } from '@/api';
+import { ordersApi, tablesApi, deviceTerminal } from '@/api';
 import { useTableStore } from '@/store/posStore';
 import { useAuthStore } from '@/store/authStore';
 import { DragScroll } from '@/hooks/useDragScroll';
@@ -51,8 +51,18 @@ export default function TablesPage() {
   const time = (iso: string) =>
     new Intl.DateTimeFormat(`${lng}-u-nu-latn`, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
+  // Bill mode: the floating 🧾 button is on, a tap on an occupied table prints its bill for the guests; a tap on a free table (or the button again) switches it off
+  const [billMode, setBillMode] = useState(false);
+  const printBill = async (tb: FloorTable) => {
+    const o: any = (tb as any).order; if (!o) { setBillMode(false); return; }
+    setBusy(true);
+    try { const r = await ordersApi.bill(o.id, deviceTerminal.get(), lng.slice(0, 2)); toast.success(t('tables.billPrinted', { table: tb.label, printer: r.printer || '' })); }
+    catch (e: any) { toast.error(e?.response?.data?.code === 'NO_PRINTER' ? t('tables.billNoPrinter') : t('tables.billFailed')); }
+    finally { setBusy(false); }
+  };
   const pick = async (tb: FloorTable) => {
     if (busy) return;
+    if (billMode) { await printBill(tb); return; }
     if (!tb.order) { setNewFor(tb); return; }        // a free table: who is the waiter, how many guests
     setBusy(true);
     try {
@@ -134,6 +144,7 @@ export default function TablesPage() {
         </div>
       </div>
 
+      {billMode && <div className="px-4 py-2 bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-100 text-sm font-bold text-center">🧾 {t('tables.billOn')}</div>}
       <DragScroll dir="ltr" className={`flex-1 min-h-0 overflow-auto ${plan?.bgColor ? '' : 'bg-gray-50 dark:bg-gray-900'}`} style={narrow ? undefined : zoneStyle(plan?.bgColor, plan?.pattern)}>
         {isLoading && <p className="p-6 text-gray-400">{t('common.loading')}</p>}
         {!isLoading && !plan && <p className="p-6 text-gray-400">{t('tables.empty')}</p>}
@@ -180,6 +191,10 @@ export default function TablesPage() {
       </DragScroll>
       {propsFor !== null && (() => { const tb = plan?.tables.find((x) => x.id === propsFor); return tb ? <TablePropsDialog table={tb} onClose={() => setPropsFor(null)} /> : null; })()}
       {newFor && <NewOrderDialog label={newFor.label} capacity={newFor.capacity} snooker={newFor.kind === 'snooker'} defaultListId={newFor.pricelistId} busy={busy} onCancel={() => setNewFor(null)} onConfirm={openNew} />}
+      <button type="button" onClick={() => setBillMode((v) => !v)} aria-pressed={billMode} title={t('tables.billBtn')}
+        className={`fixed z-30 bottom-24 md:bottom-6 end-4 min-h-[56px] px-5 rounded-full shadow-xl font-bold flex items-center gap-2 border-2 active:scale-95 ${billMode ? 'bg-amber-500 border-amber-700 text-white ring-4 ring-amber-300' : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
+        🧾 {t('tables.billBtn')}
+      </button>
     </div>
   );
 }

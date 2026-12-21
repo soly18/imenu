@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import { courseName, FIRE_WORD } from './courses';
 import net from 'net';
 import path from 'path';
@@ -62,7 +63,7 @@ const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&g
 const NUM = /^[-+]?[\d,]*\.?\d*$/;       // "1234.50", "-69.50", "+0.10", "18"
 const INT_ZONE = 112, FRAC_ZONE = 66;    // px left of the point (up to ~5 digits) and from the point on (".50", even in big type)
 
-export type BonLine = { text: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; tail?: string; rule?: boolean; pizza?: { n: number; marks: { slices: number[]; glyph: number }[] }; glyphs?: number[]; align?: 'start' | 'center' | 'end' };
+export type BonLine = { text: string; qr?: string; lead?: string; size?: number; bold?: boolean; indent?: number; strike?: boolean; invert?: boolean; box?: boolean; gapBefore?: number; tail?: string; rule?: boolean; pizza?: { n: number; marks: { slices: number[]; glyph: number }[] }; glyphs?: number[]; align?: 'start' | 'center' | 'end' };
 
 /** Greedy word wrap with an estimated glyph width (good enough for a bon). */
 function wrap(text: string, size: number, maxPx: number): string[] {
@@ -120,6 +121,11 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
       }
       for (let i = 0; i < n; i++) { const mid = ang(i + 0.5); parts.push(`<text x="${cx + (R + 15) * Math.cos(mid)}" y="${cy + (R + 15) * Math.sin(mid) + 5}" font-family="'Noto Sans'" font-size="15" font-weight="700" text-anchor="middle" fill="#000" >${i + 1}</text>`); }
       y = cy + R + 26; continue;
+    }
+    if (l.qr) {                          // a QR code (e.g. the payment link of the bill), centred, with its quiet zone
+      const q = QRCode.create(l.qr, { errorCorrectionLevel: 'M' }), n = q.modules.size, cell = Math.max(3, Math.min(8, Math.floor(Math.min(300, W - 2 * M) / (n + 8)))), side = (n + 8) * cell, ox = Math.round((W - side) / 2) + 4 * cell;
+      for (let r = 0; r < n; r++) { let c = 0; while (c < n) { if (!q.modules.get(r, c)) { c++; continue; } let e = c; while (e < n && q.modules.get(r, e)) e++; parts.push(`<rect x="${ox + c * cell}" y="${y + (r + 4) * cell}" width="${(e - c) * cell}" height="${cell}" fill="#000"/>`); c = e; } }
+      y += side; continue;
     }
     if (l.rule) { parts.push(`<line x1="${M}" y1="${y + 4}" x2="${W - M}" y2="${y + 4}" stroke="#000" stroke-width="2"/>`); y += 10; continue; }
     const rows = wrap(l.text, size, avail), lh = Math.round(size * 1.3);

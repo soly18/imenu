@@ -78,6 +78,7 @@ export const ordersApi = {
     api.delete(`/orders/${orderId}/items/${itemId}`, { data: { reason, lang } }).then(r => r.data),
   cancel: (orderId: number) => api.post(`/orders/${orderId}/cancel`).then(r => r.data),
   sendToKitchen: (orderId: number, terminalId?: number | null, lang?: string, reprint = false, hold: string[] = []) => api.post(`/orders/${orderId}/send`, { ...(terminalId ? { terminalId } : {}), ...(lang ? { lang } : {}), ...(reprint ? { reprint: true } : {}), ...(hold.length ? { hold } : {}) }).then(r => r.data),
+  bill: (orderId: number, terminalId?: number | null, lang?: string) => api.post<{ success: boolean; printer: string | null }>(`/orders/${orderId}/bill`, { ...(terminalId ? { terminalId } : {}), ...(lang ? { lang } : {}) }).then(r => r.data),
   fire: (orderId: number, course: string, terminalId?: number | null, lang?: string) => api.post(`/orders/${orderId}/fire`, { course, ...(terminalId ? { terminalId } : {}), ...(lang ? { lang } : {}) }).then(r => r.data),
   setItemCourse: (orderId: number, itemId: number, course: string | null) => api.put(`/orders/${orderId}/items/${itemId}/course`, { course }).then(r => r.data),
   setDiscount: (orderId: number, body: { presetId?: number; type?: 'percent' | 'fixed'; value?: number }) =>

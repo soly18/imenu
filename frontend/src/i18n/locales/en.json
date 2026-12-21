@@ -270,7 +270,12 @@
     "back": "Tables",
     "orderTitle": "Table order",
     "props": "Table properties",
-    "propsManager": "The name, seats and prices of the table are changed by a manager."
+    "propsManager": "The name, seats and prices of the table are changed by a manager.",
+    "billBtn": "Bill",
+    "billOn": "Bill mode: tap a table to print its bill (tap an empty table or the button to stop)",
+    "billPrinted": "Bill of table {{table}} printed {{printer}}",
+    "billNoPrinter": "No receipt printer is set for this device (Back Office → Documents)",
+    "billFailed": "The bill could not be printed"
   },
   "roles": {
     "admin": "Admin",

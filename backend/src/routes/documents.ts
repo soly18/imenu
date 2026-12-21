@@ -3,6 +3,7 @@ import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { resolvePrinter, DOC_TYPES, REPORT_TYPES, PRINTABLE_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money, MARK } from '../services/documents';
 import { loadFtp, publishPage } from '../services/ftpPublish';
+import { payTokenOrder } from '../services/documents';
 import { loadSettings, loadMail, sendEmail, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
 const router = Router();
@@ -202,3 +203,15 @@ publicRouter.get('/:token([a-f0-9]{32})', async (req: Request, res: Response) =>
 });
 
 export default router;
+
+
+// ── Pay page of a bill (the QR on the printed bill). A placeholder for now: shows the amount; the payment methods (credit card, 10bis, Cibus, Goodi…) plug in here later. ──
+export const payRouter = Router();
+payRouter.get('/:token', async (req, res) => {
+  const id = payTokenOrder(req.params.token);
+  if (!id) return res.status(404).send('Not found');
+  const [[o]]: any = await pool.execute(`SELECT o.total, o.status, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS no, b.name FROM orders o JOIN branches b ON b.id = o.branch_id WHERE o.id = ?`, [id]);
+  if (!o) return res.status(404).send('Not found');
+  const esc = (v: any) => String(v ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]!));
+  res.set('Cache-Control', 'no-store').type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(o.name)}</title><style>body{font-family:system-ui,Arial,sans-serif;background:#f3f4f6;margin:0;padding:24px;color:#111;text-align:center}.p{max-width:420px;margin:40px auto;background:#fff;border-radius:16px;padding:28px;box-shadow:0 1px 8px #0002}.a{font-size:40px;font-weight:800;margin:14px 0}small{color:#666}</style></head><body><div class="p"><h2>${esc(o.name)}</h2><div>#${esc(o.no)}</div><div class="a">₪${Number(o.total).toFixed(2)}</div>${o.status === 'paid' ? '<b>✓ Paid</b>' : '<small>Online payment is coming soon.<br>Please pay at the table.</small>'}</div></body></html>`);
+});

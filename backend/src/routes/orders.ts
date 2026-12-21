@@ -1,3 +1,5 @@
+import { printBill, payToken, resolvePrinter, langOf as billLang } from '../services/documents';
+import { loadSettings as loadMsgSettings } from '../services/messaging';
 import { cleanCourse } from '../services/courses';
 import { sliceFee, normalizeSlices, parseSlices } from '../services/pizza';
 import { Router, Response } from 'express';
@@ -516,6 +518,21 @@ router.post('/:id/fire', authenticate, async (req: AuthRequest, res: Response) =
   await pool.query('UPDATE order_items SET held = 0, fired_at = NOW() WHERE id IN (?)', [ids]);
   const tickets = await sendLines(req, { reprint: false, only: ids, fired: true });
   return res.json({ success: true, tickets });
+});
+
+// POST /api/orders/:id/bill { terminalId?, lang? } — prints the bill of an open order on this device's receipt printer (nothing is issued)
+router.post('/:id/bill', authenticate, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId;
+  if (!(await isOpenOrder(req.params.id, branchId))) return res.status(409).json(CLOSED);
+  const terminalId = Number(req.body?.terminalId) > 0 ? Number(req.body.terminalId) : null;
+  const pid = await resolvePrinter(branchId, 'invoice_receipt', terminalId);
+  if (!pid) return res.status(400).json({ code: 'NO_PRINTER' });
+  const base = ((await loadMsgSettings(branchId)).publicUrl || process.env.PUBLIC_URL || '').replace(/\/+$/, '');
+  try {
+    await printBill(Number(req.params.id), branchId, pid, billLang(req.body?.lang), base ? `${base}/pay/${payToken(Number(req.params.id))}` : null);
+    const [[pn]]: any = await pool.execute('SELECT name FROM printers WHERE id = ?', [pid]);
+    return res.json({ success: true, printer: pn?.name ?? null });
+  } catch (e: any) { return res.status(502).json({ code: 'PRINT_FAILED', error: String(e.message || e) }); }
 });
 
 // PUT /api/orders/:id/items/:itemId/course { course: key | null } — change the course of one line (before it is sent / while held)
