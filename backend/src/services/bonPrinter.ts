@@ -1,5 +1,7 @@
 import net from 'net';
 import path from 'path';
+import fs from 'fs';
+import { BACKEND_ROOT } from '../paths';
 import { Resvg } from '@resvg/resvg-js';
 import { pool } from '../db/connection';
 import { partLabel, parseSlices, isWhole } from './pizza';
@@ -10,8 +12,9 @@ import { relayOnline, relaySend } from './printRelay';
  * Bons for network printers (Epson ESC/POS). The bon is drawn as a picture and sent as a raster image, so Hebrew, Arabic and Russian
  * come out right on any printer, whatever its code pages. Default paper: 80 mm = 576 dots (58 mm = 384, 72 mm = 512).
  */
-const FONT_DIR = path.join(__dirname, '..', '..', 'assets', 'fonts');
+const FONT_DIR = path.join(BACKEND_ROOT, 'assets', 'fonts');
 const FONT_FILES = ['NotoSansHebrew_400Regular', 'NotoSansHebrew_700Bold', 'NotoSansArabic_400Regular', 'NotoSansArabic_700Bold', 'NotoSans_400Regular', 'NotoSans_700Bold'].map((f) => path.join(FONT_DIR, f + '.ttf'));
+if (!fs.existsSync(FONT_FILES[0])) console.error(`⚠ Bon fonts not found in ${FONT_DIR}: printed bons would have no text`);
 const HE = /[\u0590-\u05FF\uFB1D-\uFB4F]/, AR = /[\u0600-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 const familyOf = (t: string) => (HE.test(t) ? "'Noto Sans Hebrew','Noto Sans Arabic','Noto Sans'" : AR.test(t) ? "'Noto Sans Arabic','Noto Sans Hebrew','Noto Sans'" : "'Noto Sans','Noto Sans Hebrew','Noto Sans Arabic'");   // every stack holds all three, so a line mixing scripts still draws
 
