@@ -521,10 +521,33 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
     <div className="flex h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)] overflow-hidden">
       {/* ── Left: Menu ─────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0 bg-gray-50 dark:bg-gray-900">
-        {mode === 'table' && info?.planId && (
-          <div className="flex items-center gap-3 px-3 py-2 bg-brand-50 dark:bg-gray-800 border-b border-brand-100 dark:border-gray-700">
-            <button onClick={backToZone} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-bold flex items-center gap-2">← {t('tables.back')}</button>
-            <div className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">🍽️ {t('eod.table')} {tableLabel} · 👥 {info.guests}{info.waiter ? ` · ${info.waiter}` : ''}</div>
+        {/* Order bar: who / which table / order number / opened + the "new order" button and the other open orders (it used to take the top of the order panel) */}
+        {((mode === 'table' && info?.planId) || orderId || others.length > 0) && (
+          <div className="flex items-center gap-2 px-3 py-2 bg-brand-50 dark:bg-gray-800 border-b border-brand-100 dark:border-gray-700 min-w-0">
+            {mode === 'table' && info?.planId && <button onClick={backToZone} className="flex-shrink-0 min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-bold flex items-center gap-2">← {t('tables.back')}</button>}
+            {orderId && (
+              <div className="flex-shrink-0 text-sm font-semibold text-gray-800 dark:text-gray-100 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                {(mode === 'table' ? tableLabel : null) && <span title={t('hints.table')}>🍽️ {t('eod.table')} {tableLabel}{mode === 'table' && info?.guests ? ` · 👥 ${info.guests}` : ''}</span>}
+                {mode !== 'table' && tableLabel && <span title={t('hints.table')}>🍽️ {t('eod.table')} {tableLabel}</span>}
+                {(info?.waiter || employee) && <span title={t('hints.waiter')}>👤 {info?.waiter || `${employee?.firstName} ${employee?.lastName}`}</span>}
+                <span className="font-bold" title={t('hints.orderNo')}>{t('pos.orderNo')} #{(info?.orderNumber ?? String(orderId)).slice(-5)}</span>
+                {info?.openedAt && <span className="text-xs font-normal text-gray-500 dark:text-gray-400" title={t('hints.openedAt')}>🕐 <bdi>{dayAndClock(info.openedAt)}</bdi></span>}
+              </div>
+            )}
+            <span className="flex-1" />
+            {orderId && items.length > 0 && (
+              <button onClick={parkOrder} title={t('hints.newOrder')} className="flex-shrink-0 min-h-[44px] px-4 rounded-full bg-brand-500 text-white text-sm font-bold">＋ {t('pos.newOrderBtn')}</button>
+            )}
+            {others.length > 0 && (
+              <div className="flex gap-1.5 overflow-x-auto min-w-0 max-w-[50%]" title={t('hints.openOrders')}>
+                {others.map((o: any) => (
+                  <button key={o.id} onClick={() => switchTo(o.id)} title={t('hints.switchOrder')}
+                    className="flex-shrink-0 min-h-[44px] px-3 rounded-full border border-amber-300 dark:border-amber-600 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 text-xs font-semibold">
+                    #{String(o.orderNumber).slice(-5)}{o.tableLabel ? ` · ${o.tableLabel}` : ''} · ₪{Number(o.total).toFixed(0)}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {mode === 'table' && orderId && tableId ? <SnookerBar tableId={tableId} orderId={orderId} onBilled={() => refresh(orderId)} /> : null}
@@ -661,35 +684,9 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
 
       {/* ── Right: Order ───────────────────────────── */}
       <div className={`${cartOpen ? 'flex fixed inset-0 z-50' : 'hidden'} md:flex md:static md:inset-auto md:z-auto w-full md:w-72 xl:w-80 flex-col bg-white dark:bg-gray-800 border-s border-gray-200 dark:border-gray-700 shadow-lg`}>
-        <div className="p-4 border-b border-gray-100 dark:border-gray-700">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-gray-800 dark:text-gray-100">{mode === 'table' ? t('tables.orderTitle') : t('pos.title')}</h2>
-            <button onClick={() => setCartOpen(false)} className="md:hidden min-w-[44px] min-h-[44px] -m-2 text-2xl text-gray-500" aria-label={t('common.cancel')} title={t('hints.closeCart')}>✕</button>
-          </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 flex flex-wrap gap-x-2">
-            {(info?.waiter || employee) && <span title={t('hints.waiter')}>👤 {info?.waiter || `${employee?.firstName} ${employee?.lastName}`}</span>}
-            {tableLabel && <span className="font-semibold text-gray-700 dark:text-gray-200" title={t('hints.table')}>🍽️ {t('eod.table')} {tableLabel}</span>}
-            {orderId && <span className="font-bold text-gray-700 dark:text-gray-200" title={t('hints.orderNo')}>{t('pos.orderNo')} #{(info?.orderNumber ?? String(orderId)).slice(-5)}</span>}
-            {orderId && info?.openedAt && <span title={t('hints.openedAt')}>🕐 {t('pos.openedAt')} <bdi>{dayAndClock(info.openedAt)}</bdi></span>}
-          </p>
-          {/* other open orders: a customer who went to get his card, a second customer — tap one to continue it */}
-          {(orderId || others.length > 0) && (
-            <div className="mt-2 flex items-center gap-2">
-              {orderId && items.length > 0 && (
-                <button onClick={parkOrder} title={t('hints.newOrder')} className="flex-shrink-0 min-h-[36px] px-3 rounded-full bg-brand-500 text-white text-xs font-bold">＋ {t('pos.newOrderBtn')}</button>
-              )}
-              {others.length > 0 && (
-                <div className="flex gap-1.5 overflow-x-auto pb-0.5 min-w-0" title={t('hints.openOrders')}>
-                  {others.map((o: any) => (
-                    <button key={o.id} onClick={() => switchTo(o.id)} title={t('hints.switchOrder')}
-                      className="flex-shrink-0 min-h-[36px] px-3 rounded-full border border-amber-300 dark:border-amber-600 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 text-xs font-semibold">
-                      #{String(o.orderNumber).slice(-5)}{o.tableLabel ? ` · ${o.tableLabel}` : ''} · ₪{Number(o.total).toFixed(0)}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+        <div className="md:hidden flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-gray-700">
+          <h2 className="font-bold text-gray-800 dark:text-gray-100">{mode === 'table' ? t('tables.orderTitle') : t('pos.title')} {orderId ? `#${(info?.orderNumber ?? String(orderId)).slice(-5)}` : ''}</h2>
+          <button onClick={() => setCartOpen(false)} className="min-w-[44px] min-h-[44px] -m-2 text-2xl text-gray-500" aria-label={t('common.cancel')} title={t('hints.closeCart')}>✕</button>
         </div>
 
         {useCoursing && <FireBar items={items} busy={fire.isPending} onFire={(c) => fire.mutate(c)} />}
@@ -757,10 +754,11 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
             <span>{t('pos.total')}</span>
             <span className="text-brand-600 dark:text-brand-400">₪{total.toFixed(2)}</span>
           </div>
+          <div className="grid grid-cols-2 gap-2">
           <button title={t('hints.send')}
             onClick={trySend}
             disabled={!orderId || items.length === 0 || (!previewOn && !items.some(pending)) || sendToKitchen.isPending}
-            className="w-full pos-btn bg-brand-500 text-white h-12 hover:bg-brand-600 disabled:opacity-40"
+            className="w-full pos-btn bg-brand-500 text-white h-14 text-sm hover:bg-brand-600 disabled:opacity-40"
           >
             🍽️ {t('pos.sendToKitchen')}
           </button>
@@ -771,6 +769,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
           >
             💳 {t('pos.pay')} ₪{total.toFixed(0)}
           </button>
+          </div>
         </div>
       </div>
 
