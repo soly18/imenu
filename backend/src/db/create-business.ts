@@ -8,6 +8,7 @@
  */
 import bcrypt from 'bcryptjs';
 import { pool } from './connection';
+import { copyMessagingSettings } from './template';
 
 const arg = (k: string): string | undefined => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
 
@@ -29,8 +30,11 @@ async function main() {
     await conn.execute(`INSERT INTO employees (branch_id, code, first_name, last_name, role, pin) VALUES (?, ?, 'Admin', 'User', 'admin', ?)`, [id, `B${id}-ADM`, await bcrypt.hash(pin, 10)]);
     await conn.execute(`INSERT INTO floor_plans (branch_id, name) VALUES (?, 'Main Hall')`, [id]);
     await conn.commit();
+    const tpl = Number(arg('template') ?? 1);   // new businesses start with the template business's Pulseem + mail-server settings (--template 0 = none)
+    const copied = tpl > 0 ? await copyMessagingSettings(tpl, id) : { copied: false, columns: 0 };
     console.log(`\n✅ Business created: "${name}"`);
     console.log(`   Business number: ${id}`);
+    console.log(copied.copied ? `   Pulseem + mail-server settings copied from business ${tpl}` : '   (no messaging settings copied)');
     console.log(`   Administrator PIN: ${pin}   (change it in Back Office → Employees)`);
     console.log(`\nNext: import the menu →  npx ts-node src/db/import-woo-menu.ts --branch ${id} --site https://duduoutmezgine.com --list`);
   } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); await pool.end(); }

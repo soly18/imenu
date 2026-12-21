@@ -9,6 +9,7 @@
     "start": "node dist/backend/src/index.js",
     "migrate": "ts-node src/db/migrate.ts",
     "seed": "ts-node src/db/seed.ts",
+    "apply-template": "ts-node src/db/apply-template.ts",
     "demo-setup": "ts-node src/db/demo-setup.ts",
     "create-business": "ts-node src/db/create-business.ts",
     "import-woo-menu": "ts-node src/db/import-woo-menu.ts"

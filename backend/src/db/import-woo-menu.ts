@@ -59,6 +59,11 @@ function soldBy(p: any): { weight: boolean; factor: number; why: string } {
   if (/\/\s*100\s*(?:גרם|ג'|gr?|grams?)/i.test(txt) && amounts <= 1) return { weight: true, factor: 10, why: 'price per 100 g' };
   return { weight: false, factor: 1, why: '' };
 }
+/** the shop's reference price per 100 g shown beside a unit price (e.g. "₪22.50 / 100 גרם"), or null */
+function per100Ref(p: any): number | null {
+  const m = decode(p.price_html).match(/(\d+(?:\.\d+)?)\s*₪?\s*\/\s*100\s*(?:גרם|g)/i) || decode(p.price_html).match(/₪\s*(\d+(?:\.\d+)?)\s*\/\s*100/);
+  return m ? Number(m[1]) : null;
+}
 /** a built-in outline icon that fits a group name (used when the group has no photo) */
 function iconFor(name: string, slug = ''): string {
   const t = `${name} ${slug}`.toLowerCase();
@@ -106,7 +111,7 @@ async function main() {
   if (!b) { console.error(`No business with number ${branch}.`); process.exit(1); }
   const vat = Number(b.vat_rate);
   const idList = (k: string) => new Set((arg(k) || '').split(',').map((x) => Number(x)).filter(Boolean));
-  const weightIds = idList('weight'), unitOnly = idList('unit');   // --weight 123,456 forces by-weight, --unit 123 forces by-unit
+  const weightIds = idList('weight'), unitOnly = idList('unit'), weightRef = idList('weight-ref'), wmax = Number(arg('weight-max') ?? 6), wcount = new Map<number, number>();   // --weight 123,456 forces by-weight, --unit 123 forces by-unit
 
   // each product goes to its deepest chosen category
   const put = new Map<number, any[]>();
@@ -137,15 +142,20 @@ async function main() {
       const code = `W${p.id}`, pr = price(p), inStock = p.is_in_stock !== false;
       if (!inStock && !flag('include-out-of-stock')) { skipped++; continue; }
       const nm = decode(p.name).slice(0, 200), a = alt.get(String(p.sku || '') || baseName(p.images?.[0]?.src)), en = a ? decode(a.name).slice(0, 200) : null;
-      const sb = soldBy(p), forced = weightIds.has(p.id), byKg = (sb.weight || forced) && !unitOnly.has(p.id), unitPrice = pr == null ? pr : Math.round(pr * (forced ? 1 : sb.factor) * 100) / 100;
+      const sb = soldBy(p), forced = weightIds.has(p.id);
+      let byKg = (sb.weight || forced) && !unitOnly.has(p.id), unitPrice = pr == null ? pr : Math.round(pr * (forced ? 1 : sb.factor) * 100) / 100;
+      // --weight-ref <category ids>: the first few products of those categories become by-weight items, priced per kilo from the shop's "per 100 g" reference price
+      const ref = weightRef.has(catId) && (wcount.get(catId) || 0) < wmax ? per100Ref(p) : null;
+      if (ref != null && !unitOnly.has(p.id)) { byKg = true; unitPrice = Math.round(ref * 1000) / 100; wcount.set(catId, (wcount.get(catId) || 0) + 1); }
       if (byKg) { kg++; if (!forced && sb.factor === 10) per100++; } else units++;
       const range = p.prices?.price_range ? `${Number(p.prices.price_range.min_amount) / 100}–${Number(p.prices.price_range.max_amount) / 100}` : null;
-      const [ex]: any = await pool.execute('SELECT mi.id, mi.image_url FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mg.branch_id = ? AND mi.code = ?', [branch, code]);
+      const [ex]: any = await pool.execute('SELECT mi.id, mi.image_url, mi.weight_item FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mg.branch_id = ? AND mi.code = ?', [branch, code]);
       let itemId: number, hadImg = false;
       const active = pr != null && inStock ? 1 : 0;
       if (ex.length) {
         itemId = ex[0].id; hadImg = !!ex[0].image_url;
-        await pool.execute('UPDATE menu_items SET group_id = ?, name_primary = ?, name_secondary = COALESCE(?, name_secondary), price = ?, description = ?, is_active = ?, weight_item = GREATEST(weight_item, ?), legacy_locked = 1 WHERE id = ?', [gid.get(catId)!, nm, en, unitPrice ?? 0, range ? `₪${range}` : null, active, byKg ? 1 : 0, itemId]); updated++;
+        if (ex[0].weight_item && !byKg) { byKg = true; unitPrice = null as any; }   // already set up by weight: keep its per-kilo price
+        await pool.execute('UPDATE menu_items SET group_id = ?, name_primary = ?, name_secondary = COALESCE(?, name_secondary), price = COALESCE(?, price), description = ?, is_active = ?, weight_item = GREATEST(weight_item, ?), legacy_locked = 1 WHERE id = ?', [gid.get(catId)!, nm, en, unitPrice, range ? `₪${range}` : null, active, byKg ? 1 : 0, itemId]); updated++;
       } else {
         const [r]: any = await pool.execute('INSERT INTO menu_items (group_id, code, name_primary, name_secondary, description, price, vat_rate, vat_share, is_active, weight_item, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, 100, ?, ?, ?)', [gid.get(catId)!, code, nm, en, range ? `₪${range}` : null, unitPrice ?? 0, vat, active, byKg ? 1 : 0, order]); itemId = r.insertId; made++;
       }
