@@ -535,7 +535,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
               </div>
             )}
             <span className="flex-1" />
-            {orderId && items.length > 0 && (
+            {mode !== 'table' && orderId && items.length > 0 && (       // a table has exactly one order: "new order" belongs to the counter only
               <button onClick={parkOrder} title={t('hints.newOrder')} className="flex-shrink-0 min-h-[44px] px-4 rounded-full bg-brand-500 text-white text-sm font-bold">＋ {t('pos.newOrderBtn')}</button>
             )}
             {others.length > 0 && (
