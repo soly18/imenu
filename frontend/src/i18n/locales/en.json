@@ -1518,5 +1518,19 @@
     "pl_tables": "Tables that use this list",
     "pl_noTables": "No snooker tables yet",
     "tableName": "Table name"
+  },
+  "voice": {
+    "mic": "Order by voice",
+    "listening": "Listening",
+    "sayItem": "Say an item name",
+    "noMatch": "no item found",
+    "unsupported": "This browser cannot listen. Use Chrome / Edge / Safari on a secure (https) page.",
+    "denied": "The microphone is blocked: allow it for this site.",
+    "langNo": "This language is not available for voice on this device.",
+    "error": "Voice error: {{code}}",
+    "lang_he": "עברית",
+    "lang_en": "English",
+    "lang_ar": "العربية",
+    "lang_ru": "Русский"
   }
 }

@@ -18,6 +18,9 @@ import ScaleBar from '@/components/pos/ScaleBar';
 import { useAuthStore } from '@/store/authStore';
 import { snookerApi } from '@/api';
 import SnookerBar from '@/components/SnookerBar';
+import { Mic } from 'lucide-react';
+import { buildIndex, matchItems } from '@/utils/voiceMatch';
+import { useVoiceOrder, voiceSupported, type VoiceLang } from '@/utils/useVoiceOrder';
 import { usePosStore, useTableStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
 import { childMap, groupChain } from '@/utils/groupTree';
@@ -434,6 +437,28 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
     return false;
   };
 
+  // ── Order by voice: the mic listens, every item name heard goes into the order ──
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>(() => { try { const v = localStorage.getItem('imenu.voiceLang'); if (v === 'he' || v === 'en' || v === 'ar' || v === 'ru') return v; } catch { /* ignore */ } const l = i18n.language.slice(0, 2); return (['he', 'en', 'ar', 'ru'].includes(l) ? l : 'he') as VoiceLang; });
+  const [heard, setHeard] = useState<{ said: string; added: string[] } | null>(null);
+  const voiceQueue = useRef<MenuItem[]>([]);
+  const voiceIdx = useRef<ReturnType<typeof buildIndex>>([]);
+  const voiceDrain = useRef(false);
+  const addRef = useRef<(it: MenuItem) => Promise<any>>(async () => false);
+  addRef.current = (it) => handleAddItem(it);              // always the newest render's version: the order id changes between two items
+  const { data: voiceItems = [] } = useQuery<MenuItem[]>({ queryKey: ['menu-items', 'all-active'], queryFn: () => menuApi.items(), staleTime: 60_000 });
+  useEffect(() => { voiceIdx.current = buildIndex(voiceItems.filter((i) => i.isActive !== false)); }, [voiceItems]);
+  const drainVoice = async () => {                 // one item at a time; an item that needs its options waits for the window to be done
+    if (voiceDrain.current) return; voiceDrain.current = true;
+    try { while (voiceQueue.current.length) { if (busyRef.v) { await new Promise((r) => setTimeout(r, 400)); continue; } const it = voiceQueue.current.shift()!; await addRef.current(it); await new Promise((r) => setTimeout(r, 350)); } }
+    finally { voiceDrain.current = false; }
+  };
+  const voice = useVoiceOrder(voiceLang, (said) => {
+    const found = matchItems(said, voiceIdx.current);
+    setHeard({ said, added: found.map((i) => (voiceLang === 'en' ? i.nameSecondary : voiceLang === 'ar' ? (i as any).nameAr : voiceLang === 'ru' ? (i as any).nameRu : i.namePrimary) || i.namePrimary) });
+    if (found.length) { voiceQueue.current.push(...found); drainVoice(); }
+  }, (code) => toast.error(code === 'unsupported' ? t('voice.unsupported') : code === 'not-allowed' || code === 'service-not-allowed' ? t('voice.denied') : code === 'language-not-supported' ? t('voice.langNo') : t('voice.error', { code })));
+  const pickVoiceLang = (l: VoiceLang) => { setVoiceLang(l); try { localStorage.setItem('imenu.voiceLang', l); } catch { /* ignore */ } };
+
   // A barcode reader types the digits very fast and ends with Enter. When no field has the focus and no window is open, that is a scan.
   const busyRef = useMemo(() => ({ v: false }), []);
   busyRef.v = !!(picking || weighing || showPay || showGeneral || discountLine || editing || docsFor);
@@ -494,9 +519,18 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('pos.searchItems')} aria-label={t('pos.searchItems')}
               onKeyDown={(e) => { if (e.key === 'Enter' && q.trim().length >= 4 && !/\s/.test(q.trim())) { e.preventDefault(); scanBarcode(q.trim(), true); } }}
               className="w-full min-h-[52px] ps-12 pe-12 rounded-2xl border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 text-base" />
+            {!q && voiceSupported && <button type="button" onClick={() => (voice.on ? voice.stop() : voice.start())} aria-pressed={voice.on} aria-label={t('voice.mic')} title={t('voice.mic')}
+              className={`absolute top-1/2 -translate-y-1/2 end-1 w-11 h-11 rounded-xl flex items-center justify-center ${voice.on ? 'bg-red-600 text-white animate-pulse' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700'}`}><Mic className="w-6 h-6" /></button>}
             {q && <button type="button" onClick={() => setQ('')} aria-label={t('picker.clear')} className="absolute top-1/2 -translate-y-1/2 end-1 w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center"><XIcon className="w-5 h-5" /></button>}
           </div>
         </div>
+        {voice.on && (
+          <div className="px-3 py-2 bg-red-50 dark:bg-red-900/20 border-b border-red-100 dark:border-red-900/40 flex items-center gap-2 flex-wrap" aria-live="polite">
+            <span className="font-bold text-red-700 dark:text-red-300">🎤 {t('voice.listening')}</span>
+            {(['he', 'en', 'ar', 'ru'] as const).map((l) => <button key={l} type="button" onClick={() => pickVoiceLang(l)} className={`min-h-[36px] px-3 rounded-full text-sm font-bold ${voiceLang === l ? 'bg-red-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600'}`}>{t(`voice.lang_${l}`)}</button>)}
+            <span className="flex-1 min-w-[120px] text-sm text-gray-700 dark:text-gray-200 truncate">{voice.interim || (heard ? `“${heard.said}” → ${heard.added.length ? '✓ ' + heard.added.join(', ') : t('voice.noMatch')}` : t('voice.sayItem'))}</span>
+          </div>
+        )}
         <ScaleBarRow />
         {/* Group bars: top groups, then the sub-groups of the selected one */}
         {levels.map((lvl, li) => (
