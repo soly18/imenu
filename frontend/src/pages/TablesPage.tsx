@@ -13,6 +13,8 @@ import { rotBox, zoneStyle } from '@/utils/floor';
 import DecorView from '@/components/DecorView';
 import NewOrderDialog from '@/components/NewOrderDialog';
 import { clock } from '@/components/SnookerBar';
+import TablePropsDialog from '@/components/TablePropsDialog';
+import { useLongPress } from '@/utils/longPress';
 
 // Same colours as the orders board: free = white, open = blue, sent to kitchen = amber.
 const LOOK: Record<string, string> = {
@@ -32,6 +34,7 @@ export default function TablesPage() {
   const [planId, setPlanId] = useState<number | null>(() => { const q = Number(params.get('plan')); if (q) return q; try { return Number(localStorage.getItem('imenu.zone')) || null; } catch { return null; } });
   const choosePlan = (id: number) => { setPlanId(id); try { localStorage.setItem('imenu.zone', String(id)); } catch { /* ignore */ } };
   const [newFor, setNewFor] = useState<FloorTable | null>(null);
+  const [propsFor, setPropsFor] = useState<number | null>(null);        // long press on a table
   const [busy, setBusy] = useState(false);
 
   const [, tick] = useState(0);
@@ -62,6 +65,7 @@ export default function TablesPage() {
     finally { setBusy(false); }
   };
 
+  const press = useLongPress<FloorTable>((tb) => setPropsFor(tb.id), (tb) => pick(tb));
   const openNew = async (waiterId: number, guests: number, pricelistId: number | null) => {
     const tb = newFor; if (!tb || busy) return;
     setBusy(true);
@@ -138,7 +142,7 @@ export default function TablesPage() {
             {[...seats].sort((x, y) => String(x.label).localeCompare(String(y.label), undefined, { numeric: true })).map((tb) => {
               const o = tb.order, mine = o && o.employeeId === me?.id;
               return (
-                <button key={tb.id} onClick={() => pick(tb)} disabled={busy}
+                <button key={tb.id} {...press(tb)} disabled={busy}
                   className={`min-h-[104px] border-2 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform rounded-2xl ${tb.kind === 'snooker' ? LOOK.snooker : LOOK[o ? o.status : 'free']} ${tb.session ? 'ring-2 ring-amber-400 ' : ''}${mine ? 'ring-2 ring-brand-400 ring-offset-1' : ''}`}>
                   {cell(tb)}
                 </button>
@@ -160,7 +164,7 @@ export default function TablesPage() {
               return (
                 <button
                   key={tb.id}
-                  onClick={() => pick(tb)}
+                  {...press(tb)}
                   disabled={busy}
                   style={{ left: tb.x, top: tb.y, width: tb.width, height: tb.height, transform: tb.rotation ? `rotate(${tb.rotation}deg)` : undefined }}
                   className={`absolute border-2 shadow-sm flex flex-col items-center justify-center p-1 text-center active:scale-95 transition-transform
@@ -174,6 +178,7 @@ export default function TablesPage() {
           </div></div></div>
         )}
       </DragScroll>
+      {propsFor !== null && (() => { const tb = plan?.tables.find((x) => x.id === propsFor); return tb ? <TablePropsDialog table={tb} onClose={() => setPropsFor(null)} /> : null; })()}
       {newFor && <NewOrderDialog label={newFor.label} capacity={newFor.capacity} snooker={newFor.kind === 'snooker'} defaultListId={newFor.pricelistId} busy={busy} onCancel={() => setNewFor(null)} onConfirm={openNew} />}
     </div>
   );

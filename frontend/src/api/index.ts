@@ -60,6 +60,7 @@ export const ordersApi = {
   search: (params: Record<string, string | number>) => api.get<OrderSearchResult>('/orders/search', { params }).then(r => r.data),
   searchOptions: () => api.get<OrderSearchOptions>('/orders/search/options').then(r => r.data),
   get: (id: number) => api.get<Order>(`/orders/${id}`).then(r => r.data),
+  setInfo: (id: number, b: { waiterId?: number; guestCount?: number }) => api.patch(`/orders/${id}/info`, b).then(r => r.data),
   discardEmpty: (id: number) => api.post<{ discarded: boolean }>(`/orders/${id}/discard-empty`).then(r => r.data),
   create: (data: { tableId?: number; orderType?: string; guestCount?: number; waiterId?: number; pricelistId?: number | null }) =>
     api.post('/orders', data).then(r => r.data),

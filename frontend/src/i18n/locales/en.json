@@ -263,7 +263,9 @@
     "openTable": "Table {{n}}",
     "start": "Open the table",
     "back": "Tables",
-    "orderTitle": "Table order"
+    "orderTitle": "Table order",
+    "props": "Table properties",
+    "propsManager": "The name, seats and prices of the table are changed by a manager."
   },
   "roles": {
     "admin": "Admin",
@@ -1514,6 +1516,7 @@
     "pl_minPrice": "Minimum price for a game",
     "pl_grace": "Free minutes before the price starts",
     "pl_tables": "Tables that use this list",
-    "pl_noTables": "No snooker tables yet"
+    "pl_noTables": "No snooker tables yet",
+    "tableName": "Table name"
   }
 }

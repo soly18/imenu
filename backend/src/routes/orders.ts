@@ -742,6 +742,20 @@ async function recalcOrder(orderId: string | number, exactOnly = false) {
 
 
 // POST /api/orders/:id/cancel — manager/admin cancels an unpaid open order (e.g. one blocking a Z)
+// PATCH /api/orders/:id/info { waiterId?, guestCount? } — change the waiter / number of guests of an open table order
+router.patch('/:id/info', authenticate, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId;
+  const [o]: any = await pool.execute("SELECT id FROM orders WHERE id = ? AND branch_id = ? AND status IN ('open','sent')", [req.params.id, branchId]);
+  if (!o.length) return res.status(404).json({ code: 'NOT_FOUND' });
+  if (req.body?.waiterId) {
+    const [w]: any = await pool.execute("SELECT id FROM employees WHERE id = ? AND branch_id = ? AND is_active = 1 AND role IN ('waiter','cashier','manager','admin')", [Number(req.body.waiterId), branchId]);
+    if (!w.length) return res.status(400).json({ code: 'BAD_WAITER' });
+    await pool.execute('UPDATE orders SET employee_id = ? WHERE id = ?', [w[0].id, req.params.id]);
+  }
+  if (req.body?.guestCount !== undefined) await pool.execute('UPDATE orders SET guest_count = ? WHERE id = ?', [Math.min(99, Math.max(1, Math.round(Number(req.body.guestCount)) || 1)), req.params.id]);
+  return res.json({ success: true });
+});
+
 // POST /api/orders/:id/discard-empty — a table was opened and nothing was ordered: the order is removed and the table is free again (any signed-in user)
 router.post('/:id/discard-empty', authenticate, async (req: AuthRequest, res: Response) => {
   const branchId = req.user!.branchId;
