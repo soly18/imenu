@@ -45,14 +45,37 @@ const price = (p: any): number | null => {
   return Math.round(Number(raw)) / Math.pow(10, mu);
 };
 
-async function savePicture(url: string, id: number): Promise<string | null> {
+/**
+ * Is the price per unit or by weight? Read from the shop's own price text (price_html / price suffix / a "unit" attribute):
+ *   "… / ק"ג", "לק"ג", "per kg"                      → price per kilo           → sold by weight, price as is
+ *   a single amount "… / 100 גרם"                    → price per 100 g          → sold by weight, price × 10 per kilo
+ *   unit price + a "/ 100 גרם" reference beside it    → legal reference price    → sold by unit (the usual pastry-shop case)
+ */
+function soldBy(p: any): { weight: boolean; factor: number; why: string } {
+  const html = String(p.price_html || '').replace(/<del[\s\S]*?<\/del>/gi, ' ');
+  const amounts = (html.match(/woocommerce-Price-amount/g) || []).length || 1;
+  const txt = decode(html + ' ' + (p.prices?.price_suffix || '') + ' ' + (p.attributes || []).filter((a: any) => /unit|יחידת|מידה|measure/i.test(a.name)).map((a: any) => (a.terms || []).map((t: any) => t.name).join(' ')).join(' '));
+  if (/(?:\/|\bper\b|\bלכל\b|\bל-?)\s*(?:1\s*)?(?:ק["״']?ג|קילו(?:גרם)?|kg|kilo(?:gram)?s?)(?![\p{L}])/iu.test(txt)) return { weight: true, factor: 1, why: 'price per kg' };
+  if (/\/\s*100\s*(?:גרם|ג'|gr?|grams?)/i.test(txt) && amounts <= 1) return { weight: true, factor: 10, why: 'price per 100 g' };
+  return { weight: false, factor: 1, why: '' };
+}
+/** a built-in outline icon that fits a group name (used when the group has no photo) */
+function iconFor(name: string, slug = ''): string {
+  const t = `${name} ${slug}`.toLowerCase();
+  const rules: [RegExp, string][] = [[/גלידה|ice.?cream|sorbet|סורבה/, 'ice-cream'], [/קפה|coffee|קפסול|capsule/, 'coffee'], [/מארז|box|gift|מתנ/, 'gift'], [/עוגי|cookie|מקרון|macaron|ביסקוויט|biscuit|שוקולד|chocolate|praline|פרלין/, 'cookie'],
+    [/קיש|quiche|פאי|pie|מלוח|savory|טארט|tart/, 'utensils'], [/עוג|cake|torte|טורט|קינוח|dessert|פטיסרי|patisserie|pastr|מאפ|שמרים|yeast|bites|bite/, 'cake']];
+  for (const [re, ic] of rules) if (re.test(t)) return ic;
+  return 'star';
+}
+
+async function savePicture(url: string, id: number, prefix = 'i'): Promise<string | null> {
   try {
     const r = await fetch(url, { headers: { 'User-Agent': 'iMenu25-menu-import' } });
     if (!r.ok) return null;
     const type = (r.headers.get('content-type') || '').split(';')[0], ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : type.includes('jpeg') || type.includes('jpg') ? 'jpg' : null;
     if (!ext) return null;
     const buf = Buffer.from(await r.arrayBuffer()); if (!buf.length || buf.length > 1_500_000) return null;
-    const file = `i-${id}-${Date.now()}.${ext}`;
+    const file = `${prefix}-${id}-${Date.now()}.${ext}`;
     fs.writeFileSync(path.join(MENU_IMG_DIR, file), buf);
     return `/uploads/menu/${file}`;
   } catch { return null; }
@@ -82,6 +105,8 @@ async function main() {
   const [[b]]: any = await pool.execute('SELECT id, name, vat_rate FROM branches WHERE id = ?', [branch]);
   if (!b) { console.error(`No business with number ${branch}.`); process.exit(1); }
   const vat = Number(b.vat_rate);
+  const idList = (k: string) => new Set((arg(k) || '').split(',').map((x) => Number(x)).filter(Boolean));
+  const weightIds = idList('weight'), unitOnly = idList('unit');   // --weight 123,456 forces by-weight, --unit 123 forces by-unit
 
   // each product goes to its deepest chosen category
   const put = new Map<number, any[]>();
@@ -98,7 +123,7 @@ async function main() {
   console.log(`→ ${groups.length} groups, ${nItems} items for "${b.name}" (business ${branch}).`);
   if (flag('dry')) { for (const g of groups) console.log(`   ${'  '.repeat(depth(g))}${decode(g.name)}  (${put.get(g.id)?.length || 0})`); return; }
 
-  const gid = new Map<number, number>(); let gi = 0, made = 0, updated = 0, pics = 0, skipped = 0;
+  const gid = new Map<number, number>(); let kg = 0, per100 = 0, units = 0, gi = 0, made = 0, updated = 0, pics = 0, skipped = 0;
   for (const c of groups) {
     const name = decode(c.name).slice(0, 200), parent = c.parent && gid.has(c.parent) ? gid.get(c.parent)! : null;
     const [ex]: any = await pool.execute('SELECT id FROM menu_groups WHERE branch_id = ? AND name_primary = ? AND parent_id <=> ?', [branch, name, parent]);
@@ -112,15 +137,17 @@ async function main() {
       const code = `W${p.id}`, pr = price(p), inStock = p.is_in_stock !== false;
       if (!inStock && !flag('include-out-of-stock')) { skipped++; continue; }
       const nm = decode(p.name).slice(0, 200), a = alt.get(String(p.sku || '') || baseName(p.images?.[0]?.src)), en = a ? decode(a.name).slice(0, 200) : null;
+      const sb = soldBy(p), forced = weightIds.has(p.id), byKg = (sb.weight || forced) && !unitOnly.has(p.id), unitPrice = pr == null ? pr : Math.round(pr * (forced ? 1 : sb.factor) * 100) / 100;
+      if (byKg) { kg++; if (!forced && sb.factor === 10) per100++; } else units++;
       const range = p.prices?.price_range ? `${Number(p.prices.price_range.min_amount) / 100}–${Number(p.prices.price_range.max_amount) / 100}` : null;
       const [ex]: any = await pool.execute('SELECT mi.id, mi.image_url FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mg.branch_id = ? AND mi.code = ?', [branch, code]);
       let itemId: number, hadImg = false;
       const active = pr != null && inStock ? 1 : 0;
       if (ex.length) {
         itemId = ex[0].id; hadImg = !!ex[0].image_url;
-        await pool.execute('UPDATE menu_items SET group_id = ?, name_primary = ?, name_secondary = COALESCE(?, name_secondary), price = ?, description = ?, is_active = ?, legacy_locked = 1 WHERE id = ?', [gid.get(catId)!, nm, en, pr ?? 0, range ? `₪${range}` : null, active, itemId]); updated++;
+        await pool.execute('UPDATE menu_items SET group_id = ?, name_primary = ?, name_secondary = COALESCE(?, name_secondary), price = ?, description = ?, is_active = ?, weight_item = GREATEST(weight_item, ?), legacy_locked = 1 WHERE id = ?', [gid.get(catId)!, nm, en, unitPrice ?? 0, range ? `₪${range}` : null, active, byKg ? 1 : 0, itemId]); updated++;
       } else {
-        const [r]: any = await pool.execute('INSERT INTO menu_items (group_id, code, name_primary, name_secondary, description, price, vat_rate, vat_share, is_active, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, 100, ?, ?)', [gid.get(catId)!, code, nm, en, range ? `₪${range}` : null, pr ?? 0, vat, active, order]); itemId = r.insertId; made++;
+        const [r]: any = await pool.execute('INSERT INTO menu_items (group_id, code, name_primary, name_secondary, description, price, vat_rate, vat_share, is_active, weight_item, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, 100, ?, ?, ?)', [gid.get(catId)!, code, nm, en, range ? `₪${range}` : null, unitPrice ?? 0, vat, active, byKg ? 1 : 0, order]); itemId = r.insertId; made++;
       }
       order++;
       const img = p.images?.[0]; const src = img?.thumbnail || img?.src;
@@ -128,6 +155,24 @@ async function main() {
       if ((made + updated) % 25 === 0) console.log(`   …${made + updated}/${nItems}`);
     }
   }
+  // group pictures (the category's own photo, else the first dish's photo — copied, so deleting one never breaks the other) and an icon
+  let gpics = 0;
+  for (const c of groups) {
+    const id = gid.get(c.id)!;
+    const [[g]]: any = await pool.execute('SELECT image_url, icon FROM menu_groups WHERE id = ?', [id]);
+    let url: string | null = g.image_url;
+    if (!url && !flag('no-images')) {
+      if (c.image?.src) url = await savePicture(c.image.thumbnail || c.image.src, id, 'g');
+      if (!url) {
+        const [[it]]: any = await pool.execute('SELECT image_url FROM menu_items WHERE group_id = ? AND image_url IS NOT NULL AND is_active = 1 ORDER BY sort_order, id LIMIT 1', [id]);
+        if (it?.image_url) { const f = path.basename(it.image_url), ext = path.extname(f), nf = `g-${id}-${Date.now()}${ext}`; try { fs.copyFileSync(path.join(MENU_IMG_DIR, f), path.join(MENU_IMG_DIR, nf)); url = `/uploads/menu/${nf}`; } catch { /* no picture */ } }
+      }
+      if (url) gpics++;
+    }
+    await pool.execute('UPDATE menu_groups SET image_url = ?, icon = COALESCE(icon, ?) WHERE id = ?', [url, iconFor(decode(c.name), c.slug), id]);
+  }
+  console.log(`\nGroups: ${gpics} got a picture, all have an icon.  Sold by weight: ${kg}${per100 ? ` (${per100} were priced per 100 g → converted to per kg)` : ''} · by unit: ${units}.`);
+  if (!kg) console.log('   (the shop prices everything per unit; a "/ 100 g" beside a unit price is only a reference. Use --weight <id,id> if some items must be weighed at the counter.)');
   console.log(`\n✅ Done: ${made} items created, ${updated} refreshed, ${pics} pictures, ${skipped} out-of-stock skipped.`);
   console.log('Check the prices in Back Office → Menu: web-shop prices are for online ordering and may differ from the counter.');
 }
