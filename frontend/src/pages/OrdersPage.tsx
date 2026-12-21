@@ -10,6 +10,7 @@ import { usePosStore } from '@/store/posStore';
 import { useAuthStore } from '@/store/authStore';
 import { DragScroll } from '@/hooks/useDragScroll';
 import { fmtMoney } from '@/utils/format';
+import PrintDocButton from '@/components/common/PrintDocButton';
 
 /**
  * One colour set per status. To add a future status (e.g. "ready", "served"),
@@ -127,8 +128,11 @@ export default function OrdersPage() {
                     <span className="font-bold text-gray-900 dark:text-gray-100">
                       {o.tableLabel ? `${t('eod.table')} ${o.tableLabel}` : `#${o.orderNumber.slice(-5)}`}
                     </span>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${st(o.status).badge}`}>
-                      {t(`orders.status.${o.status}`, { defaultValue: o.status })}
+                    <span className="flex items-center gap-2">
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${st(o.status).badge}`}>
+                        {t(`orders.status.${o.status}`, { defaultValue: o.status })}
+                      </span>
+                      {o.status === 'paid' && <PrintDocButton orderId={o.id} />}
                     </span>
                   </div>
                   <div className="mt-1 flex items-center justify-between text-sm text-gray-600 dark:text-gray-300">
@@ -161,8 +165,11 @@ export function OrderDetail({ id, onClose }: { id: number; onClose: () => void }
               <h2 className="text-lg font-bold">
                 {data.tableLabel ? `${t('eod.table')} ${data.tableLabel}` : `#${String(data.orderNumber).slice(-5)}`}
               </h2>
-              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${st(data.status).badge}`}>
-                {t(`orders.status.${data.status}`, { defaultValue: data.status })}
+              <span className="flex items-center gap-2">
+                {data.status === 'paid' && <PrintDocButton orderId={id} />}
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${st(data.status).badge}`}>
+                  {t(`orders.status.${data.status}`, { defaultValue: data.status })}
+                </span>
               </span>
             </div>
             <DragScroll className="flex-1 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700 border border-gray-100 dark:border-gray-700 rounded-xl">

@@ -7,6 +7,7 @@ import { OrderDetail } from '@/pages/OrdersPage';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
 import NumInput from '@/components/common/NumInput';
 import TouchDateTime from '@/components/common/TouchDateTime';
+import PrintDocButton from '@/components/common/PrintDocButton';
 
 const DEFAULT = { noZ: '1' };                                   // the list first shows the orders since the last Z
 const STATUSES = ['open', 'sent', 'paid', 'cancelled', 'void'] as const;
@@ -159,7 +160,7 @@ export default function SearchPage() {
             <tr>
               <th className={th}><Sort k="number">#</Sort></th><th className={th}><Sort k="date">{t('search.when')}</Sort></th><th className={th}>{t('search.table')}</th>
               <th className={`${th} hidden md:table-cell`}><Sort k="waiter">{t('search.waiter')}</Sort></th><th className={`${th} hidden sm:table-cell`}>{t('search.status')}</th><th className={`${th} hidden md:table-cell`}>{t('search.docs')}</th>
-              <th className={`${th} hidden md:table-cell`}>{t('search.method')}</th><th className={`${th} hidden md:table-cell`}><Sort k="z">Z</Sort></th><th className={`${th} text-end`}><Sort k="total">{t('search.amount')}</Sort></th>
+              <th className={`${th} hidden md:table-cell`}>{t('search.method')}</th><th className={`${th} hidden md:table-cell`}><Sort k="z">Z</Sort></th><th className={`${th} text-end`}><Sort k="total">{t('search.amount')}</Sort></th><th className={th}><span className="sr-only">{t('docs.printInvoice')}</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
@@ -174,9 +175,10 @@ export default function SearchPage() {
                 <td className="hidden md:table-cell px-3 py-3 text-xs">{o.methods.map((m) => t(`payments.${m}`, { defaultValue: m })).join(', ')}</td>
                 <td className="hidden md:table-cell px-3 py-3 tabular-nums" dir="ltr">{o.zNumber ?? '—'}</td>
                 <td className="px-3 py-3 text-end font-bold tabular-nums" dir="ltr">{money(o.total)}</td>
+                <td className="px-2 py-2 text-end">{o.status === 'paid' && <PrintDocButton orderId={o.id} />}</td>
               </tr>
             ))}
-            {res.data && res.data.rows.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-gray-400">{t('search.none')}</td></tr>}
+            {res.data && res.data.rows.length === 0 && <tr><td colSpan={10} className="px-3 py-10 text-center text-gray-400">{t('search.none')}</td></tr>}
           </tbody>
         </table>
       </div>

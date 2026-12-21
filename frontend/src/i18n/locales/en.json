@@ -784,6 +784,7 @@
     "reprint": "Print again",
     "noPrinterHere": "No printer is set for documents on this device",
     "noneIssued": "No document was issued",
+    "printInvoice": "Print the invoice / receipt of this order",
     "phoneToSend": "Phone to send to the customer",
     "phoneNeeded": "Enter a phone number to send",
     "devices": "Where to print — per device",
