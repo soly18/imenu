@@ -82,7 +82,7 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
     namePrimary: row.namePrimary || '', nameSecondary: row.nameSecondary || '', nameAr: row.nameAr || '', nameRu: row.nameRu || '',
     icon: row.icon || '', color: row.color || '', parentId: row.parentId || 0, groupId: row.groupId || groups[0]?.id || 0,
     price: row.price ?? '', vatShare: row.vatShare == null ? (row.id ? '100' : '') : String(Number(row.vatShare)), priceTakeaway: row.priceTakeaway ?? '', barcode: row.barcode || '', isActive: row.isActive !== false && row.isActive !== 0,
-    isPizza: !!row.isPizza, weightItem: !!row.weightItem, allowTare: row.allowTare == null ? true : !!row.allowTare, course: (row.course || null) as string | null, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
+    isPizza: !!row.isPizza, weightItem: !!row.weightItem, weightPer100: !!row.weightPer100, allowTare: row.allowTare == null ? true : !!row.allowTare, course: (row.course || null) as string | null, pizzaSlices: String(row.pizzaSlices || 8), pizzaPricing: row.pizzaPricing || 'proportional',
   });
   const vatField = (
     <div>
@@ -238,6 +238,13 @@ function EditDialog({ mode, row, groups, onClose, onSaved }: { mode: Mode; row: 
                 <input type="checkbox" className="w-5 h-5" checked={f.weightItem && !f.isPizza} disabled={f.isPizza} onChange={(e) => set('weightItem', e.target.checked)} /> ⚖️ {t('menuEditor.weightItem')}
               </label>
               <p className="text-xs text-gray-400">{t('menuEditor.weightItemHelp')}</p>
+              {f.weightItem && !f.isPizza && (
+                <div className="flex items-center gap-2 flex-wrap min-h-[44px]">
+                  <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('menuEditor.weightUnit')}</span>
+                  {([[false, 'menuEditor.unitKg'], [true, 'menuEditor.unit100']] as const).map(([v, k]) => (
+                    <button key={k} type="button" onClick={() => set('weightPer100', v)} aria-pressed={!!f.weightPer100 === v}
+                      className={`h-11 px-4 rounded-xl text-sm font-semibold border ${!!f.weightPer100 === v ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300'}`}>{t(k)}</button>))}
+                </div>)}
               {f.weightItem && !f.isPizza && (
                 <label className="flex items-center gap-2 min-h-[44px] font-semibold text-gray-900 dark:text-gray-100">
                   <input type="checkbox" className="w-5 h-5" checked={f.allowTare} onChange={(e) => set('allowTare', e.target.checked)} /> 📦 {t('menuEditor.allowTare')}

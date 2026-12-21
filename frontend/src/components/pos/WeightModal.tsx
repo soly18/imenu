@@ -25,8 +25,8 @@ function markAdded() {
  * With a scale terminal the weight comes from the scale and the item goes into the order by itself as soon as the weight is stable.
  * When packages (tares) are defined, the package is chosen first; its value is taken off the order as a minus line.
  */
-export default function WeightModal({ name, pricePerKg, initial, tares = [], tareMode = 'weight', onClose, onOk }: {
-  name: string; pricePerKg: number; initial?: number; tares?: Tare[]; tareMode?: TareMode;
+export default function WeightModal({ name, pricePerKg, per100 = false, initial, tares = [], tareMode = 'weight', onClose, onOk }: {
+  name: string; pricePerKg: number; per100?: boolean; initial?: number; tares?: Tare[]; tareMode?: TareMode;
   onClose: () => void; onOk: (kg: number, tareId: number | null) => Promise<void> | void;
 }) {
   const { t } = useTranslation();
@@ -94,7 +94,7 @@ export default function WeightModal({ name, pricePerKg, initial, tares = [], tar
       <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-[15.5rem] p-2.5 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('weight.title')}>
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 truncate">{name}</h2>
-          <p className="text-xs text-gray-500 flex-shrink-0">{t('weight.perKg', { price: pricePerKg.toFixed(2) })}</p>
+          <p className="text-xs text-gray-500 flex-shrink-0">{per100 ? t('weight.per100', { price: (pricePerKg / 10).toFixed(2) }) : t('weight.perKg', { price: pricePerKg.toFixed(2) })}</p>
         </div>
         {cfg && (
           <div className="mt-2">

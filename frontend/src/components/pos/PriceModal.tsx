@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Delete } from 'lucide-react';
 
 /** A quick change of the menu price of an item (long-press on its box in the POS). Managers and admins only; lines already in orders keep their price. */
-export default function PriceModal({ name, price, perKg, onClose, onOk }: { name: string; price: number; perKg?: boolean; onClose: () => void; onOk: (price: number, scope: 'now' | 'always') => Promise<void> | void }) {
+export default function PriceModal({ name, price, perKg, per100, onClose, onOk }: { name: string; price: number; perKg?: boolean; per100?: boolean; onClose: () => void; onOk: (price: number, scope: 'now' | 'always') => Promise<void> | void }) {
   const { t } = useTranslation();
   const [digits, setDigits] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export default function PriceModal({ name, price, perKg, onClose, onOk }: { name
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-3" onClick={onClose}>
       <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-xs p-4 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('price.title')}>
         <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 truncate">{name}</h2>
-        <p className="text-xs text-gray-500 dark:text-gray-400">{t('price.current')}: <bdi dir="ltr">₪{price.toFixed(2)}{perKg ? ` ${t('weight.perKgShort')}` : ''}</bdi></p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">{t('price.current')}: <bdi dir="ltr">₪{price.toFixed(2)}{perKg ? ` ${per100 ? t('weight.per100Short') : t('weight.perKgShort')}` : ''}</bdi></p>
         <div className="my-2 rounded-2xl bg-gray-50 dark:bg-gray-900 px-3 py-2 text-center" dir="ltr">
           <div className="text-xs text-gray-500">{t('price.new')}</div>
           <div className="text-3xl font-bold text-brand-600 dark:text-brand-400">₪{digits || '0'}</div>

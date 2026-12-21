@@ -77,6 +77,7 @@ export interface MenuItem {
   nameRu?: string | null;
   barcode?: string;
   weightItem: boolean;
+  weightPer100?: boolean;   // a weight item whose price is per 100 g (order lines still hold the price per kg)
   course?: string | null;
   allowTare?: boolean | number;
 }

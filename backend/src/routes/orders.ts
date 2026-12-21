@@ -191,7 +191,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   const [items]: any = await pool.execute(
     `SELECT oi.id, oi.order_id AS orderId, oi.menu_item_id AS menuItemId,
             oi.name_primary AS namePrimary, oi.name_secondary AS nameSecondary, mi.name_ar AS nameAr, mi.name_ru AS nameRu,
-            oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice,
+            oi.quantity, oi.unit_price AS unitPrice, oi.total_price AS totalPrice, mi.weight_per100 AS weightPer100,
             oi.discount_type AS discountType, oi.discount_value AS discountValue, oi.discount_amount AS discountAmount, oi.discount_label AS discountLabel,
             oi.notes, oi.tare_of AS tareOf, oi.is_voided AS isVoided, oi.sent_to_kitchen AS sentToKitchen, oi.kitchen_dirty AS kitchenDirty, oi.course, oi.held, oi.fired_at AS firedAt, oi.created_at AS addedAt, COALESCE(oi.vat_rate, mi.vat_rate) AS vatRate, mi.is_pizza AS isPizza, mi.weight_item AS weightItem, mi.pizza_slices AS pizzaSlices, mi.pizza_pricing AS pizzaPricing,
             (SELECT MAX(kt.created_at) FROM kitchen_tickets kt WHERE kt.order_item_id = oi.id) AS printedAt,
@@ -285,7 +285,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   if (!(quantity > 0)) return res.status(400).json({ error: 'Quantity must be positive' });
 
   const [menu]: any = await pool.execute(
-    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_share, mi.weight_item AS weightItem, mi.allow_tare AS allowTare, mi.course
+    `SELECT mi.id, mi.name_primary, mi.name_secondary, mi.price, mi.vat_share, mi.weight_item AS weightItem, mi.weight_per100 AS weightPer100, mi.allow_tare AS allowTare, mi.course
      FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id
      WHERE mi.id = ? AND mi.is_active = 1 AND mg.branch_id = ?`,
     [menuItemId, req.user!.branchId]
@@ -299,6 +299,8 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
     if (!Number.isFinite(po) || po < 0 || po >= 100000) return res.status(400).json({ code: 'BAD_PRICE' });
     m.price = po;
   }
+  // a weight item priced per 100 g: the order line always keeps the price per kilogram (quantity is in kg), so totals, bills and reports need no change
+  const kgPrice = m.weightItem && m.weightPer100 ? Math.round(Number(m.price) * 1000) / 100 : Number(m.price);
   quantity = m.weightItem ? Math.round(quantity * 1000) / 1000 : Math.round(quantity);       // a weight item: kilograms with grams; any other dish: whole units
   if (!(quantity > 0) || quantity > 99999) return res.status(400).json({ error: 'Quantity must be positive' });
 
@@ -310,8 +312,8 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
   const [itemRes]: any = await pool.execute(
     `INSERT INTO order_items (order_id, menu_item_id, name_primary, name_secondary, quantity, unit_price, total_price, notes, vat_rate, course)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [req.params.id, m.id, m.name_primary, m.name_secondary, quantity, m.price,
-     round2(Number(m.price) * quantity), notes || null, effectiveRate(await vatRateAt(req.user!.branchId), Number(m.vat_share)), m.course || null]
+    [req.params.id, m.id, m.name_primary, m.name_secondary, quantity, kgPrice,
+     round2(kgPrice * quantity), notes || null, effectiveRate(await vatRateAt(req.user!.branchId), Number(m.vat_share)), m.course || null]
   );
   const orderItemId = itemRes.insertId;
   for (const o of options) await insertChoice(orderItemId, o);
@@ -324,7 +326,7 @@ router.post('/:id/items', authenticate, async (req: AuthRequest, res: Response) 
     const [[tr]]: any = await pool.execute('SELECT name, tare_kg AS kg, price FROM tares WHERE id = ? AND branch_id = ?', [tareId, req.user!.branchId]);
     if (tr) {
       const [[bm]]: any = await pool.execute('SELECT tare_mode AS mode, tares_enabled AS enabled FROM branches WHERE id = ?', [req.user!.branchId]);
-      const amount = !bm?.enabled ? 0 : bm?.mode === 'price' ? round2(Number(tr.price)) : round2(Number(tr.kg) * Number(m.price));
+      const amount = !bm?.enabled ? 0 : bm?.mode === 'price' ? round2(Number(tr.price)) : round2(Number(tr.kg) * kgPrice);
       if (amount > 0) {
         const label = String(req.body.tareLabel ?? '').trim().slice(0, 20);
         const [t]: any = await pool.execute(

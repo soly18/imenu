@@ -735,6 +735,8 @@ async function upgrades(conn: any) {
   for (const [col, ddl] of [['bg_color', 'VARCHAR(9) NULL'], ['pattern', "VARCHAR(12) NOT NULL DEFAULT 'dots'"]] as const) {
     if (!(await columnExists(conn, 'floor_plans', col))) { await conn.execute(`ALTER TABLE floor_plans ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ floor_plans.${col} added`); }
   }
+  // A weight item can be priced per 100 g instead of per kilogram (order lines keep the per-kilogram price)
+  if (!(await columnExists(conn, 'menu_items', 'weight_per100'))) { await conn.execute('ALTER TABLE menu_items ADD COLUMN weight_per100 TINYINT(1) NOT NULL DEFAULT 0'); console.log('  ↑ menu_items.weight_per100 added'); }
   // Email sending (SMTP) next to SMS / WhatsApp, and the customer statements that were sent (a link to each, frozen as sent)
   for (const [col, ddl] of [['mail_on', 'TINYINT(1) NOT NULL DEFAULT 0'], ['smtp_host', 'VARCHAR(150) NULL'], ['smtp_port', 'INT NOT NULL DEFAULT 587'], ['smtp_secure', 'TINYINT(1) NOT NULL DEFAULT 0'],
                             ['smtp_user', 'VARCHAR(150) NULL'], ['smtp_pass', 'VARCHAR(200) NULL'], ['mail_from', 'VARCHAR(150) NULL']] as const) {

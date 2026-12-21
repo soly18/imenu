@@ -489,7 +489,10 @@
     },
     "weightItem": "Sold by weight (the price is for 1 kg)",
     "weightItemHelp": "At the register you enter the weight in kg and the line price is price × weight. The barcode above is what a barcode reader matches to this item.",
-    "allowTare": "May be packed (ask for a package when weighing)"
+    "allowTare": "May be packed (ask for a package when weighing)",
+    "weightUnit": "Price is per",
+    "unitKg": "1 kg",
+    "unit100": "100 g"
   },
   "choices": {
     "required": "Required",
@@ -1065,7 +1068,9 @@
     "autoHint": "Put the item on the scale: it is added to the order by itself when the weight is stable.",
     "autoNeedTare": "Choose the package first, then put the item on the scale: it is added by itself when the weight is stable.",
     "typeByHand": "Type the weight by hand",
-    "hidePad": "Hide the keypad"
+    "hidePad": "Hide the keypad",
+    "per100Short": "/100 g",
+    "per100": "₪{{price}} per 100 g"
   },
   "scale": {
     "title": "Scale",

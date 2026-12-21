@@ -630,7 +630,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
                   <p className="font-semibold text-gray-800 dark:text-gray-100 text-xs leading-tight mb-1 line-clamp-2">
                     {localName(item, i18n.language)}
                   </p>
-                  <p className="text-brand-600 dark:text-brand-400 font-bold text-sm">₪{item.price}{item.weightItem && <span className="text-[10px] font-semibold"> {t('weight.perKgShort')}</span>}</p>
+                  <p className="text-brand-600 dark:text-brand-400 font-bold text-sm">₪{item.price}{item.weightItem && <span className="text-[10px] font-semibold"> {item.weightPer100 ? t('weight.per100Short') : t('weight.perKgShort')}</span>}</p>
                 </button>
               ))}
             </div>
@@ -645,7 +645,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
         onClose={() => setNoting(null)}
         onOk={async (note) => { try { await ordersApi.setItemNotes(orderId!, noting.id, note); await refresh(orderId!); } catch (e) { toast.error(t('common.error')); throw e; } }} />}
 
-      {pricing && <PriceModal name={localName(pricing, i18n.language)} price={Number(pricing.price)} perKg={!!pricing.weightItem} onClose={() => setPricing(null)}
+      {pricing && <PriceModal name={localName(pricing, i18n.language)} price={Number(pricing.price)} perKg={!!pricing.weightItem} per100={!!pricing.weightPer100} onClose={() => setPricing(null)}
         onOk={async (price, scope) => {
           if (scope === 'now') { const it = { ...pricing, price, priceOnce: true } as MenuItem; setPricing(null); if (!(await handleAddItem(it))) throw new Error('not added'); return; }     // this sale only: the item goes in at the typed price
           try { await menuApi.setPrice(pricing.id, price); qc.invalidateQueries({ queryKey: ['menu-items'] }); toast.success(t('price.saved')); } catch (e: any) { toast.error(t('common.error')); throw e; }
@@ -672,7 +672,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
             onConfirm={(picks) => { const it = picking.item; setPicking(null); addToOrder(it, picks); }} />
         : <ChoicePicker item={picking.item} groups={picking.groups} onCancel={() => setPicking(null)}
             onConfirm={(ids) => { const it = picking.item, n = picking.qty ?? 1, tid = picking.tareId ?? null; setPicking(null); addToOrder(it, ids, n, tid); }} />)}
-      {weighing && <WeightModal name={localName(weighing.line ?? weighing.item, i18n.language)} pricePerKg={Number(weighing.line ? weighing.line.unitPrice : weighing.item.price)} initial={weighing.line ? Number(weighing.line.quantity) : undefined}
+      {weighing && <WeightModal name={localName(weighing.line ?? weighing.item, i18n.language)} pricePerKg={Number(weighing.line ? weighing.line.unitPrice : weighing.item.weightPer100 ? Math.round(Number(weighing.item.price) * 1000) / 100 : weighing.item.price)} per100={!!(weighing.line ? weighing.line.weightPer100 : weighing.item.weightPer100)} initial={weighing.line ? Number(weighing.line.quantity) : undefined}
         tares={weighing.item.allowTare === false || weighing.item.allowTare === 0 ? [] : (tareData?.tares ?? [])} tareMode={tareData?.mode ?? 'weight'}
         onClose={() => setWeighing(null)} onOk={async (kg, tareId) => { const w = weighing; if (w.line) await handleQty(w.line.id, kg); else if (!(await handleAddItem(w.item, kg, tareId))) throw new Error('not added'); }} />}
 
