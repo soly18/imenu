@@ -111,7 +111,8 @@ async function main() {
   if (!b) { console.error(`No business with number ${branch}.`); process.exit(1); }
   const vat = Number(b.vat_rate);
   const idList = (k: string) => new Set((arg(k) || '').split(',').map((x) => Number(x)).filter(Boolean));
-  const weightIds = idList('weight'), unitOnly = idList('unit'), weightRef = idList('weight-ref'), wmax = Number(arg('weight-max') ?? 6), wcount = new Map<number, number>();   // --weight 123,456 forces by-weight, --unit 123 forces by-unit
+  const weightIds = idList('weight'), unitOnly = idList('unit'), weightRef = idList('weight-ref'), wmax = Number(arg('weight-max') ?? 6), wcount = new Map<number, number>();
+  const weightKg = new Map<number, number>((arg('weight-kg') || '').split(',').map((x) => x.split(':').map(Number)).filter((a) => a[0] > 0 && a[1] > 0).map((a) => [a[0], a[1]] as [number, number]));   // --weight 123,456 forces by-weight, --unit 123 forces by-unit
 
   // each product goes to its deepest chosen category
   const put = new Map<number, any[]>();
@@ -147,6 +148,8 @@ async function main() {
       // --weight-ref <category ids>: the first few products of those categories become by-weight items, priced per kilo from the shop's "per 100 g" reference price
       const ref = weightRef.has(catId) && (wcount.get(catId) || 0) < wmax ? per100Ref(p) : null;
       if (ref != null && !unitOnly.has(p.id)) { byKg = true; unitPrice = Math.round(ref * 1000) / 100; wcount.set(catId, (wcount.get(catId) || 0) + 1); }
+      // --weight-kg 163:180,176:350 → the first --weight-max products of that category are sold by weight at that price per kilo (for shops that publish no weight data)
+      else if (weightKg.has(catId) && (wcount.get(catId) || 0) < wmax && !unitOnly.has(p.id)) { byKg = true; unitPrice = weightKg.get(catId)!; wcount.set(catId, (wcount.get(catId) || 0) + 1); }
       if (byKg) { kg++; if (!forced && sb.factor === 10) per100++; } else units++;
       const range = p.prices?.price_range ? `${Number(p.prices.price_range.min_amount) / 100}–${Number(p.prices.price_range.max_amount) / 100}` : null;
       const [ex]: any = await pool.execute('SELECT mi.id, mi.image_url, mi.weight_item FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mg.branch_id = ? AND mi.code = ?', [branch, code]);
