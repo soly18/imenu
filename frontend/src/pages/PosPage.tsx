@@ -57,13 +57,20 @@ function OrderItemRow({ item, tares = [], courseText, onCourse, onVoidTare, onVo
   const { t, i18n } = useTranslation();
   return (
     <div className="py-2 border-b border-gray-100 dark:border-gray-700 last:border-0">
-      <div className="flex items-center gap-2">
+      {/* line 1: the whole name (never squeezed by the buttons) + remove; line 2: quantity, price, remark, discount */}
+      <div className="flex items-start gap-2">
         <div className={`flex-1 min-w-0 ${item.hasChoices ? 'cursor-pointer' : ''}`} onClick={item.hasChoices ? onEdit : undefined}>
           <p className="font-medium text-gray-900 dark:text-gray-100 break-words leading-tight text-sm flex items-center gap-1">
             {localName(item, i18n.language)}
             {!!item.hasChoices && <SlidersHorizontal className="w-3.5 h-3.5 text-brand-500 flex-shrink-0" strokeWidth={2} aria-label={t('choices.edit')} data-hint={t('hints.editChoices')} />}
           </p>
         </div>
+        {item.printedAt && (
+          <span className={`flex-shrink-0 text-[11px] leading-tight ${item.printStatus === 'failed' ? 'font-semibold text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}
+             title={item.printStatus === 'failed' ? t('hints.printFailed') : t('hints.printed')}>{item.printStatus === 'failed' ? '⚠️' : '🖨️'} <bdi>{clock(item.printedAt)}</bdi></span>
+        )}
+      </div>
+      <div className="mt-1 flex items-center gap-2">
         {item.menuItemId != null && !!item.weightItem && (
           <button onClick={onWeight} title={t('weight.title')} className="px-2 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-semibold hover:bg-gray-200 dark:hover:bg-gray-500" dir="ltr">
             ⚖️ {Number(item.quantity).toFixed(3)} {t('weight.kg')}
@@ -74,13 +81,14 @@ function OrderItemRow({ item, tares = [], courseText, onCourse, onVoidTare, onVo
           <span className="w-6 text-center text-sm font-semibold">{item.quantity}</span>
           <button onClick={() => onQty(item.quantity + 1)} title={t('hints.qtyPlus')} className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-500">+</button>
         </div>}
-        <span className={`text-sm font-semibold w-16 text-end ${item.totalPrice < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-200'}`}>
+        <span className="flex-1" />
+        <span className={`text-sm font-semibold text-end ${item.totalPrice < 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-200'}`}>
           {item.discountAmount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">₪{money(item.totalPrice)}</span>}
           <bdi dir="ltr">{item.totalPrice - (item.discountAmount || 0) < 0 ? '−' : ''}₪{money(Math.abs(item.totalPrice - (item.discountAmount || 0)))}</bdi>
         </span>
         {item.menuItemId != null && <button onClick={onNote} aria-label={t('note.title')} title={t('note.title')} className={`text-xs px-1 ${item.notes ? 'text-brand-600' : 'text-gray-400 hover:text-gray-600'}`}>📝</button>}
         {item.totalPrice > 0 && <button onClick={onDiscount} aria-label={t('pos.discount')} title={t('hints.discountLine')} className={`text-xs px-1 ${item.discountAmount > 0 ? 'text-green-600' : 'text-gray-400 hover:text-gray-600'}`}>🏷️</button>}
-        <button onClick={onVoid} title={t('hints.voidLine')} className="text-red-400 hover:text-red-600 text-xs px-1">✕</button>
+        <button onClick={onVoid} title={t('hints.voidLine')} className="text-red-400 hover:text-red-600 text-sm px-1 min-w-[28px] min-h-[28px]">✕</button>
       </div>
       {/* details under the row, full width, so they are never hidden by the buttons */}
       <div className="mt-0.5 space-y-0.5 min-w-0">
@@ -101,13 +109,6 @@ function OrderItemRow({ item, tares = [], courseText, onCourse, onVoidTare, onVo
             </span>
           </p>
         ))}
-        {item.printedAt && (
-          <p className={`text-xs flex flex-wrap items-center gap-x-1 ${item.printStatus === 'failed' ? 'font-semibold text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}
-             title={item.printStatus === 'failed' ? t('hints.printFailed') : t('hints.printed')}>
-            <span aria-hidden>{item.printStatus === 'failed' ? '⚠️' : '🖨️'}</span>
-            <span>{item.printStatus === 'failed' ? t('pos.printFailed') : t('pos.printed')}</span> <bdi>{clock(item.printedAt)}</bdi>
-          </p>
-        )}
         {courseText != null && (
           <button type="button" disabled={!onCourse} onClick={onCourse} className={`mt-0.5 px-2 min-h-[28px] rounded-full text-xs font-semibold border ${item.held ? 'bg-amber-100 dark:bg-amber-900/40 border-amber-400 text-amber-800 dark:text-amber-200' : item.firedAt ? 'bg-red-50 dark:bg-red-900/30 border-red-300 text-red-700 dark:text-red-200' : 'border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300'}`}>
             {item.held ? '⏸ ' : item.firedAt ? '🔥 ' : '🍽️ '}{courseText || t('courses.none')}{item.held ? ` · ${t('courses.held')}` : ''}
@@ -707,7 +708,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
                 onQty={(q) => handleQty(item.id, q)}
                 onWeight={() => setWeighing({ item: item as any, line: item })}
                 onNote={() => setNoting(item)}
-                courseText={useCoursing && (item.course || courseCfg.courses.length) && item.menuItemId != null ? courseLabel(courseCfg.courses, item.course, i18n.language) : undefined}
+                courseText={useCoursing && item.course && item.menuItemId != null ? courseLabel(courseCfg.courses, item.course, i18n.language) : undefined}
                 onCourse={useCoursing && !item.sentToKitchen ? () => setCoursePick(item) : undefined}
                 onEdit={() => editLine(item)}
                 onDiscount={() => setDiscountLine(item)}
