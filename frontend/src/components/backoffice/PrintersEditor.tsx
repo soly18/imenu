@@ -8,6 +8,7 @@ import ScaleSetup from '@/components/pos/ScaleSetup';
 import ScaleFields from '@/components/pos/ScaleFields';
 import { EMPTY_SCALE, SCALE_MODELS, modelDefaults, scaleSupportedFor, withModelDefaults } from '@/utils/scale';
 
+import NumInput from '@/components/common/NumInput';
 const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
 const label = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
 
@@ -246,7 +247,7 @@ function PrintersSection() {
               </div>
             )}
             <label className="block"><span className="block text-sm mb-1 text-gray-600 dark:text-gray-300">{t('printers.clearAfter')}</span>
-              <input type="number" inputMode="numeric" min={0} max={365} dir="ltr" className="w-28 min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100" value={edit.clearAfterDays ?? 1} onChange={(e) => setEdit({ ...edit, clearAfterDays: e.target.value })} />
+              <NumInput integer inputMode="numeric" min={0} max={365} dir="ltr" className="w-28 min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100" value={edit.clearAfterDays ?? 1} onChange={(e) => setEdit({ ...edit, clearAfterDays: e.target.value })} />
               <span className="block text-xs text-gray-400 mt-1">{t('printers.clearAfterHelp')}</span></label>
             <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={!!edit.isDefault} onChange={(e) => setEdit({ ...edit, isDefault: e.target.checked })} /> {t('printers.default')} <span className="text-xs text-gray-400">({t('printers.defaultHelp')})</span></label>
             <label className="flex items-center gap-2 min-h-[44px] text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-5 h-5" checked={edit.isActive !== false} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> {t('menuEditor.visible')}</label>

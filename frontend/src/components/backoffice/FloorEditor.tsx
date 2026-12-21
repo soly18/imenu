@@ -8,6 +8,7 @@ import { tablesApi, snookerApi } from '@/api';
 import { rotBox, zoneStyle, PATTERNS, ZONE_COLORS, DECOR, decorOf, chairsAround } from '@/utils/floor';
 import DecorView from '@/components/DecorView';
 
+import NumInput from '@/components/common/NumInput';
 const GRID = 10, snap = (n: number) => Math.max(0, Math.round(n / GRID) * GRID);
 type Draft = { id: number | null; label: string; kind: 'regular' | 'snooker' | 'decor'; shape: 'rect' | 'circle'; x: number; y: number; width: number; height: number; capacity: number; hourlyRate: string; pricelistId: number | null; lightWhere: string; stepMin: number; minMin: number; rotation: number; deco: string | null; color: string };
 const NEW: Record<string, Partial<Draft>> = {
@@ -337,8 +338,8 @@ export default function FloorEditor() {
                     <button className={`${tool} gap-1 text-sm`} onClick={() => same('both')}><Maximize2 className="w-4 h-4" />{t('floor.sameSize')}</button>
                   </div></div>
                 <div className="grid grid-cols-2 gap-2">
-                  {chosen.every((x) => x.kind !== 'decor') && <div><label className={lab}>{t('floor.seats')}</label><div className="flex gap-1"><input className={input} type="number" min={0} value={bulkSeats} onChange={(e) => setBulkSeats(e.target.value)} /><button className={tool} disabled={bulkSeats === ''} onClick={() => apply((d) => ({ ...d, capacity: Number(bulkSeats) }))}>✓</button></div></div>}
-                  {allSnooker && <div><label className={lab}>{t('floor.rate')}</label><div className="flex gap-1"><input className={input} type="number" min={0} step="0.5" value={bulkRate} onChange={(e) => setBulkRate(e.target.value)} /><button className={tool} disabled={!(Number(bulkRate) > 0)} onClick={() => apply((d) => ({ ...d, hourlyRate: bulkRate }))}>✓</button></div></div>}
+                  {chosen.every((x) => x.kind !== 'decor') && <div><label className={lab}>{t('floor.seats')}</label><div className="flex gap-1"><NumInput integer className={input} min={0} value={bulkSeats} onChange={(e) => setBulkSeats(e.target.value)} /><button className={tool} disabled={bulkSeats === ''} onClick={() => apply((d) => ({ ...d, capacity: Number(bulkSeats) }))}>✓</button></div></div>}
+                  {allSnooker && <div><label className={lab}>{t('floor.rate')}</label><div className="flex gap-1"><NumInput className={input} min={0} step="0.5" value={bulkRate} onChange={(e) => setBulkRate(e.target.value)} /><button className={tool} disabled={!(Number(bulkRate) > 0)} onClick={() => apply((d) => ({ ...d, hourlyRate: bulkRate }))}>✓</button></div></div>}
                 </div>
                 {chosen.every((x) => x.kind === 'regular') && <div className="flex gap-2">
                   {(['rect', 'circle'] as const).map((s) => <button key={s} className={`${tool} flex-1 text-sm`} onClick={() => apply((d) => ({ ...d, shape: s }))}>{t(s === 'rect' ? 'floor.shapeRect' : 'floor.shapeCircle')}</button>)}
@@ -353,9 +354,9 @@ export default function FloorEditor() {
                 <div className="font-bold text-gray-900 dark:text-gray-100">{t(`floor.d_${form.deco}`)}</div>
                 {(form.deco === 'text' || form.deco === 'bar' || form.deco === 'stage') && <div><label className={lab}>{t('floor.text')}</label><input className={input} value={form.label} maxLength={50} onChange={(e) => set({ label: e.target.value })} /></div>}
                 <div className="grid grid-cols-2 gap-3">
-                  <div><label className={lab}>{t('floor.width')}</label><input className={input} type="number" min={10} step={2} value={form.width} onChange={(e) => set({ width: Number(e.target.value) })} /></div>
-                  <div><label className={lab}>{t('floor.height')}</label><input className={input} type="number" min={10} step={2} value={form.height} onChange={(e) => set({ height: Number(e.target.value) })} /></div>
-                  <div><label className={lab}>{t('floor.angle')}</label><input className={input} type="number" min={0} max={359} step={15} value={form.rotation} onChange={(e) => set({ rotation: ((Math.round(Number(e.target.value)) % 360) + 360) % 360 })} /></div>
+                  <div><label className={lab}>{t('floor.width')}</label><NumInput integer className={input} min={10} step={2} value={form.width} onChange={(e) => set({ width: Number(e.target.value) })} /></div>
+                  <div><label className={lab}>{t('floor.height')}</label><NumInput integer className={input} min={10} step={2} value={form.height} onChange={(e) => set({ height: Number(e.target.value) })} /></div>
+                  <div><label className={lab}>{t('floor.angle')}</label><NumInput integer className={input} min={0} max={359} step={15} value={form.rotation} onChange={(e) => set({ rotation: ((Math.round(Number(e.target.value)) % 360) + 360) % 360 })} /></div>
                   <div><label className={lab}>{t('floor.color')}</label><input type="color" className="w-full min-h-[40px] rounded-lg border border-gray-300 dark:border-gray-600 p-1 bg-transparent" value={form.color || decorOf(form.deco)?.color || '#888888'} onChange={(e) => set({ color: e.target.value })} /></div>
                 </div>
                 <button type="button" onClick={() => set({ rotation: (form.rotation + 90) % 360 })} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-sm flex items-center gap-1 text-gray-700 dark:text-gray-200"><RotateCw className="w-4 h-4" />{t('floor.rotate')}</button>
@@ -368,10 +369,10 @@ export default function FloorEditor() {
               {form && ids.length === 1 && form.kind !== 'decor' && (<>
                 <div className="grid grid-cols-2 gap-3">
                   <div><label className={lab}>{t('floor.label')}</label><input className={input} value={form.label} maxLength={50} onChange={(e) => set({ label: e.target.value })} /></div>
-                  <div><label className={lab}>{t('floor.seats')}</label><input className={input} type="number" min={0} value={form.capacity} onChange={(e) => set({ capacity: Number(e.target.value) })} /></div>
-                  <div><label className={lab}>{t('floor.width')}</label><input className={input} type="number" min={40} step={10} value={form.width} onChange={(e) => set({ width: Number(e.target.value) })} /></div>
-                  <div><label className={lab}>{t('floor.height')}</label><input className={input} type="number" min={40} step={10} value={form.height} onChange={(e) => set({ height: Number(e.target.value) })} /></div>
-                  <div className="col-span-2"><label className={lab}>{t('floor.angle')}</label><input className={input} type="number" min={0} max={359} step={15} value={form.rotation} onChange={(e) => set({ rotation: ((Math.round(Number(e.target.value)) % 360) + 360) % 360 })} /></div>
+                  <div><label className={lab}>{t('floor.seats')}</label><NumInput integer className={input} min={0} value={form.capacity} onChange={(e) => set({ capacity: Number(e.target.value) })} /></div>
+                  <div><label className={lab}>{t('floor.width')}</label><NumInput integer className={input} min={40} step={10} value={form.width} onChange={(e) => set({ width: Number(e.target.value) })} /></div>
+                  <div><label className={lab}>{t('floor.height')}</label><NumInput integer className={input} min={40} step={10} value={form.height} onChange={(e) => set({ height: Number(e.target.value) })} /></div>
+                  <div className="col-span-2"><label className={lab}>{t('floor.angle')}</label><NumInput integer className={input} min={0} max={359} step={15} value={form.rotation} onChange={(e) => set({ rotation: ((Math.round(Number(e.target.value)) % 360) + 360) % 360 })} /></div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => set({ rotation: (form.rotation + 90) % 360 })} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-sm flex items-center gap-1 text-gray-700 dark:text-gray-200"><RotateCw className="w-4 h-4" />{t('floor.rotate')}</button>
@@ -388,9 +389,9 @@ export default function FloorEditor() {
                     <div><label className={lab}>{t('floor.priceList')}</label>
                       <select className={input} value={form.pricelistId ?? ''} onChange={(e) => set({ pricelistId: e.target.value ? Number(e.target.value) : null })}>
                         <option value="">{t('floor.flatRate')}</option>{lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></div>
-                    <div><label className={lab}>{form.pricelistId ? t('floor.rateOutside') : t('floor.rate')}</label><input className={input} type="number" min={0} step="0.5" inputMode="decimal" value={form.hourlyRate} onChange={(e) => set({ hourlyRate: e.target.value })} /></div>
+                    <div><label className={lab}>{form.pricelistId ? t('floor.rateOutside') : t('floor.rate')}</label><NumInput className={input} min={0} step="0.5" inputMode="decimal" value={form.hourlyRate} onChange={(e) => set({ hourlyRate: e.target.value })} /></div>
                     <div><label className={lab}><Lightbulb className="w-3.5 h-3.5 inline me-1" />{t('floor.lightWhere')}</label><input className={input} dir="ltr" inputMode="numeric" placeholder="51" value={form.lightWhere} onChange={(e) => set({ lightWhere: e.target.value.replace(/[^\d#]/g, '') })} /></div>
-                    <div><label className={lab}>{t('floor.minimum')}</label><input className={input} type="number" min={0} value={form.minMin} onChange={(e) => set({ minMin: Number(e.target.value) })} /></div>
+                    <div><label className={lab}>{t('floor.minimum')}</label><NumInput integer className={input} min={0} value={form.minMin} onChange={(e) => set({ minMin: Number(e.target.value) })} /></div>
                     {form.lightWhere && (
                       <div className="flex gap-2">
                         {[true, false].map((on) => (
@@ -437,7 +438,7 @@ function LightGateway() {
       <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-200 min-h-[40px]"><input type="checkbox" className="w-5 h-5" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />{t('floor.gatewayOn')}</label>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="col-span-2"><label className={lab}>{t('floor.host')}</label><input className={input} dir="ltr" placeholder="192.168.1.40" value={f.host} onChange={(e) => setF({ ...f, host: e.target.value })} /></div>
-        <div><label className={lab}>{t('floor.port')}</label><input className={input} dir="ltr" type="number" value={f.port} onChange={(e) => setF({ ...f, port: Number(e.target.value) })} /></div>
+        <div><label className={lab}>{t('floor.port')}</label><NumInput integer className={input} dir="ltr" value={f.port} onChange={(e) => setF({ ...f, port: Number(e.target.value) })} /></div>
         <div><label className={lab}>{t('floor.password')}</label><input className={input} dir="ltr" inputMode="numeric" type="password" autoComplete="new-password" placeholder={hasPw ? '••••••' : ''} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value.replace(/\D/g, '') })} /></div>
       </div>
       <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-200 min-h-[40px]"><input type="checkbox" className="w-5 h-5" checked={f.autoLight} onChange={(e) => setF({ ...f, autoLight: e.target.checked })} />{t('floor.autoLight')}</label>

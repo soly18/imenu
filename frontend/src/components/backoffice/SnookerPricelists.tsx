@@ -5,7 +5,9 @@ import toast from 'react-hot-toast';
 import { Copy, Plus, Save, Trash2 } from 'lucide-react';
 import type { SnookerPriceRow, SnookerPricelist } from '@imenu25/shared';
 import { snookerApi, tablesApi } from '@/api';
+import TimePad from '@/components/common/TimePad';
 
+import NumInput from '@/components/common/NumInput';
 const input = 'w-full min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100';
 
 /** Snooker price lists: a price per hour for a range of hours on chosen days; copy a list to make a variation. */
@@ -16,6 +18,7 @@ export default function SnookerPricelists() {
   const { data: plans = [] } = useQuery({ queryKey: ['tables'], queryFn: tablesApi.list });
   const snookers = plans.flatMap((p) => p.tables.filter((x) => x.kind === 'snooker').map((x) => ({ ...x, room: p.name })));
   const [minPrice, setMinPrice] = useState(0), [graceMin, setGraceMin] = useState(0), [tableIds, setTableIds] = useState<number[]>([]);
+  const [pickT, setPickT] = useState<{ i: number; f: 'from' | 'to' } | null>(null);       // the time being chosen on the time pad
   const [sel, setSel] = useState<number | null>(null);
   const [name, setName] = useState(''), [rows, setRows] = useState<SnookerPriceRow[]>([]), [sure, setSure] = useState(false), [busy, setBusy] = useState(false);
   const cur = lists.find((l) => l.id === sel) ?? null;
@@ -46,8 +49,8 @@ export default function SnookerPricelists() {
             <button disabled={busy} onClick={del} className={`min-h-[44px] px-4 rounded-xl font-semibold flex items-center gap-2 ${sure ? 'bg-red-600 text-white' : 'border-2 border-red-300 text-red-600'}`}><Trash2 className="w-4 h-4" />{sure ? t('floor.pl_deleteSure') : t('floor.pl_delete')}</button>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="text-xs font-semibold text-gray-500">{t('floor.pl_minPrice')}</label><input type="number" min={0} step="0.5" inputMode="decimal" className={input} value={minPrice} onChange={(e) => setMinPrice(Number(e.target.value))} /></div>
-            <div><label className="text-xs font-semibold text-gray-500">{t('floor.pl_grace')}</label><input type="number" min={0} inputMode="numeric" className={input} value={graceMin} onChange={(e) => setGraceMin(Number(e.target.value))} /></div>
+            <div><label className="text-xs font-semibold text-gray-500">{t('floor.pl_minPrice')}</label><NumInput min={0} step="0.5" inputMode="decimal" className={input} value={minPrice} onChange={(e) => setMinPrice(Number(e.target.value))} /></div>
+            <div><label className="text-xs font-semibold text-gray-500">{t('floor.pl_grace')}</label><NumInput integer min={0} inputMode="numeric" className={input} value={graceMin} onChange={(e) => setGraceMin(Number(e.target.value))} /></div>
           </div>
           <div>
             <div className="text-xs font-semibold text-gray-500 mb-1">{t('floor.pl_tables')}</div>
@@ -65,21 +68,25 @@ export default function SnookerPricelists() {
                     className={`min-w-[44px] min-h-[40px] px-2 rounded-lg text-sm font-bold ${r.days.includes(String(d)) ? 'bg-emerald-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>{day(d)}</button>)}
                 </div>
                 <div className="flex gap-2 items-end flex-wrap">
-                  <div><label className="text-xs font-semibold text-gray-500">{t('floor.pl_from')}</label><input type="time" className={`${input} w-32`} value={r.from === '24:00' ? '00:00' : r.from} onChange={(e) => setRow(i, { from: e.target.value })} /></div>
-                  <div><label className="text-xs font-semibold text-gray-500">{t('floor.pl_to')}</label><input type="time" className={`${input} w-32`} value={r.to === '24:00' ? '00:00' : r.to} onChange={(e) => setRow(i, { to: e.target.value })} /></div>
-                  <div className="flex-1 min-w-[110px]"><label className="text-xs font-semibold text-gray-500">{t('floor.pl_rate')}</label><input type="number" min={0} step="0.5" inputMode="decimal" className={input} value={r.rate} onChange={(e) => setRow(i, { rate: Number(e.target.value) })} /></div>
+                  {(['from', 'to'] as const).map((f) => (
+                    <div key={f}><div className="text-xs font-semibold text-gray-500">{t(f === 'from' ? 'floor.pl_from' : 'floor.pl_to')}</div>
+                      <button type="button" onClick={() => setPickT({ i, f })} className={`${input} w-32 text-center font-bold tabular-nums`} dir="ltr">{r[f]}</button></div>
+                  ))}
+                  <div className="flex-1 min-w-[110px]"><label className="text-xs font-semibold text-gray-500">{t('floor.pl_rate')}</label><NumInput min={0} step="0.5" inputMode="decimal" className={input} value={r.rate} onChange={(e) => setRow(i, { rate: Number(e.target.value) })} /></div>
                   <button aria-label={t('floor.pl_delete')} onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))} className="min-w-[44px] min-h-[44px] rounded-xl text-red-600 grid place-items-center"><Trash2 className="w-5 h-5" /></button>
                 </div>
               </div>
             ))}
           </div>
           <div className="flex gap-2 flex-wrap">
-            <button onClick={() => setRows((rs) => [...rs, { days: '0123456', from: '00:00', to: '24:00', rate: rs.length ? rs[rs.length - 1].rate : 60 }])} className="min-h-[44px] px-4 rounded-xl border-2 border-emerald-600 text-emerald-700 dark:text-emerald-300 font-bold flex items-center gap-2"><Plus className="w-4 h-4" />{t('floor.pl_addRow')}</button>
+            <button onClick={() => { setRows((rs) => [...rs, { days: '0123456', from: '00:00', to: '24:00', rate: rs.length ? rs[rs.length - 1].rate : 60 }]); setPickT({ i: rows.length, f: 'from' }); }} className="min-h-[44px] px-4 rounded-xl border-2 border-emerald-600 text-emerald-700 dark:text-emerald-300 font-bold flex items-center gap-2"><Plus className="w-4 h-4" />{t('floor.pl_addRow')}</button>
             <button disabled={busy} onClick={save} className="min-h-[44px] px-6 rounded-xl bg-emerald-600 text-white font-bold flex items-center gap-2 ms-auto"><Save className="w-4 h-4" />{t('floor.pl_save')}</button>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400">{t('floor.pl_hint')}</p>
         </div>
       )}
+      {pickT && rows[pickT.i] && <TimePad key={`${pickT.i}${pickT.f}`} value={rows[pickT.i][pickT.f]} allowEnd={pickT.f === 'to'} title={`${t(pickT.f === 'from' ? 'floor.pl_from' : 'floor.pl_to')} · ${rows[pickT.i].days.split('').map((d) => day(Number(d))).join(' ')}`}
+        onCancel={() => setPickT(null)} onOk={(v) => { setRow(pickT.i, { [pickT.f]: v }); setPickT(pickT.f === 'from' ? { i: pickT.i, f: 'to' } : null); }} />}
     </div>
   );
 }

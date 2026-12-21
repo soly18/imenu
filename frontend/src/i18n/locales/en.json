@@ -887,7 +887,8 @@
     "clear": "Clear",
     "prev": "Previous month",
     "next": "Next month",
-    "now": "Now"
+    "now": "Now",
+    "time": "Time"
   },
   "preview": {
     "title": "Bon preview (dev)",

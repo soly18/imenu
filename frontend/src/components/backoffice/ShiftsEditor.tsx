@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { attendanceApi, employeesApi, type ShiftRow } from '@/api';
 import { inp, card } from './EmployeesEditor';
 
+import TouchDateTime from '@/components/common/TouchDateTime';
 const pad = (n: number) => String(n).padStart(2, '0');
 /** ISO instant -> value of <input type="datetime-local"> in this device's time */
 const toLocal = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -37,8 +38,8 @@ function ShiftForm({ shift, onClose }: { shift: Partial<ShiftRow> & { employeeId
             <select className={inp} value={eid} disabled={!isNew} onChange={(e) => setEid(Number(e.target.value))}>
               <option value={0}>—</option>{emps.filter((x) => x.isActive || x.id === eid).map((x) => <option key={x.id} value={x.id}>{x.firstName} {x.lastName}</option>)}
             </select></label>
-          <label className="block"><span className={lab}>{t('att.in')}</span><input type="datetime-local" className={inp} value={cin} onChange={(e) => setCin(e.target.value)} /></label>
-          <label className="block"><span className={lab}>{t('att.out')}</span><input type="datetime-local" className={inp} value={cout} onChange={(e) => setCout(e.target.value)} />
+          <label className="block"><span className={lab}>{t('att.in')}</span><TouchDateTime className={inp} value={cin} onChange={(v) => setCin(v)} /></label>
+          <label className="block"><span className={lab}>{t('att.out')}</span><TouchDateTime className={inp} value={cout} onChange={(v) => setCout(v)} />
             {!cout && <span className="block text-xs text-gray-500 mt-1">{t('att.openHint')}</span>}</label>
           <label className="block"><span className={lab}>{t('att.notes')}</span><input className={inp} maxLength={200} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
           {shift.autoClosed && <p className="text-xs text-amber-700 dark:text-amber-300">{t('att.autoClosedHint')}</p>}

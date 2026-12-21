@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/authStore';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
 import NumInput from '@/components/common/NumInput';
 
+import TouchDateTime from '@/components/common/TouchDateTime';
 const METHODS = ['cash', 'credit_card', 'cheque', 'voucher'] as const;
 const field = 'w-full border rounded-xl px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-600';
 const btn = 'min-h-[44px] px-4 rounded-xl font-semibold';
@@ -361,8 +362,8 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
         {rows.length > 0 && (
           <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700 space-y-2 bg-gray-50 dark:bg-gray-900/40">
             <div className="flex flex-wrap items-end gap-2">
-              <label className="text-xs text-gray-500">{t('customers.dateFrom')}<input type="date" className={`${field} !w-auto block`} value={dFrom} onChange={(e) => setDFrom(e.target.value)} /></label>
-              <label className="text-xs text-gray-500">{t('customers.dateTo')}<input type="date" className={`${field} !w-auto block`} value={dTo} onChange={(e) => setDTo(e.target.value)} /></label>
+              <label className="text-xs text-gray-500">{t('customers.dateFrom')}<TouchDateTime withTime={false} className={`${field} !w-auto block`} value={dFrom} onChange={(v) => setDFrom(v)} /></label>
+              <label className="text-xs text-gray-500">{t('customers.dateTo')}<TouchDateTime withTime={false} className={`${field} !w-auto block`} value={dTo} onChange={(v) => setDTo(v)} /></label>
               <button onClick={byDates} disabled={!dFrom && !dTo} className={`${btn} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 disabled:opacity-40`}>{t('customers.pickByDates')}</button>
               <button onClick={() => setSel(new Set(rows.map((r) => r.id)))} className={`${btn} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100`}>{t('customers.selAll')}</button>
             </div>

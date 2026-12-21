@@ -10,6 +10,7 @@ import ShiftsEditor from './ShiftsEditor';
 import RestPeriodsEditor from './RestPeriodsEditor';
 import PayRulesEditor from './PayRulesEditor';
 
+import TouchDateTime from '@/components/common/TouchDateTime';
 export const inp = 'min-h-[44px] w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
 export const card = 'bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 md:p-5';
 const ROLES = ['admin', 'manager', 'cashier', 'waiter', 'kitchen'] as const;
@@ -63,7 +64,7 @@ function EmployeeForm({ initial, current, onClose }: { initial: Form; current: E
           <label><span className={lab}>{isNew ? t('emp.pin') : t('emp.pinChange')}</span><NumInput integer className={inp} dir="ltr" maxLength={6} value={f.pin} onChange={(e) => set({ pin: e.target.value })} placeholder={isNew ? '' : '••••'} /></label>
           <label><span className={lab}>{t('emp.phone')}</span><input className={inp} dir="ltr" inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></label>
           <label><span className={lab}>{t('emp.email')}</span><input className={inp} dir="ltr" type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} /></label>
-          <label><span className={lab}>{t('emp.hireDate')}</span><input type="date" className={inp} value={f.hireDate} onChange={(e) => set({ hireDate: e.target.value })} /></label>
+          <label><span className={lab}>{t('emp.hireDate')}</span><TouchDateTime withTime={false} className={inp} value={f.hireDate} onChange={(v) => set({ hireDate: v })} /></label>
           <label><span className={lab}>{t('emp.language')}</span>
             <select className={inp} value={f.language} onChange={(e) => set({ language: e.target.value })}>{['he', 'en', 'ar', 'ru'].map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}</select></label>
         </div>
@@ -72,7 +73,7 @@ function EmployeeForm({ initial, current, onClose }: { initial: Form; current: E
           <div className="font-semibold text-gray-900 dark:text-gray-100 mb-2">{t('emp.pay')}</div>
           <div className="grid sm:grid-cols-3 gap-3">
             <label><span className={lab}>{t('emp.hourlyRate')}</span><NumInput className={inp} dir="ltr" step="0.01" min="0" max="2000" value={f.hourlyRate} onChange={(e) => set({ hourlyRate: e.target.value })} /></label>
-            {rateChanged && Number(f.hourlyRate) > 0 && <label><span className={lab}>{t('emp.rateFrom')}</span><input type="date" className={inp} value={f.rateFrom} onChange={(e) => set({ rateFrom: e.target.value })} /></label>}
+            {rateChanged && Number(f.hourlyRate) > 0 && <label><span className={lab}>{t('emp.rateFrom')}</span><TouchDateTime withTime={false} className={inp} value={f.rateFrom} onChange={(v) => set({ rateFrom: v })} /></label>}
             <label><span className={lab}>{t('emp.dailyNorm')}</span><NumInput className={inp} dir="ltr" step="0.25" min="1" max="24" placeholder={t('emp.dailyNormDefault')} value={f.dailyNormHours} onChange={(e) => set({ dailyNormHours: e.target.value })} /></label>
           </div>
           {rateChanged && Number(f.hourlyRate) > 0 && <p className="text-xs text-amber-700 dark:text-amber-300 mt-2">{t('emp.rateNote', { date: f.rateFrom })}</p>}
