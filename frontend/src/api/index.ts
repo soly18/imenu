@@ -364,3 +364,12 @@ export const documentsApi = {
   print: (id: number, printerId?: number, terminalId?: number | null) => api.post(`/documents/${id}/print`, { printerId, terminalId }).then(r => r.data),
   send: (id: number, channel: 'sms' | 'whatsapp', phone: string) => api.post<{ success: boolean; response: string }>(`/documents/${id}/send`, { channel, phone }).then(r => r.data),
 };
+
+// ── Management reports (date range) ───────────────────────────
+export type AnalyticsReportId = 'summary' | 'items' | 'employees' | 'hours' | 'weekdays' | 'days' | 'exceptions' | 'tips' | 'payments' | 'accounting';
+export const analyticsApi = {
+  get: (report: AnalyticsReportId, from: string, to: string) => api.get<any>(`/analytics/${report}`, { params: { from, to } }).then((r) => r.data),
+  mailSettings: () => api.get<{ on: boolean; time: string; employeeIds: number[]; candidates: { id: number; name: string; email: string }[] }>('/analytics/mail/settings').then((r) => r.data),
+  saveMail: (b: { on: boolean; time: string; employeeIds: number[] }) => api.put('/analytics/mail/settings', b).then((r) => r.data),
+  sendNow: (b: { from: string; to: string; employeeIds?: number[] }) => api.post<{ success: boolean; sent: number; errors: string[] }>('/analytics/mail/send-now', b).then((r) => r.data),
+};

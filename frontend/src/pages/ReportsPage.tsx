@@ -10,8 +10,9 @@ import { fmtDateTime, fmtMoney } from '@/utils/format';
 import PayrollReport from '@/components/attendance/PayrollReport';
 import { useAuthStore } from '@/store/authStore';
 import NumInput from '@/components/common/NumInput';
+import AnalyticsReports from '@/components/reports/AnalyticsReports';
 
-type Tab = 'x' | 'declaration' | 'history' | 'payroll';
+type Tab = 'x' | 'declaration' | 'history' | 'payroll' | 'analysis';
 
 // ── Cash declaration ───────────────────────────────────────────
 function DeclarationTab() {
@@ -189,7 +190,7 @@ export default function ReportsPage() {
     { key: 'x', label: t('eod.tabX') },
     { key: 'declaration', label: t('eod.tabDeclaration') },
     { key: 'history', label: t('eod.tabHistory') },
-    ...(isMgr ? [{ key: 'payroll' as Tab, label: t('pay.tab') }] : []),
+    ...(isMgr ? [{ key: 'analysis' as Tab, label: t('an.tab') }, { key: 'payroll' as Tab, label: t('pay.tab') }] : []),
   ];
 
   return (
@@ -224,12 +225,12 @@ export default function ReportsPage() {
       )}
 
       {/* Tabs */}
-      <div className="no-print flex gap-1 border-b border-gray-200 dark:border-gray-700 mb-5">
+      <div className="no-print flex gap-1 border-b border-gray-200 dark:border-gray-700 mb-5 overflow-x-auto">
         {tabs.map((tb) => (
           <button
             key={tb.key}
             onClick={() => { setTab(tb.key); if (tb.key === 'history') setOpenZ(null); }}
-            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors ${
+            className={`px-4 py-3 whitespace-nowrap text-sm font-medium -mb-px border-b-2 transition-colors ${
               tab === tb.key ? 'border-brand-500 text-brand-600 dark:text-brand-400' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700'
             }`}
           >
@@ -241,6 +242,7 @@ export default function ReportsPage() {
       {tab === 'x' && (x.data ? <ReportView report={x.data} /> : <p className="text-gray-400">{t('common.loading')}</p>)}
       {tab === 'declaration' && <DeclarationTab />}
       {tab === 'payroll' && isMgr && <PayrollReport />}
+      {tab === 'analysis' && isMgr && <AnalyticsReports />}
       {tab === 'history' && <HistoryTab openId={openZ} setOpenId={setOpenZ} />}
 
       {/* Z confirmation */}

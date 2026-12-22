@@ -937,6 +937,14 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'order_items', 'tare_of'))) { await conn.execute('ALTER TABLE order_items ADD COLUMN tare_of INT NULL, ADD INDEX idx_order_items_tare_of (tare_of)'); console.log('  ↑ order_items.tare_of added (the minus line of a package belongs to its weighed item)'); }
   // Tips: the tip is not part of the sales total; it is stored per payment (so cash tips and card tips can be told apart) and summed on the order
   if (!(await columnExists(conn, 'payments', 'tip'))) { await conn.execute('ALTER TABLE payments ADD COLUMN tip DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ payments.tip added'); }
+  // Daily report by email: who gets it and when (recipients are employees that have an email address)
+  await conn.execute(`CREATE TABLE IF NOT EXISTS report_mail (
+    branch_id    INT PRIMARY KEY,
+    is_on        TINYINT(1) NOT NULL DEFAULT 0,
+    send_time    VARCHAR(5) NOT NULL DEFAULT '23:30',
+    employee_ids VARCHAR(500) NOT NULL DEFAULT '',
+    last_sent    DATE NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'orders', 'tip_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN tip_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.tip_total added'); }
   // Pictures and outline icons for menu groups / items (picture = existing image_url; icon = built-in outline icon key)
   for (const table of ['menu_groups', 'menu_items']) {
