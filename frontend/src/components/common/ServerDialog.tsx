@@ -26,8 +26,9 @@ export default function ServerDialog({ onClose }: { onClose: () => void }) {
     } catch { setResult('fail'); }
   };
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6 space-y-3" onClick={(e) => e.stopPropagation()}>
+    <>
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-3" onClick={onClose}>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm max-h-[94dvh] overflow-y-auto p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">🌐 {t('server.title')}</h2>
         <p className="text-sm text-gray-500 dark:text-gray-400">{t('server.help')}</p>
         <input dir="ltr" value={url} onChange={(e) => { setUrl(e.target.value); setResult(null); }} placeholder="http://192.168.1.20:3001"
@@ -39,7 +40,6 @@ export default function ServerDialog({ onClose }: { onClose: () => void }) {
           <span className="block text-xs text-gray-400 mt-0.5">{t('server.businessHelp')}</span>
         </label>
         {builtinPrinterSupported() && <button type="button" onClick={() => setPrinterSetup(true)} className="w-full min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100">🖨️ {t('bprinter.title')}</button>}
-        {printerSetup && <BuiltinPrinterSetup onClose={() => setPrinterSetup(false)} />}
         <details className="text-sm" open={!!consoleUrl}>
           <summary className="cursor-pointer text-gray-500 dark:text-gray-400 min-h-[32px]">{t('server.supplier')}</summary>
           <div className="space-y-2 pt-2">
@@ -60,5 +60,7 @@ export default function ServerDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </div>
+    {printerSetup && <BuiltinPrinterSetup onClose={() => setPrinterSetup(false)} />}
+    </>
   );
 }
