@@ -31,7 +31,7 @@ function ShiftForm({ shift, onClose }: { shift: Partial<ShiftRow> & { employeeId
   const lab = 'block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1';
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-3" onClick={onClose}>
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md p-5 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100 mb-3">{isNew ? t('att.addShift') : t('att.editShift')}</h2>
         <div className="space-y-3">
           <label className="block"><span className={lab}>{t('emp.name')}</span>

@@ -34,7 +34,7 @@ export default function OptionPicture({ value, onChange, query = '' }: { value: 
       </button>
       {open && (
         <div className="fixed inset-0 z-[60] bg-black/60 flex items-end sm:items-center justify-center" onClick={(e) => { e.stopPropagation(); setOpen(false); }}>
-          <div className="bg-white dark:bg-gray-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white dark:bg-gray-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-gray-900 dark:text-gray-100">{t('choices.picture')}</h3>
               <button type="button" onClick={() => setOpen(false)} aria-label={t('common.cancel')} className="w-10 h-10 flex items-center justify-center"><X className="w-5 h-5" /></button>

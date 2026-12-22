@@ -24,7 +24,7 @@ export default function NewOrderDialog({ label, capacity, busy, snooker, default
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4" onClick={onCancel}>
-      <div role="dialog" className="w-full max-w-md bg-white dark:bg-gray-800 rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" className="w-full max-w-md bg-white dark:bg-gray-800 rounded-3xl shadow-2xl max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="bg-brand-500 text-white p-4 text-center"><div className="text-sm opacity-80">{t('tables.openTable', { n: '' }).trim()}</div><div className="text-3xl font-extrabold">{label}</div></div>
         <div className="p-4 space-y-4">
           <div>

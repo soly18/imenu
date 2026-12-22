@@ -19,7 +19,7 @@ export default function NoteModal({ name, initial, sent, onClose, onOk }: {
   const quick = mine ?? (t('note.quick', { returnObjects: true }) as unknown as string[]);
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[60] p-3" onClick={onClose}>
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-4" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('note.title')}>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-4 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('note.title')}>
         <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 truncate">📝 {t('note.title')} · {name}</h2>
         <textarea autoFocus rows={2} maxLength={200} value={v} onChange={(e) => setV(e.target.value)} placeholder={t('note.placeholder')}
           className="mt-2 w-full border rounded-xl px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-600" />

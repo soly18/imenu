@@ -151,7 +151,7 @@ function CreditAsk({ ask, isManager, busy, onCancel, onApprove }: { ask: { balan
   const [pin, setPin] = useState('');
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6">
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6 max-h-[94dvh] overflow-y-auto">
         <h2 className="text-lg font-bold text-red-600 dark:text-red-400 mb-1">⚠️ {t('customers.overLimitTitle')}</h2>
         <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">{t('customers.overLimitText', { balance: fmtMoney(ask.balance, i18n.language), limit: fmtMoney(ask.limit, i18n.language) })}</p>
         {!isManager && (

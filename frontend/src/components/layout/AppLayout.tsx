@@ -139,7 +139,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
       {more && (
         <div className="md:hidden fixed inset-0 z-50 bg-black/50 flex items-end" onClick={() => setMore(false)}>
-          <div className="bg-white dark:bg-gray-800 w-full rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-2" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white dark:bg-gray-800 w-full rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-2 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center"><h3 className="font-bold text-gray-900 dark:text-gray-100">{t('nav.more')}</h3><button type="button" onClick={() => setMore(false)} className="w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center" aria-label={t('common.cancel')}><X className="w-5 h-5" /></button></div>
             <div className="grid grid-cols-3 gap-2">
               {moreItems.map((item) => (
@@ -155,7 +155,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
       {me && employee && (
         <div className="md:hidden fixed inset-0 z-50 bg-black/50 flex items-end" onClick={() => setMe(false)}>
-          <div className="bg-white dark:bg-gray-800 w-full rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white dark:bg-gray-800 w-full rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] space-y-3 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center"><div><div className="font-bold text-gray-900 dark:text-gray-100">{employee.firstName} {employee.lastName}</div><div className="text-xs text-gray-500">{t(`roles.${employee.role}`)}</div></div>
               <button type="button" onClick={() => setMe(false)} className="w-11 h-11 rounded-xl text-gray-500 flex items-center justify-center" aria-label={t('common.cancel')}><X className="w-5 h-5" /></button></div>
             <div className="grid grid-cols-4 gap-2">

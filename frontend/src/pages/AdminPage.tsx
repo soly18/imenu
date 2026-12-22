@@ -92,7 +92,7 @@ function UsersTab() {
       )}
       {adding && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={() => setAdding(false)}>
-          <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6 space-y-3" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6 space-y-3 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{t('admin.addUser')}</h2>
             {(['firstName', 'lastName'] as const).map((k) => (
               <input key={k} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} placeholder={t(`admin.${k}`)}

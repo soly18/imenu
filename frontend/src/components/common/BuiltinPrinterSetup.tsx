@@ -20,7 +20,7 @@ export default function BuiltinPrinterSetup({ onClose }: { onClose: () => void }
 
   if (!builtinPrinterSupported()) return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6 space-y-3 text-gray-900 dark:text-gray-100" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-sm p-6 space-y-3 text-gray-900 dark:text-gray-100 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-bold">🖨️ {t('bprinter.title')}</h2><p className="text-sm text-gray-500">{t('bprinter.appOnly')}</p>
         <button onClick={onClose} className="w-full min-h-[48px] rounded-xl bg-brand-500 text-white font-semibold">{t('common.close')}</button>
       </div>

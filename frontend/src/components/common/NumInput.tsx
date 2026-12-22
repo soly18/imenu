@@ -74,7 +74,7 @@ export function NumPad({ initial, integer, code, phone, title, onOk, onCancel }:
   const key = 'min-h-[64px] rounded-2xl bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-2xl font-semibold active:bg-gray-200 dark:active:bg-gray-600 touch-manipulation select-none';
   return createPortal(
     <div className="fixed inset-0 z-[90] bg-black/50 flex items-end md:items-center justify-center p-3" onClick={onCancel}>
-      <div className="bg-white dark:bg-gray-800 w-full max-w-sm rounded-3xl p-4 space-y-3" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title || t('keypad.title')}>
+      <div className="bg-white dark:bg-gray-800 w-full max-w-sm rounded-3xl p-4 space-y-3 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title || t('keypad.title')}>
         {title && <div className="text-sm font-semibold text-gray-500 dark:text-gray-400">{title}</div>}
         <div className="rounded-2xl px-4 py-3 text-end text-4xl font-bold tabular-nums bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 min-h-[64px]" dir="ltr" aria-live="polite">{v || '0'}</div>
         <div className="grid grid-cols-3 gap-2" dir="ltr">

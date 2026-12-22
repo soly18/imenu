@@ -30,7 +30,7 @@ export function CoursePickModal({ name, value, onClose, onPick }: { name: string
   const { t } = useTranslation();
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-[60] p-3" onClick={onClose}>
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md p-4" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('courses.pick')}>
+      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md p-4 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('courses.pick')}>
         <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 truncate">🍽️ {t('courses.pick')} · {name}</h2>
         <div className="mt-3"><CourseChips value={value} onChange={(v) => { onPick(v); onClose(); }} /></div>
         <button type="button" onClick={onClose} className="mt-3 w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100">{t('common.cancel')}</button>

@@ -168,7 +168,7 @@ function GroupsEditor() {
       </tbody></table>
       {edit && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setEdit(null)}>
-          <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 w-full max-w-sm space-y-3" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 w-full max-w-sm space-y-3 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <label className="block"><span className="block text-sm mb-1 text-gray-600 dark:text-gray-300">{t('emp.groupName')}</span><input className={inp} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
             <label className="block"><span className="block text-sm mb-1 text-gray-600 dark:text-gray-300">{t('emp.role')}</span>
               <select className={inp} value={edit.role} onChange={(e) => setEdit({ ...edit, role: e.target.value })}>
