@@ -2,6 +2,7 @@ import { pool } from '../db/connection';
 import { sendEmail } from './messaging';
 import { buildAnalytics, type ReportId } from './analytics';
 import { buildReportDoc, toHtml, toPdf } from './reportDoc';
+import { getAiSettings, aiReady, insightFor } from './ai';
 
 type L = 'he' | 'en' | 'ar' | 'ru';
 const T: Record<L, Record<string, string>> = {
@@ -37,7 +38,7 @@ export async function sendReportMail(branchId: number, from: string, to: string,
   const ids = (onlyIds || String(cfg?.employee_ids || '').split(',').map(Number)).filter((x) => Number.isInteger(x) && x > 0);
   if (!ids.length) return { sent: 0, errors: ['No recipients chosen'] };
   const [emps]: any = await pool.query('SELECT id, email, language FROM employees WHERE branch_id = ? AND is_active = 1 AND email IS NOT NULL AND email <> \'\' AND id IN (?)', [branchId, ids]);
-  let sent = 0; const errors: string[] = []; const docs = new Map<string, { pdf: Buffer; html: string }>();
+  let sent = 0; const errors: string[] = []; const docs = new Map<string, { pdf: Buffer; html: string }>(); const insights = new Map<string, string>(); const aiEnabled = aiReady(await getAiSettings(branchId));
   for (const e of emps) {
     const lang = (['he', 'en', 'ar', 'ru'].includes(e.language) ? e.language : 'he') as L;
     const m = await buildReportMail(branchId, from, to, lang);
@@ -47,7 +48,12 @@ export async function sendReportMail(branchId: number, from: string, to: string,
       const base = `${report}_${from}${from === to ? '' : '_' + to}`;
       att = [{ filename: `${base}.pdf`, content: d.pdf, contentType: 'application/pdf' }, { filename: `${base}.html`, content: d.html, contentType: 'text/html; charset=utf-8' }];
     } catch (err: any) { console.error('[report-mail] attachment failed:', err?.message); }
-    const r = await sendEmail(branchId, e.email, m.subject, m.html, m.text, att);
+    let html = m.html, txt = m.text;
+    try {      // optional AI insights paragraph (only when the AI assistant is set up)
+      if (aiEnabled) { let ins = insights.get(lang); if (ins === undefined) { ins = await insightFor(branchId, report, from, to, lang); insights.set(lang, ins); }
+        if (ins) { const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;'); html = html.replace('</body>', `<div style="max-width:640px;margin:16px auto;padding:14px 16px;border-radius:12px;background:#f5f3ff;font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap;color:#111827"><b>✨ AI</b>\n${esc(ins)}</div></body>`); txt += '\n\n✨ AI\n' + ins; } }
+    } catch (err: any) { console.error('[report-mail] AI insight failed:', err?.message); }
+    const r = await sendEmail(branchId, e.email, m.subject, html, txt, att);
     if (r.ok) sent += 1; else errors.push(`${e.email}: ${r.response}`);
   }
   if (!emps.length) errors.push('The chosen employees have no email address');

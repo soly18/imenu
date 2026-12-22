@@ -1,9 +1,10 @@
+import { aiErrorKey } from './AiAssistant';
 import { BarChart, LineChart, DonutChart, HBarChart } from './charts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
-import { analyticsApi, type AnalyticsReportId } from '@/api';
+import { analyticsApi, aiApi, type AnalyticsReportId } from '@/api';
 import { fmtMoney } from '@/utils/format';
 import TouchDateTime from '@/components/common/TouchDateTime';
 import { isNativeApp } from '@/utils/scale';
@@ -112,6 +113,9 @@ export default function AnalyticsReports() {
   const daysQ = useQuery({ queryKey: ['analytics', 'days', range.from, range.to], queryFn: () => analyticsApi.get('days', range.from, range.to), enabled: extraOn });
   const payQ = useQuery({ queryKey: ['analytics', 'payments', range.from, range.to], queryFn: () => analyticsApi.get('payments', range.from, range.to), enabled: extraOn });
   const [exporting, setExporting] = useState(false);
+  const [insight, setInsight] = useState<string | null>(null), [insightBusy, setInsightBusy] = useState(false);
+  useEffect(() => { setInsight(null); }, [report, range.from, range.to]);
+  const runInsight = async () => { setInsightBusy(true); try { setInsight((await aiApi.insight(report, range.from, range.to, lng.slice(0, 2))).text); } catch (e: any) { toast.error(t(aiErrorKey(e))); } finally { setInsightBusy(false); } };
   const exportFile = async (format: 'pdf' | 'html') => {
     if (isNativeApp()) { setMailOpen(true); return; }   // the tablet app can't save files: the report goes out by e-mail as PDF + HTML
     setExporting(true);
@@ -231,11 +235,13 @@ export default function AnalyticsReports() {
         <p className="text-sm text-gray-500 dark:text-gray-400"><bdi dir="ltr">{range.from}{range.from !== range.to ? ` → ${range.to}` : ''}</bdi></p>
         <div className="flex gap-2">
           <button type="button" className={chip(false)} onClick={() => setMailOpen(true)}>📧 {t('an.mail.btn')}</button>
+          <button type="button" disabled={insightBusy} className={`${chip(false)} !border-violet-400 !text-violet-700 dark:!text-violet-300`} onClick={runInsight}>{insightBusy ? '…' : t('ai.insight')}</button>
           <button type="button" disabled={exporting} className={chip(false)} onClick={() => exportFile('pdf')}>📄 PDF</button>
           <button type="button" disabled={exporting} className={chip(false)} onClick={() => exportFile('html')}>🌐 HTML</button>
           {d && !isNativeApp() && report !== 'summary' && <button type="button" className={chip(false)} onClick={download}>⬇️ CSV</button>}
         </div>
       </div>
+      {insight && <div className="rounded-2xl p-4 bg-gradient-to-br from-violet-50 to-cyan-50 dark:from-violet-900/30 dark:to-cyan-900/20 border border-violet-200 dark:border-violet-700 text-sm text-gray-900 dark:text-gray-100 whitespace-pre-wrap"><b>✨ {t('ai.insightTitle')}</b>{'\n'}{insight}</div>}
       {q.isLoading && <p className="text-gray-400">{t('common.loading')}</p>}
       {q.isError && <p className="text-red-600">{t('an.failed')}</p>}
       {body}

@@ -1718,5 +1718,48 @@
       "saved": "Saved",
       "sent": "Sent to {{n}}"
     }
+  },
+  "ai": {
+    "tab": "✨ AI",
+    "title": "Ask your business",
+    "hello": "Ask anything about your sales, items, employees or hours. I read your real data.",
+    "s1": "How were sales yesterday compared to the same day last week?",
+    "s2": "What are my 5 best selling items this month?",
+    "s3": "Which hours are the busiest?",
+    "s4": "Any suspicious voids or discounts this week?",
+    "s5": "Which items sell the least — should I remove them?",
+    "s6": "How much did each employee sell this week?",
+    "placeholder": "Type or tap the microphone…",
+    "send": "Send",
+    "mic": "Speak",
+    "listening": "Listening…",
+    "clear": "New chat",
+    "thinking": "Analyzing your data…",
+    "notConfigured": "AI is not set up yet. An admin must turn it on and enter the API key (see Settings below).",
+    "badKey": "The AI key is not valid. Check it in Settings below.",
+    "busy": "The AI service is busy, try again in a moment.",
+    "failed": "The assistant could not answer. Try again.",
+    "insight": "✨ Insights",
+    "insightTitle": "What you should know",
+    "set": {
+      "title": "⚙️ AI settings",
+      "on": "AI assistant enabled",
+      "key": "API key",
+      "keySet": "A key is saved",
+      "keyNone": "No key saved",
+      "keyHelp": "Enter the Anthropic API key. It is stored on your server only and never shown again.",
+      "save": "Save",
+      "clear": "Remove key",
+      "saved": "Saved"
+    },
+    "menu": {
+      "title": "🌍 Menu translation",
+      "help": "Finds items missing an English, Arabic or Russian name and proposes translations. Nothing changes until you approve.",
+      "run": "Suggest translations",
+      "none": "All items already have every language.",
+      "apply": "Approve all",
+      "applied": "{{n}} items updated",
+      "name": "Item"
+    }
   }
 }

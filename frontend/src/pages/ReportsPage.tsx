@@ -10,9 +10,10 @@ import { fmtDateTime, fmtMoney } from '@/utils/format';
 import PayrollReport from '@/components/attendance/PayrollReport';
 import { useAuthStore } from '@/store/authStore';
 import NumInput from '@/components/common/NumInput';
+import AiAssistant from '@/components/reports/AiAssistant';
 import AnalyticsReports from '@/components/reports/AnalyticsReports';
 
-type Tab = 'x' | 'declaration' | 'history' | 'payroll' | 'analysis';
+type Tab = 'x' | 'declaration' | 'history' | 'payroll' | 'analysis' | 'ai';
 
 // ── Cash declaration ───────────────────────────────────────────
 function DeclarationTab() {
@@ -190,7 +191,7 @@ export default function ReportsPage() {
     { key: 'x', label: t('eod.tabX') },
     { key: 'declaration', label: t('eod.tabDeclaration') },
     { key: 'history', label: t('eod.tabHistory') },
-    ...(isMgr ? [{ key: 'analysis' as Tab, label: t('an.tab') }, { key: 'payroll' as Tab, label: t('pay.tab') }] : []),
+    ...(isMgr ? [{ key: 'analysis' as Tab, label: t('an.tab') }, { key: 'ai' as Tab, label: t('ai.tab') }, { key: 'payroll' as Tab, label: t('pay.tab') }] : []),
   ];
 
   return (
@@ -243,6 +244,7 @@ export default function ReportsPage() {
       {tab === 'declaration' && <DeclarationTab />}
       {tab === 'payroll' && isMgr && <PayrollReport />}
       {tab === 'analysis' && isMgr && <AnalyticsReports />}
+      {tab === 'ai' && isMgr && <AiAssistant />}
       {tab === 'history' && <HistoryTab openId={openZ} setOpenId={setOpenZ} />}
 
       {/* Z confirmation */}

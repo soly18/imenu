@@ -615,6 +615,12 @@ async function upgrades(conn: any) {
     created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
     KEY ix_dm_doc (document_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS ai_settings (
+    branch_id INT NOT NULL PRIMARY KEY,
+    is_on     TINYINT(1) NOT NULL DEFAULT 1,
+    api_key   VARCHAR(300) NULL,
+    model     VARCHAR(60) NOT NULL DEFAULT 'claude-sonnet-5-5'
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS messaging_settings (
     branch_id   INT NOT NULL PRIMARY KEY,
     base_url    VARCHAR(200) NOT NULL DEFAULT 'https://ui-api.pulseem.com',

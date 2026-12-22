@@ -374,3 +374,15 @@ export const analyticsApi = {
   saveMail: (b: { on: boolean; time: string; employeeIds: number[] }) => api.put('/analytics/mail/settings', b).then((r) => r.data),
   sendNow: (b: { from: string; to: string; employeeIds?: number[]; report?: AnalyticsReportId }) => api.post<{ success: boolean; sent: number; errors: string[] }>('/analytics/mail/send-now', b).then((r) => r.data),
 };
+
+// ── AI assistant ──────────────────────────────────────────────
+export interface AiChart { type: 'bar' | 'line' | 'donut' | 'hbar'; title: string; money: boolean; points: { label: string; value: number }[] }
+export const aiApi = {
+  status: () => api.get<{ ready: boolean }>('/ai/status').then((r) => r.data),
+  settings: () => api.get<{ enabled: boolean; hasKey: boolean; model: string }>('/ai/settings').then((r) => r.data),
+  saveSettings: (b: { enabled: boolean; apiKey?: string; clearKey?: boolean }) => api.put('/ai/settings', b).then((r) => r.data),
+  ask: (messages: { role: 'user' | 'assistant'; content: string }[], lang: string) => api.post<{ answer: string; charts: AiChart[] }>('/ai/ask', { messages, lang }, { timeout: 120000 }).then((r) => r.data),
+  insight: (report: AnalyticsReportId, from: string, to: string, lang: string) => api.post<{ text: string }>('/ai/insight', { report, from, to, lang }, { timeout: 120000 }).then((r) => r.data),
+  translate: () => api.post<{ items: { id: number; name: string; en: string | null; ar: string | null; ru: string | null }[] }>('/ai/menu/translate', {}, { timeout: 180000 }).then((r) => r.data.items),
+  applyTranslations: (items: { id: number; en: string | null; ar: string | null; ru: string | null }[]) => api.post<{ updated: number }>('/ai/menu/apply', { items }).then((r) => r.data),
+};
