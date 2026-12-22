@@ -234,7 +234,7 @@ function PrintersSection() {
       </div>
       {edit && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center" onClick={() => setEdit(null)}>
-          <div className="bg-white dark:bg-gray-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white dark:bg-gray-800 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-bold text-gray-900 dark:text-gray-100">{edit.id ? t('printers.edit') : t('printers.add')}</h3>
             <div><label className={label}>{t('printers.name')}</label><input className={field} dir="auto" value={edit.name || ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={t('printers.namePlaceholder')} /></div>
             <div className="flex gap-2">
