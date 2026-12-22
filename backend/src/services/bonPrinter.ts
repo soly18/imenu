@@ -1,3 +1,4 @@
+import { deviceOnline, deviceSend } from './deviceBridge';
 import QRCode from 'qrcode';
 import { courseName, FIRE_WORD } from './courses';
 import net from 'net';
@@ -182,6 +183,12 @@ export async function sendToPrinter(address: string, data: Buffer, timeoutMs = 5
   const mode = await getMode();                                  // dev preview: keep the bitmap for the on-screen view
   if (mode !== 'off') capture(address, data);
   if (mode === 'only') return;                                   // no printer needed
+  const dm = /^terminal:(\d+)$/i.exec(address.trim());
+  if (dm) {                                                      // the printer built into a terminal: only the app on that terminal can reach it
+    const tid = Number(dm[1]);
+    if (!deviceOnline(tid)) throw new Error(`The built-in printer of terminal ${tid} is not connected (the app must be open on that terminal)`);
+    return deviceSend(tid, data, timeoutMs);
+  }
   if (relayOnline()) {                                           // the server is not on the printers' network: the relay in the restaurant prints for us
     const m = /^\[?([A-Za-z0-9._-]+)\]?(?::(\d{2,5}))?$/.exec(address.trim());
     if (!m) throw new Error('Bad printer address (use IP:port, e.g. 192.168.1.50:9100)');

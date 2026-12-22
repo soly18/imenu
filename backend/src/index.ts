@@ -30,6 +30,7 @@ import migrationRoutes from './routes/migration';
 import { startMigrationWatcher } from './migration/service';
 import eodRoutes       from './routes/eod';
 import relayRoutes     from './routes/relay';
+import devicePrintRoutes from './routes/devicePrint';
 
 dotenv.config();
 
@@ -77,6 +78,7 @@ app.use('/api/settings',  settingsRoutes);
 app.use('/api/tares',     taresRoutes);
 app.use('/api/printers',  printerRoutes);
 app.use('/api/relay',     relayRoutes);
+app.use('/api/device-print', devicePrintRoutes);
 app.use('/api/print-preview', printPreviewRoutes);
 app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);

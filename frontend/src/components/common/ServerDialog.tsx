@@ -3,12 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { getConsoleUrl, setConsoleUrl, getEnrol, setEnrol, useLicenceStore } from '@/store/licenceStore';
 import { getServerUrl, setServerUrl, getBranch, setBranch } from '@/api/client';
 import NumInput from '@/components/common/NumInput';
+import BuiltinPrinterSetup from '@/components/common/BuiltinPrinterSetup';
+import { builtinPrinterSupported } from '@/utils/builtinPrinter';
 
 /** Where is the iMenu25 server? Needed once on an installed app (APK). */
 export default function ServerDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [url, setUrl] = useState(getServerUrl());
   const [branch, setBranchState] = useState(String(getBranch()));
+  const [printerSetup, setPrinterSetup] = useState(false);
   const [result, setResult] = useState<'ok' | 'fail' | 'busy' | null>(null);
   const [consoleUrl, setConsoleUrlState] = useState(getConsoleUrl());
   const [enrol, setEnrolState] = useState(getEnrol());
@@ -35,6 +38,8 @@ export default function ServerDialog({ onClose }: { onClose: () => void }) {
             className="mt-1 w-full min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3" />
           <span className="block text-xs text-gray-400 mt-0.5">{t('server.businessHelp')}</span>
         </label>
+        {builtinPrinterSupported() && <button type="button" onClick={() => setPrinterSetup(true)} className="w-full min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100">🖨️ {t('bprinter.title')}</button>}
+        {printerSetup && <BuiltinPrinterSetup onClose={() => setPrinterSetup(false)} />}
         <details className="text-sm" open={!!consoleUrl}>
           <summary className="cursor-pointer text-gray-500 dark:text-gray-400 min-h-[32px]">{t('server.supplier')}</summary>
           <div className="space-y-2 pt-2">

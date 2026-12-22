@@ -677,7 +677,8 @@
     "langApp": "Same as the app",
     "bonLangHelp": "The language this printer's bons are printed in (e.g. Hebrew for the kitchen, Arabic for the grill). “Same as the app” uses the language of the device that sent the order.",
     "clearAfter": "Remove bons after (days)",
-    "clearAfterHelp": "Open bons older than this disappear from the screen by themselves. 0 = never. Default 1."
+    "clearAfterHelp": "Open bons older than this disappear from the screen by themselves. 0 = never. Default 1.",
+    "builtinOf": "Built-in printer of a terminal (● = connected now)"
   },
   "hints": {
     "qtyMinus": "One less",
@@ -1582,5 +1583,20 @@
     "held": "On hold",
     "fired": "Fired",
     "heldBlock": "Some courses are still on hold – FIRE them or remove them before paying"
+  },
+  "bprinter": {
+    "title": "Built-in printer",
+    "help": "For a terminal with a printer inside it (e.g. the Wintec scale terminal). Scan to see how the printer is connected, choose it, test it, then add a printer in Back Office → Printers whose address is terminal:<number>.",
+    "enable": "This terminal has a built-in printer",
+    "terminal": "This terminal is",
+    "scan": "Scan this terminal",
+    "how": "Connected as",
+    "details": "What the scan found (send it if the printer is not listed)",
+    "speed": "Speed (baud) of",
+    "test": "Test print (this device)",
+    "testServer": "Hebrew test (through the server)",
+    "sent": "Sent to the printer",
+    "next": "Then in Back Office → Printers: add a printer, kind Network, address terminal:<this terminal's number>, paper 58 mm (384). Use it for receipts, bills and bons like any other printer.",
+    "appOnly": "The built-in printer works in the installed app (APK) of the terminal, not in a browser."
   }
 }

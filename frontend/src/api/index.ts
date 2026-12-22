@@ -175,6 +175,10 @@ export const printPreviewApi = {
   list: () => api.get<{ id: number; at: string; address: string; width: number; height: number }[]>('/print-preview/list').then(r => r.data),
   get: (id: number) => api.get<{ id: number; at: string; address: string; width: number; height: number; png: string }>(`/print-preview/${id}`).then(r => r.data),
 };
+export const devicePrintApi = {
+  test: (terminalId: number, lang?: string) => api.post<{ success: boolean; message?: string }>('/device-print/test', { terminalId, lang }).then(r => r.data).catch((e) => ({ success: false, message: e?.response?.data?.message || e?.message })),
+  online: () => api.get<{ online: number[] }>('/device-print/online').then(r => r.data.online),
+};
 export const printersApi = {
   relay: () => api.get<{ configured: boolean; online: boolean; lastSeenSec: number | null }>('/printers/relay').then(r => r.data),
   functions: (all = false) => api.get<PrintFunction[]>('/printers/functions', { params: all ? { all: 1 } : {} }).then(r => r.data),

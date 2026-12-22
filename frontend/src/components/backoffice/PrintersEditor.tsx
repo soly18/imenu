@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Plus } from 'lucide-react';
-import { printersApi, deviceTerminal, type Printer, type PrintFunction } from '@/api';
+import { printersApi, devicePrintApi, deviceTerminal, type Printer, type PrintFunction } from '@/api';
 import ScaleSetup from '@/components/pos/ScaleSetup';
 import ScaleFields from '@/components/pos/ScaleFields';
 import { EMPTY_SCALE, SCALE_MODELS, modelDefaults, scaleSupportedFor, withModelDefaults } from '@/utils/scale';
@@ -205,6 +205,8 @@ function PrintersSection() {
   const qc = useQueryClient();
   const [edit, setEdit] = useState<any | null>(null);
   const { data: list = [] } = useQuery({ queryKey: ['printers', 'all'], queryFn: () => printersApi.list(true) });
+  const { data: termSetup } = useQuery({ queryKey: ['terminals-for-printers'], queryFn: () => printersApi.terminals(true) });
+  const { data: online = [] } = useQuery({ queryKey: ['device-print-online'], queryFn: () => devicePrintApi.online(), refetchInterval: 10000 });
   const refresh = () => { qc.invalidateQueries({ queryKey: ['printers'] }); qc.invalidateQueries({ queryKey: ['print-functions'] }); qc.invalidateQueries({ queryKey: ['printers', 'all'] }); qc.invalidateQueries({ queryKey: ['kitchen-printers'] }); };
   const save = useMutation({
     mutationFn: () => {
@@ -241,7 +243,13 @@ function PrintersSection() {
                   className={`flex-1 min-h-[44px] rounded-xl border font-semibold ${edit.kind === k ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>{t(`printers.kind.${k}`)}</button>
               ))}
             </div>
-            {edit.kind === 'network' && <div><label className={label}>{t('printers.address')}</label><input className={field} dir="ltr" placeholder="192.168.1.50:9100" value={edit.address || ''} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /><p className="text-xs text-gray-400 mt-1">{t('printers.addressHelp')}</p></div>}
+            {edit.kind === 'network' && <div><label className={label}>{t('printers.address')}</label><input className={field} dir="ltr" placeholder="192.168.1.50:9100  |  terminal:2" value={edit.address || ''} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /><p className="text-xs text-gray-400 mt-1">{t('printers.addressHelp')}</p>
+              {(termSetup?.terminals?.length ?? 0) > 0 && <div className="mt-2"><p className="text-xs text-gray-500 mb-1">🖨️ {t('printers.builtinOf')}</p>
+                <div className="flex flex-wrap gap-2">{termSetup!.terminals.map((x) => (
+                  <button key={x.id} type="button" onClick={() => setEdit({ ...edit, address: `terminal:${x.id}`, paperDots: 384 })}
+                    className={`min-h-[40px] px-3 rounded-xl border text-sm font-semibold ${edit.address === `terminal:${x.id}` ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>
+                    {x.name} <span className="text-[10px]" dir="ltr">· terminal:{x.id}{online.includes(x.id) ? ' ●' : ''}</span></button>))}</div></div>}
+            </div>}
             {edit.kind === 'network' && (
               <div>
                 <label className={label}>{t('printers.paper')}</label>
