@@ -678,7 +678,8 @@
     "bonLangHelp": "The language this printer's bons are printed in (e.g. Hebrew for the kitchen, Arabic for the grill). “Same as the app” uses the language of the device that sent the order.",
     "clearAfter": "Remove bons after (days)",
     "clearAfterHelp": "Open bons older than this disappear from the screen by themselves. 0 = never. Default 1.",
-    "builtinOf": "Built-in printer of a terminal (● = connected now)"
+    "builtinOf": "Built-in printer of a terminal (● = connected now)",
+    "addressHint": "This is not where a USB port goes. Tap the terminal's name below (terminal:number), or enter IP:port. The USB device is chosen in the 'Built-in printer' screen on the terminal itself."
   },
   "hints": {
     "qtyMinus": "One less",

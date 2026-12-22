@@ -244,6 +244,7 @@ function PrintersSection() {
               ))}
             </div>
             {edit.kind === 'network' && <div><label className={label}>{t('printers.address')}</label><input className={field} dir="ltr" placeholder="192.168.1.50:9100  |  terminal:2" value={edit.address || ''} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /><p className="text-xs text-gray-400 mt-1">{t('printers.addressHelp')}</p>
+              {!!edit.address && !/^(terminal:\d+|[\w.-]+:\d{2,5})$/i.test(edit.address.trim()) && <p className="mt-1 text-sm text-red-600 dark:text-red-400" dir="auto">⚠️ {t('printers.addressHint')}</p>}
               {(termSetup?.terminals?.length ?? 0) > 0 && <div className="mt-2"><p className="text-xs text-gray-500 mb-1">🖨️ {t('printers.builtinOf')}</p>
                 <div className="flex flex-wrap gap-2">{termSetup!.terminals.map((x) => (
                   <button key={x.id} type="button" onClick={() => setEdit({ ...edit, address: `terminal:${x.id}`, paperDots: 384 })}
