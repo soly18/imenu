@@ -3,9 +3,9 @@ import api from '@/api/client';
 import { isNativeApp } from '@/utils/scale';
 
 /** The printer built into a terminal (e.g. the Wintec scale terminal): how it is connected, kept on this device. */
-export type BuiltinPrinterConfig = { enabled: boolean; kind: 'serial' | 'usb'; path: string; baud: number; usb: string; terminalId: number | null };
+export type BuiltinPrinterConfig = { enabled: boolean; kind: 'serial' | 'usb'; path: string; baud: number; usb: string; terminalId: number | null; terminalName: string };
 const KEY = 'imenu.builtinPrinter';
-const EMPTY: BuiltinPrinterConfig = { enabled: false, kind: 'serial', path: '', baud: 115200, usb: '', terminalId: null };
+const EMPTY: BuiltinPrinterConfig = { enabled: false, kind: 'serial', path: '', baud: 115200, usb: '', terminalId: null, terminalName: '' };
 export const loadBuiltinPrinter = (): BuiltinPrinterConfig => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...EMPTY }; } };
 export const saveBuiltinPrinter = (c: BuiltinPrinterConfig) => {
   try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* private mode */ }
@@ -18,6 +18,7 @@ interface PrinterPlugin {
   open(o: { kind: string; path?: string; baud?: number; usb?: string }): Promise<{ stty?: string }>;
   write(o: { data: string; chunk?: number }): Promise<{ bytes: number }>;
   close(): Promise<void>;
+  keepAwake(o: { on: boolean }): Promise<void>;
 }
 const Native = registerPlugin<PrinterPlugin>('Printer');
 export const builtinPrinterSupported = () => isNativeApp();
@@ -64,22 +65,34 @@ export async function probeAllPorts(diag: PrinterDiag, bauds: number[], onStep: 
   return sent;
 }
 
+/** What the print agent is doing right now (shown in the setup screen). */
+export type AgentStatus = { running: boolean; lastOk: number; error: string; printed: number };
+let status: AgentStatus = { running: false, lastOk: 0, error: '', printed: 0 };
+const listeners = new Set<() => void>();
+export const getAgentStatus = () => status;
+export const onAgentStatus = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+const setStatus = (p: Partial<AgentStatus>) => { status = { ...status, ...p }; listeners.forEach((f) => f()); };
+
 /** Long-polls the server for print jobs of this terminal and prints them. Returns a stop function. */
 export function startPrintAgent(getConfig: () => BuiltinPrinterConfig, terminalId: () => number | null): () => void {
   let stop = false;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  setStatus({ running: true, error: '' });
+  Native.keepAwake({ on: true }).catch(() => undefined);
   (async () => {
     while (!stop) {
       const c = getConfig(), tid = terminalId();
-      if (!c.enabled || !tid) { await sleep(3000); continue; }
+      if (!c.enabled) { setStatus({ error: 'disabled' }); await sleep(3000); continue; }
+      if (!tid) { setStatus({ error: 'noterminal' }); await sleep(3000); continue; }
       try {
         const r = await api.get<{ jobs: { id: string; data: string }[] }>('/device-print/poll', { params: { terminalId: tid, wait: 25 }, timeout: 40000 });
+        setStatus({ lastOk: Date.now(), error: '' });
         for (const j of r.data.jobs) {
-          try { await ensureOpen(c); await Native.write({ data: j.data }); await api.post('/device-print/result', { terminalId: tid, id: j.id, ok: true }); }
-          catch (e: any) { openKey = ''; await api.post('/device-print/result', { terminalId: tid, id: j.id, ok: false, error: String(e?.message || e) }).catch(() => undefined); }
+          try { const cc = getConfig(); await ensureOpen(cc); await Native.write({ data: j.data }); await api.post('/device-print/result', { terminalId: tid, id: j.id, ok: true }); setStatus({ printed: status.printed + 1 }); }
+          catch (e: any) { openKey = ''; setStatus({ error: 'print: ' + String(e?.message || e) }); await api.post('/device-print/result', { terminalId: tid, id: j.id, ok: false, error: String(e?.message || e) }).catch(() => undefined); }
         }
-      } catch { await sleep(5000); }
+      } catch (e: any) { setStatus({ error: e?.response?.data?.code || e?.message || 'offline' }); await sleep(5000); }
     }
   })();
-  return () => { stop = true; };
+  return () => { stop = true; setStatus({ running: false }); Native.keepAwake({ on: false }).catch(() => undefined); };
 }

@@ -176,7 +176,7 @@ export const printPreviewApi = {
   get: (id: number) => api.get<{ id: number; at: string; address: string; width: number; height: number; png: string }>(`/print-preview/${id}`).then(r => r.data),
 };
 export const devicePrintApi = {
-  test: (terminalId: number, lang?: string) => api.post<{ success: boolean; message?: string }>('/device-print/test', { terminalId, lang }).then(r => r.data).catch((e) => ({ success: false, message: e?.response?.data?.message || e?.message })),
+  test: (terminalId: number, lang?: string) => api.post<{ success: boolean; message?: string }>('/device-print/test', { terminalId, lang }).then(r => r.data).catch((e) => ({ success: false, message: e?.response?.data?.code === 'BAD_TERMINAL' ? `BAD_TERMINAL: terminal #${terminalId} does not exist in this business` : e?.response?.status === 401 ? 'NOT_SIGNED_IN' : (e?.response?.data?.message || e?.message) })),
   online: () => api.get<{ online: number[] }>('/device-print/online').then(r => r.data.online),
 };
 export const printersApi = {

@@ -15,6 +15,7 @@ import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.util.Base64;
+import android.view.WindowManager;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -184,6 +185,19 @@ public class PrinterPlugin extends Plugin {
             } else { call.reject("The printer is not open", "NOT_OPEN"); return; }
         } catch (Throwable e) { call.reject(String.valueOf(e.getMessage()), "WRITE_FAILED"); return; }
         JSObject r = new JSObject(); r.put("bytes", data.length); call.resolve(r);
+    }
+
+    /** Keeps the screen on while this terminal has to print (a sleeping tablet stops the print agent). */
+    @PluginMethod
+    public void keepAwake(final PluginCall call) {
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        getActivity().runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                call.resolve();
+            }
+        });
     }
 
     @PluginMethod
