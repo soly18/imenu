@@ -65,14 +65,14 @@ export async function sendMessage(branchId: number, channel: Channel, rawPhone: 
 }
 
 /** Sends an email through the branch's own mail server (SMTP). */
-export async function sendEmail(branchId: number, to: string, subject: string, html: string, text: string): Promise<{ ok: boolean; response: string }> {
+export async function sendEmail(branchId: number, to: string, subject: string, html: string, text: string, attachments?: { filename: string; content: Buffer | string; contentType?: string }[]): Promise<{ ok: boolean; response: string }> {
   const m = await loadMail(branchId);
   if (!m.mailOn) return { ok: false, response: 'Email sending is switched off (Back Office → Documents → Messaging)' };
   if (!m.smtpHost) return { ok: false, response: 'The mail server (SMTP host) is not set' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { ok: false, response: 'Bad email address' };
   try {
     const tr = nodemailer.createTransport({ host: m.smtpHost, port: m.smtpPort, secure: m.smtpSecure, auth: m.smtpUser ? { user: m.smtpUser, pass: m.smtpPass } : undefined, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000 });
-    const r = await tr.sendMail({ from: m.mailFrom || m.smtpUser, to, subject, html, text });
+    const r = await tr.sendMail({ from: m.mailFrom || m.smtpUser, to, subject, html, text, attachments });
     return { ok: true, response: String(r.response || 'sent').slice(0, 300) };
   } catch (e: any) { return { ok: false, response: String(e.message || e).slice(0, 300) }; }
 }

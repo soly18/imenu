@@ -1,6 +1,7 @@
 import { pool } from '../db/connection';
 import { sendEmail } from './messaging';
-import { buildAnalytics } from './analytics';
+import { buildAnalytics, type ReportId } from './analytics';
+import { buildReportDoc, toHtml, toPdf } from './reportDoc';
 
 type L = 'he' | 'en' | 'ar' | 'ru';
 const T: Record<L, Record<string, string>> = {
@@ -31,16 +32,22 @@ export async function buildReportMail(branchId: number, from: string, to: string
 }
 
 /** Sends the report to the chosen recipients; returns how many were sent and the failures. */
-export async function sendReportMail(branchId: number, from: string, to: string, onlyIds?: number[]): Promise<{ sent: number; errors: string[] }> {
+export async function sendReportMail(branchId: number, from: string, to: string, onlyIds?: number[], report: ReportId = 'summary'): Promise<{ sent: number; errors: string[] }> {
   const [[cfg]]: any = await pool.execute('SELECT employee_ids FROM report_mail WHERE branch_id = ?', [branchId]);
   const ids = (onlyIds || String(cfg?.employee_ids || '').split(',').map(Number)).filter((x) => Number.isInteger(x) && x > 0);
   if (!ids.length) return { sent: 0, errors: ['No recipients chosen'] };
   const [emps]: any = await pool.query('SELECT id, email, language FROM employees WHERE branch_id = ? AND is_active = 1 AND email IS NOT NULL AND email <> \'\' AND id IN (?)', [branchId, ids]);
-  let sent = 0; const errors: string[] = [];
+  let sent = 0; const errors: string[] = []; const docs = new Map<string, { pdf: Buffer; html: string }>();
   for (const e of emps) {
     const lang = (['he', 'en', 'ar', 'ru'].includes(e.language) ? e.language : 'he') as L;
     const m = await buildReportMail(branchId, from, to, lang);
-    const r = await sendEmail(branchId, e.email, m.subject, m.html, m.text);
+    let att: { filename: string; content: Buffer | string; contentType?: string }[] | undefined;
+    try {      // the report with its charts, attached as PDF and as a web page (built once per language)
+      let d = docs.get(lang); if (!d) { const doc = await buildReportDoc(branchId, report, from, to, lang); d = { pdf: toPdf(doc), html: toHtml(doc) }; docs.set(lang, d); }
+      const base = `${report}_${from}${from === to ? '' : '_' + to}`;
+      att = [{ filename: `${base}.pdf`, content: d.pdf, contentType: 'application/pdf' }, { filename: `${base}.html`, content: d.html, contentType: 'text/html; charset=utf-8' }];
+    } catch (err: any) { console.error('[report-mail] attachment failed:', err?.message); }
+    const r = await sendEmail(branchId, e.email, m.subject, m.html, m.text, att);
     if (r.ok) sent += 1; else errors.push(`${e.email}: ${r.response}`);
   }
   if (!emps.length) errors.push('The chosen employees have no email address');
