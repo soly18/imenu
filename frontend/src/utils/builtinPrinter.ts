@@ -43,6 +43,27 @@ export async function printLocalTest(c: BuiltinPrinterConfig): Promise<void> {
   await Native.write({ data: b64(bytes) });
 }
 
+/** Sends a short numbered slip to every writable port (and USB printer), so the user can read which one came out of the printer. */
+export async function probeAllPorts(diag: PrinterDiag, bauds: number[], onStep: (label: string) => void): Promise<string[]> {
+  const sent: string[] = [];
+  const base = loadBuiltinPrinter();
+  let n = 0;
+  const slip = async (c: BuiltinPrinterConfig, label: string) => {
+    n += 1; onStep(label);
+    try {
+      await ensureOpen(c);
+      const text = `\n#${n}\n${label}\n`;
+      await Native.write({ data: b64([0x1b, 0x40, ...Array.from(new TextEncoder().encode(text)), 0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0x03]) });
+      sent.push(`#${n} ${label}`);
+      await new Promise((r) => setTimeout(r, 1200));
+    } catch { /* this one does not work: skip */ }
+  };
+  for (const u of diag.usb) await slip({ ...base, kind: 'usb', usb: u.id }, `usb ${u.id}`);
+  for (const p of diag.ports.filter((x) => x.write && !/ttySAC4$/.test(x.path))) for (const b of bauds) await slip({ ...base, kind: 'serial', path: p.path, baud: b }, `${p.path} @ ${b}`);
+  await closePrinter();
+  return sent;
+}
+
 /** Long-polls the server for print jobs of this terminal and prints them. Returns a stop function. */
 export function startPrintAgent(getConfig: () => BuiltinPrinterConfig, terminalId: () => number | null): () => void {
   let stop = false;
