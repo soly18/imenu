@@ -9,6 +9,8 @@ import ScaleFields from '@/components/pos/ScaleFields';
 import { EMPTY_SCALE, SCALE_MODELS, modelDefaults, scaleSupportedFor, withModelDefaults } from '@/utils/scale';
 
 import NumInput from '@/components/common/NumInput';
+import BuiltinPrinterSetup from '@/components/common/BuiltinPrinterSetup';
+import { builtinPrinterSupported } from '@/utils/builtinPrinter';
 const field = 'w-full min-h-[44px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3';
 const label = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1';
 
@@ -47,6 +49,7 @@ function TerminalsSection() {
   const qc = useQueryClient();
   const [edit, setEdit] = useState<any | null>(null);       // { id (0 = defaults, null = new), name, ip, isActive, map }
   const [device, setDevice] = useState<number | null>(deviceTerminal.get());
+  const [bpOpen, setBpOpen] = useState(false);
   const { data: setup } = useQuery({ queryKey: ['print-terminals', 'all'], queryFn: () => printersApi.terminals(true) });
   const { data: fns = [] } = useQuery({ queryKey: ['print-functions'], queryFn: () => printersApi.functions() });
   const { data: printers = [] } = useQuery({ queryKey: ['printers', 'all'], queryFn: () => printersApi.list(true) });
@@ -90,6 +93,8 @@ function TerminalsSection() {
         <h3 className="flex-1 font-bold text-lg text-gray-900 dark:text-gray-100">{t('printers.terminals')}</h3>
         <button onClick={() => setEdit({ id: null, name: '', ip: '', isActive: true, map: { ...(setup?.defaults || {}) }, thisDevice: false, scale: { ...EMPTY_SCALE } })} className="min-h-[44px] px-4 rounded-xl bg-brand-500 text-white font-semibold flex items-center gap-2"><Plus className="w-5 h-5" strokeWidth={2} /> {t('printers.addTerminal')}</button>
       </div>
+      {builtinPrinterSupported() && <button type="button" onClick={() => setBpOpen(true)} className="w-full min-h-[48px] rounded-xl border border-gray-300 dark:border-gray-600 font-semibold text-gray-800 dark:text-gray-100">🖨️ {t('bprinter.title')}</button>}
+      {bpOpen && <BuiltinPrinterSetup onClose={() => setBpOpen(false)} />}
       <RelayStatus />
       <p className="text-sm text-gray-500 dark:text-gray-400">{t('printers.terminalsHelp')}</p>
       <div className={`rounded-2xl border p-3 space-y-2 ${device ? 'border-brand-300 dark:border-brand-700 bg-brand-50 dark:bg-brand-900/20' : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20'}`}>
