@@ -58,6 +58,7 @@ export default function AiAssistant() {
         <h2 className="text-lg font-extrabold">✨ {t('ai.title')}</h2>
         <p className="text-sm opacity-90">{t('ai.hello')}</p>
       </div>
+      {isAdmin && !status.data?.ready && <AiSettings open onChanged={() => status.refetch()} />}
       {status.data && !status.data.ready && <p className="text-sm rounded-xl bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 p-3">{t('ai.notConfigured')}</p>}
       {turns.length === 0 && <div className="grid sm:grid-cols-2 gap-2">{[1, 2, 3, 4, 5, 6].map((i) => <button key={i} type="button" className={chip} onClick={() => ask(t(`ai.s${i}`))}>{t(`ai.s${i}`)}</button>)}</div>}
       <div className="space-y-3">
@@ -75,7 +76,8 @@ export default function AiAssistant() {
         {turns.length > 0 && <button type="button" className="px-3 rounded-2xl border border-gray-300 dark:border-gray-600 text-sm text-gray-700 dark:text-gray-200" onClick={() => setTurns([])}>{t('ai.clear')}</button>}
       </div>
       <MenuTranslate />
-      {isAdmin && <AiSettings onChanged={() => status.refetch()} />}
+      {isAdmin && status.data?.ready && <AiSettings onChanged={() => status.refetch()} />}
+      
     </div>);
 }
 
@@ -95,13 +97,13 @@ function MenuTranslate() {
   </details>;
 }
 
-function AiSettings({ onChanged }: { onChanged: () => void }) {
+function AiSettings({ onChanged, open }: { onChanged: () => void; open?: boolean }) {
   const { t } = useTranslation();
   const q = useQuery({ queryKey: ['ai-settings'], queryFn: aiApi.settings });
   const [on, setOn] = useState(true), [key, setKey] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { if (q.data) setOn(q.data.enabled); }, [q.data]);
   const save = async (clearKey = false) => { setBusy(true); try { await aiApi.saveSettings({ enabled: on, apiKey: key || undefined, clearKey }); setKey(''); toast.success(t('ai.set.saved')); q.refetch(); onChanged(); } catch { toast.error(t('ai.failed')); } finally { setBusy(false); } };
-  return <details className="rounded-2xl border border-gray-200 dark:border-gray-700 p-3 text-gray-900 dark:text-gray-100">
+  return <details open={open} className="rounded-2xl border border-gray-200 dark:border-gray-700 p-3 text-gray-900 dark:text-gray-100">
     <summary className="font-bold cursor-pointer min-h-[40px] flex items-center">{t('ai.set.title')}</summary>
     <div className="space-y-3 mt-2">
       <label className="flex items-center gap-2 min-h-[44px] font-semibold"><input type="checkbox" className="w-5 h-5" checked={on} onChange={(e) => setOn(e.target.checked)} /> {t('ai.set.on')}</label>
