@@ -51,7 +51,7 @@ export async function sendReportMail(branchId: number, from: string, to: string,
     let html = m.html, txt = m.text;
     try {      // optional AI insights paragraph (only when the AI assistant is set up)
       if (aiEnabled) { let ins = insights.get(lang); if (ins === undefined) { ins = await insightFor(branchId, report, from, to, lang); insights.set(lang, ins); }
-        if (ins) { const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;'); html = html.replace('</body>', `<div style="max-width:640px;margin:16px auto;padding:14px 16px;border-radius:12px;background:#f5f3ff;font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap;color:#111827"><b>✨ AI</b>\n${esc(ins)}</div></body>`); txt += '\n\n✨ AI\n' + ins; } }
+        if (ins) { const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;'); html = html + `<div style="max-width:640px;margin:16px auto;padding:14px 16px;border-radius:12px;background:#f5f3ff;font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap;color:#111827"><b>✨ AI</b>\n${esc(ins)}</div>`; txt += '\n\n✨ AI\n' + ins; } }
     } catch (err: any) { console.error('[report-mail] AI insight failed:', err?.message); }
     const r = await sendEmail(branchId, e.email, m.subject, html, txt, att);
     if (r.ok) sent += 1; else errors.push(`${e.email}: ${r.response}`);
