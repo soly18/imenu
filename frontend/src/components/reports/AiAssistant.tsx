@@ -26,7 +26,7 @@ const LOCALE: Record<string, string> = { he: 'he-IL', en: 'en-US', ar: 'ar-SA', 
 export default function AiAssistant() {
   const { t, i18n } = useTranslation();
   const lng = i18n.language.slice(0, 2);
-  const isAdmin = useAuthStore((s) => s.employee?.role === 'admin');
+  const isAdmin = useAuthStore((s) => ['admin', 'manager'].includes(s.employee?.role ?? ''));
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState(''), [busy, setBusy] = useState(false), [listening, setListening] = useState(false);
   const end = useRef<HTMLDivElement>(null);

@@ -19,10 +19,10 @@ const fail = (res: Response, e: any) => {
 router.get('/status', authenticate, async (req: AuthRequest, res: Response) => {
   const s = await getAiSettings(req.user!.branchId); res.json({ ready: aiReady(s) });
 });
-router.get('/settings', authenticate, requireRole('admin'), async (req: AuthRequest, res: Response) => {
+router.get('/settings', authenticate, MANAGERS, async (req: AuthRequest, res: Response) => {
   const s = await getAiSettings(req.user!.branchId); res.json({ enabled: s.enabled, hasKey: !!s.apiKey, model: s.model });
 });
-router.put('/settings', authenticate, requireRole('admin'), async (req: AuthRequest, res: Response) => {
+router.put('/settings', authenticate, MANAGERS, async (req: AuthRequest, res: Response) => {
   const b = req.body || {}; const id = req.user!.branchId;
   const [[cur]]: any = await pool.execute('SELECT branch_id FROM ai_settings WHERE branch_id = ?', [id]);
   if (!cur) await pool.execute('INSERT INTO ai_settings (branch_id) VALUES (?)', [id]);
