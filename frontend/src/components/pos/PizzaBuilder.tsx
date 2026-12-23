@@ -71,16 +71,16 @@ export default function PizzaBuilder({ item, slices: n, pricing, groups, initial
     return [...m.values()].sort((a, b) => (b.slices.length === n ? 1 : 0) - (a.slices.length === n ? 1 : 0) || a.slices[0] - b.slices[0]);
   }, [applied, n, pricing]);                                              // eslint-disable-line react-hooks/exhaustive-deps
 
-  const chip = (on: boolean) => `min-h-[44px] px-3 rounded-xl border text-sm font-semibold ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`;
+  const chip = (on: boolean) => `min-h-[46px] px-4 rounded-full border-2 text-sm font-bold ${on ? 'border-[#006491] bg-[#006491] text-white shadow' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800'}`;
   const sameSel = (sl: number[]) => sl.length === selected.length && sl.every((x, i) => x === selected[i]);
   const price = (v: number) => `₪${v.toFixed(2).replace(/\.00$/, '')}`;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center" onClick={onCancel}>
       <div className="bg-white dark:bg-gray-800 w-full sm:max-w-4xl max-h-[96dvh] flex flex-col rounded-t-3xl sm:rounded-3xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="px-5 pt-4 pb-2 flex items-baseline justify-between gap-3">
-          <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">{localName(item, lng)}</h2>
-          <span className="font-bold text-brand-600 dark:text-brand-400" dir="ltr">{cur}{(base + extra).toFixed(2)}</span>
+        <div className="px-5 py-3 flex items-center justify-between gap-3 text-white" style={{ background: 'linear-gradient(90deg,#006491,#0a7bb0)' }}>
+          <h2 className="text-lg font-extrabold tracking-wide">🍕 {localName(item, lng)}</h2>
+          <span className="font-extrabold text-lg px-3 py-1 rounded-full bg-white text-[#006491]" dir="ltr">{cur}{(base + extra).toFixed(2)}</span>
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-3">
@@ -109,18 +109,19 @@ export default function PizzaBuilder({ item, slices: n, pricing, groups, initial
             {groups.map((g) => (
               <section key={g.id}>
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-semibold text-gray-900 dark:text-gray-100">{localName(g, lng)}</h3>
+                  <h3 className="font-extrabold text-[#006491] dark:text-sky-300 uppercase tracking-wide">{localName(g, lng)}</h3>
                   <span className="text-xs text-gray-500 dark:text-gray-400">{g.isMandatory ? t('choices.required') : t('choices.optional')}{g.maxAllowed > 0 && ` · ${g.options.filter((o: any) => applied[o.id]?.length).length}/${g.maxAllowed}`}</span>
                 </div>
-                <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                   {g.options.map((o: any) => {
                     const full = covers(o.id), some = !full && touches(o.id), would = fee(o, selected.length);
                     return (
                       <button key={o.id} type="button" onClick={() => tap(o, g)} aria-pressed={full}
-                        className={`min-h-[56px] px-2 py-1.5 rounded-xl border text-start flex items-center gap-2 ${full ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : some ? 'border-brand-300 bg-brand-50/50 dark:bg-brand-900/10' : 'border-gray-200 dark:border-gray-600'} text-gray-800 dark:text-gray-100`}>
-                        <svg viewBox="-9 -9 18 18" className="w-8 h-8 flex-shrink-0 rounded-full bg-amber-100"><Piece kind={toppingKind(o)} color="#c0392b" image={o.imageUrl ? mediaUrl(o.imageUrl) : null} /></svg>
-                        <span className="flex-1 min-w-0 text-sm leading-tight">{localName(o, lng)}<span className="block text-xs text-gray-500 dark:text-gray-400">{would > 0 ? `+${price(would)}` : t('pizza.free')}</span></span>
-                        <span className={`w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 ${full ? 'bg-brand-500 border-brand-500 text-white' : some ? 'border-brand-400 bg-brand-200' : 'border-gray-300 dark:border-gray-500'}`}>{full && <Check className="w-3.5 h-3.5" strokeWidth={3} />}</span>
+                        className={`relative min-h-[112px] px-2 py-2 rounded-2xl border-2 text-center flex flex-col items-center justify-center gap-1 transition-colors ${full ? 'border-[#006491] bg-sky-50 dark:bg-sky-900/30 shadow-md' : some ? 'border-sky-300 bg-sky-50/60 dark:bg-sky-900/10' : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800'} text-gray-800 dark:text-gray-100`}>
+                        <svg viewBox="-10 -10 20 20" className="w-14 h-14 rounded-full bg-gradient-to-br from-amber-100 to-amber-200 border border-amber-300 p-1.5"><Piece kind={toppingKind(o)} color="#c0392b" image={o.imageUrl ? mediaUrl(o.imageUrl) : null} /></svg>
+                        <span className="text-sm font-semibold leading-tight">{localName(o, lng)}</span>
+                        <span className="text-xs font-bold text-[#006491] dark:text-sky-300">{would > 0 ? `+${price(would)}` : t('pizza.free')}</span>
+                        {(full || some) && <span className={`absolute top-1.5 end-1.5 w-6 h-6 rounded-full flex items-center justify-center text-white ${full ? 'bg-[#e31837]' : 'bg-sky-400'}`}><Check className="w-4 h-4" strokeWidth={3.5} /></span>}
                       </button>
                     );
                   })}
@@ -147,7 +148,7 @@ export default function PizzaBuilder({ item, slices: n, pricing, groups, initial
           <button type="button" onClick={onCancel} className="min-h-[52px] px-5 rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-semibold">{t('common.cancel')}</button>
           <button type="button" disabled={missing.length > 0}
             onClick={() => onConfirm(Object.entries(applied).map(([id, sl]) => ({ choiceId: Number(id), slices: sl })))}
-            className="flex-1 min-h-[52px] rounded-xl bg-brand-500 text-white font-bold disabled:opacity-40">
+            className="flex-1 min-h-[56px] rounded-full text-white font-extrabold text-lg disabled:opacity-40 shadow-lg" style={{ background: '#e31837' }}>
             {missing.length ? `${t('choices.required')}: ${localName(missing[0], lng)}` : `${confirmLabel || t('pos.addToOrder', { defaultValue: t('common.save') })} · ${cur}${(base + extra).toFixed(2)}`}
           </button>
         </div>
