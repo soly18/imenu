@@ -559,7 +559,17 @@
     "avg": "Avg",
     "showRecent": "Show finished",
     "hideRecent": "Hide finished",
-    "tapHint": "Tap a line when it is ready · double-tap the header to finish the whole ticket"
+    "tapHint": "Tap a line when it is ready · double-tap the header to finish the whole ticket",
+    "settings": "Colors & times",
+    "lvl0": "On time",
+    "lvl1": "Getting late",
+    "lvl2": "Late",
+    "upTo": "Until (minutes)",
+    "from": "From (minutes)",
+    "color": "Color",
+    "reset": "Default",
+    "close": "Close",
+    "pulse": "Pulse the timer of late tickets"
   },
   "webImages": {
     "button": "From the web",

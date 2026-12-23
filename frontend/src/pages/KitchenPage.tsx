@@ -6,6 +6,13 @@ import { useTranslation } from 'react-i18next';
 import { Check, Undo2 } from 'lucide-react';
 import { kitchenApi } from '@/api';
 import { localName } from '@/utils/localName';
+import NumInput from '@/components/common/NumInput';
+
+const COLORS = ['#059669', '#0d9488', '#2563eb', '#7c3aed', '#f59e0b', '#ea580c', '#dc2626', '#db2777', '#475569'];
+const DEFAULT_CFG = { t1: 6, t2: 12, c: ['#059669', '#f59e0b', '#dc2626'], pulse: true };
+type Cfg = typeof DEFAULT_CFG;
+const loadCfg = (): Cfg => { try { const j = JSON.parse(localStorage.getItem('kdsCfg') || 'null'); if (j && Array.isArray(j.c) && j.c.length === 3) return { ...DEFAULT_CFG, ...j }; } catch { /* ignore */ } return DEFAULT_CFG; };
+const darkText = (hex: string) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; };
 
 type Opt = { namePrimary: string; nameSecondary?: string | null; nameAr?: string | null; nameRu?: string | null };
 const lastTap: Record<string, number> = {};   // header double-tap detection (survives the 1-second re-render)
@@ -60,6 +67,8 @@ export default function KitchenPage() {
   const [scale, setScale] = useState<number>(() => { try { return Number(localStorage.getItem('kdsScale')) || 1; } catch { return 1; } });
   const bump = (d: number) => { const v = Math.min(1.6, Math.max(0.8, Math.round((scale + d) * 10) / 10)); setScale(v); try { localStorage.setItem('kdsScale', String(v)); } catch { /* ignore */ } };
   const [showRecent, setShowRecent] = useState(false);
+  const [cfg, setCfgState] = useState<Cfg>(loadCfg), [cfgOpen, setCfgOpen] = useState(false);
+  const setCfg = (c: Cfg) => { setCfgState(c); try { localStorage.setItem('kdsCfg', JSON.stringify(c)); } catch { /* ignore */ } };
   const clock = new Date(now).toLocaleTimeString(lng === 'en' ? 'en-GB' : lng, { hour: '2-digit', minute: '2-digit', hour12: false });
 
   // one TICKET per order (and station): the kitchen lines of that order together, like a paper bon rail
@@ -82,7 +91,7 @@ export default function KitchenPage() {
   // aggregate of everything still to prepare ("all-day"): quantity per item name
   const allDay = (() => { const m = new Map<string, number>(); for (const k of open) { if (k.kind === 'cancel') continue; const n = localName(k, lng); m.set(n, (m.get(n) || 0) + (Number(k.quantity) || 0)); } return Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, 24); })();
 
-  const tone = (min: number) => (min < 6 ? { bg: 'bg-emerald-600', ring: 'ring-emerald-500/60' } : min < 12 ? { bg: 'bg-amber-500', ring: 'ring-amber-400/70' } : { bg: 'bg-red-600', ring: 'ring-red-500/80' });
+  const tone = (min: number) => { const lvl = min < cfg.t1 ? 0 : min < cfg.t2 ? 1 : 2; return { color: cfg.c[lvl], late: lvl === 2 }; };
   const mmss = (ms: number) => { const sec = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`; };
 
   const Line = ({ k }: { k: any }) => {
@@ -108,17 +117,17 @@ export default function KitchenPage() {
   };
 
   const Ticket = ({ g, finishedView }: { g: Group; finishedView?: boolean }) => {
-    const min = (now - g.created) / 60000, c = finishedView ? { bg: 'bg-slate-600', ring: 'ring-slate-500/40' } : tone(min);
+    const min = (now - g.created) / 60000, c = finishedView ? { color: '#475569', late: false } : tone(min);
     const label = g.head.tableLabel ? `${t('kitchen.table')} ${g.head.tableLabel}` : `#${g.head.orderNumber}`;
     const type = g.head.orderType ? t(`an.type.${g.head.orderType}`, { defaultValue: '' }) : '';
     const fresh = !finishedView && now - g.created < 15000;
     return (
-      <div className={`rounded-2xl overflow-hidden bg-slate-800 text-slate-100 shadow-lg ring-2 ${c.ring} ${fresh ? 'animate-pulse' : ''} ${finishedView ? 'opacity-70' : ''}`}>
-        <div className={`${c.bg} text-white px-3 py-2 flex items-center gap-2 select-none`}
+      <div className={`rounded-2xl overflow-hidden bg-slate-800 text-slate-100 shadow-lg ${fresh ? 'animate-pulse' : ''} ${finishedView ? 'opacity-70' : ''}`} style={{ boxShadow: `0 0 0 2px ${c.color}99` }}>
+        <div className="px-3 py-2 flex items-center gap-2 select-none" style={{ background: c.color, color: darkText(c.color) ? '#111827' : '#fff' }}
           onClick={() => { const t0 = Date.now(); if (t0 - (lastTap[g.key] || 0) < 450) { finishedView ? undoAll(g) : doneAll(g); lastTap[g.key] = 0; } else lastTap[g.key] = t0; }}>
           <div className="min-w-0 flex-1"><div className="font-extrabold leading-none truncate" style={{ fontSize: '1.4em' }}>{label}</div>
             <div className="text-[0.75em] opacity-90 mt-0.5 truncate">{[type, tab === 'all' ? stationName(g.printerId) : '', g.head.tableLabel ? `#${g.head.orderNumber}` : ''].filter(Boolean).join(' · ')}</div></div>
-          <div className="text-end"><div className={`font-mono font-extrabold tabular-nums leading-none ${!finishedView && min >= 12 ? 'animate-pulse' : ''}`} style={{ fontSize: '1.5em' }} dir="ltr">{finishedView ? stamp(new Date(g.created).toISOString(), lng).slice(-5) : mmss(now - g.created)}</div>
+          <div className="text-end"><div className={`font-mono font-extrabold tabular-nums leading-none ${!finishedView && c.late && cfg.pulse ? 'animate-pulse' : ''}`} style={{ fontSize: '1.5em' }} dir="ltr">{finishedView ? stamp(new Date(g.created).toISOString(), lng).slice(-5) : mmss(now - g.created)}</div>
             <div className="text-[0.7em] opacity-90" dir="ltr">{stamp(new Date(g.created).toISOString(), lng).slice(-5)}</div></div>
         </div>
         <div className="p-2 space-y-1.5">{g.lines.map((k) => <Line key={k.id} k={k} />)}</div>
@@ -135,12 +144,34 @@ export default function KitchenPage() {
         <span className="px-3 py-1 rounded-full bg-slate-700 font-bold tabular-nums">{tickets2.length}</span>
         <span className="text-sm text-slate-400">{t('kitchen.avg')} <b className="text-slate-200 tabular-nums" dir="ltr">{avgAge} {t('kitchen.min')}</b></span>
         <span className="ms-auto flex items-center gap-2">
+          <button type="button" className="min-h-[44px] px-3 rounded-xl bg-slate-700 font-bold" onClick={() => setCfgOpen(true)}>🎨 {t('kitchen.settings')}</button>
           <button type="button" className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-700 font-bold" onClick={() => bump(-0.1)}>A−</button>
           <button type="button" className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-700 font-bold text-lg" onClick={() => bump(0.1)}>A+</button>
           {open.length > 0 && <button type="button" disabled={clearAll.isPending} onClick={() => { if (window.confirm(t('kitchen.clearConfirm', { n: open.length }))) clearAll.mutate(); }} className="min-h-[44px] px-4 rounded-xl border-2 border-red-500 text-red-400 font-bold disabled:opacity-50">{t('kitchen.clearAll')}</button>}
           <span className="font-mono text-2xl font-bold tabular-nums" dir="ltr">{clock}</span>
         </span>
       </div>
+      {cfgOpen && (
+        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3" onClick={() => setCfgOpen(false)} style={{ fontSize: '1rem' }}>
+          <div className="bg-slate-800 text-slate-100 rounded-3xl w-full max-w-lg max-h-[94dvh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-bold">🎨 {t('kitchen.settings')}</h2>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rounded-2xl bg-slate-900 p-3 space-y-2">
+                <div className="flex items-center gap-3">
+                  <span className="px-3 py-1 rounded-lg font-bold" style={{ background: cfg.c[i], color: darkText(cfg.c[i]) ? '#111827' : '#fff' }}>{t(`kitchen.lvl${i}`)}</span>
+                  {i === 0 && <span className="text-sm text-slate-300 flex items-center gap-2">{t('kitchen.upTo')} <NumInput dir="ltr" inputMode="numeric" className="w-20 min-h-[44px] px-2 rounded-xl bg-slate-700 text-center" value={String(cfg.t1)} onChange={(e) => { const v = Math.max(1, Math.min(120, Number(e.target.value.replace(/\D/g, '')) || 1)); setCfg({ ...cfg, t1: v, t2: Math.max(cfg.t2, v + 1) }); }} /></span>}
+                  {i === 1 && <span className="text-sm text-slate-300 flex items-center gap-2">{t('kitchen.upTo')} <NumInput dir="ltr" inputMode="numeric" className="w-20 min-h-[44px] px-2 rounded-xl bg-slate-700 text-center" value={String(cfg.t2)} onChange={(e) => { const v = Math.max(cfg.t1 + 1, Math.min(240, Number(e.target.value.replace(/\D/g, '')) || 1)); setCfg({ ...cfg, t2: v }); }} /></span>}
+                  {i === 2 && <span className="text-sm text-slate-300" dir="ltr">&gt; {cfg.t2} {t('kitchen.min')}</span>}
+                </div>
+                <div className="flex flex-wrap gap-2">{COLORS.map((col) => <button key={col} type="button" aria-label={col} className={`w-11 h-11 rounded-xl border-4 ${cfg.c[i] === col ? 'border-white' : 'border-transparent'}`} style={{ background: col }} onClick={() => setCfg({ ...cfg, c: cfg.c.map((x, j) => (j === i ? col : x)) })} />)}</div>
+              </div>))}
+            <label className="flex items-center gap-2 min-h-[44px] font-semibold"><input type="checkbox" className="w-5 h-5" checked={cfg.pulse} onChange={(e) => setCfg({ ...cfg, pulse: e.target.checked })} /> {t('kitchen.pulse')}</label>
+            <div className="flex gap-2">
+              <button type="button" className="flex-1 min-h-[48px] rounded-xl bg-cyan-500 text-slate-900 font-bold" onClick={() => setCfgOpen(false)}>{t('kitchen.close')}</button>
+              <button type="button" className="min-h-[48px] px-4 rounded-xl border border-slate-500 font-semibold" onClick={() => setCfg(DEFAULT_CFG)}>{t('kitchen.reset')}</button>
+            </div>
+          </div>
+        </div>)}
       {printers.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" style={{ fontSize: '1rem' }}>
           {[{ id: 'all', name: t('kitchen.all'), n: tickets.filter((x) => !x.doneAt).length }, ...printers.map((p) => ({ id: String(p.id), name: p.name, n: openCount(p.id) }))].map((x) => (
