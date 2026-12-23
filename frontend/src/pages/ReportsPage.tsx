@@ -150,6 +150,7 @@ export default function ReportsPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>((params.get('tab') as Tab) || 'x');
   const [confirmZ, setConfirmZ] = useState(params.get('run') === 'z');
+  useEffect(() => { try { sessionStorage.removeItem('zReturn'); } catch { /* ignore */ } }, []);
   const [openZ, setOpenZ] = useState<number | null>(null);
 
   // "?run=z" (from the dashboard) opens the confirmation once, then is forgotten
@@ -266,7 +267,7 @@ export default function ReportsPage() {
                         <span dir="ltr" className="tabular-nums">{fmtMoney(o.total, lng, t('common.currency'))}</span>
                       </div>
                       <div className="flex gap-2 mt-2">
-                        <button onClick={() => navigate(`/pos?order=${o.id}`)}
+                        <button onClick={() => { try { sessionStorage.setItem('zReturn', '1'); } catch { /* ignore */ } navigate(`/pos?order=${o.id}`); }}
                           className="flex-1 px-3 py-1.5 rounded-lg bg-brand-500 text-white text-xs font-semibold">
                           {t('eod.zModal.openOrder')}
                         </button>

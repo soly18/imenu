@@ -48,7 +48,7 @@ export default function KitchenPage() {
   const pickGrp = (v: string) => { setGrp(v); try { localStorage.setItem('kdsGroup', v); } catch { /* ignore */ } };
   const inStation = tab === 'all' ? tickets : tickets.filter((x) => String(x.printerId) === tab);
   // item groups that have a bon on this station (the filter chips)
-  const groups = Array.from(new Map(inStation.filter((x) => x.groupId).map((x) => [x.groupId, x])).values()).map((x) => ({ id: String(x.groupId), name: localName({ namePrimary: x.groupPrimary, nameSecondary: x.groupSecondary }, lng) }));
+  const groups = Array.from(new Map(inStation.filter((x) => x.groupId).map((x) => [x.groupId, x])).values()).map((x) => ({ id: String(x.groupId), color: (x.groupColor as string | null) || null, name: localName({ namePrimary: x.groupPrimary, nameSecondary: x.groupSecondary }, lng) }));
   const grpOn = grp !== 'all' && groups.some((g) => g.id === grp) ? grp : 'all';
   const shown = grpOn === 'all' ? inStation : inStation.filter((x) => String(x.groupId) === grpOn);
   const open = shown.filter((x) => !x.doneAt), finished = shown.filter((x) => x.doneAt);
@@ -98,12 +98,15 @@ export default function KitchenPage() {
     const oldN = names(k.oldChoices), newN = names(k.newChoices);
     const removed = oldN.filter((n) => !newN.includes(n)), added = newN.filter((n) => !oldN.includes(n)), kept = newN.filter((n) => oldN.includes(n));
     const fin = !!k.doneAt;
+    const gc: string | null = /^#[0-9a-fA-F]{6}$/.test(k.groupColor || '') ? k.groupColor : null;
     const colorKind = k.kind === 'cancel' ? 'border-red-500 bg-red-950/40' : k.kind === 'change' ? 'border-amber-400 bg-amber-950/30' : 'border-transparent';
     return (
       <div className={`border-s-4 ps-2 pe-1 py-1.5 rounded-md cursor-pointer select-none ${colorKind} ${fin ? 'opacity-40' : ''}`}
+        style={gc && k.kind === 'new' ? { borderColor: gc, background: `${gc}26` } : gc ? { background: `${gc}1a` } : undefined}
         onClick={() => (fin ? undo.mutate(k.id) : done.mutate(k.id))}>
         <div className={`font-bold leading-tight ${fin || k.kind === 'cancel' ? 'line-through' : ''}`} style={{ fontSize: '1.15em' }}>
           <span className="text-cyan-300">{k.kind === 'change' && k.oldQuantity != null ? <><span className="line-through opacity-60">{k.oldQuantity}</span>→{k.quantity}</> : k.quantity}×</span> {localName(k, lng)}
+          {gc && k.groupPrimary && <span className="ms-2 align-middle text-[0.55em] px-1.5 py-0.5 rounded font-semibold" style={{ background: gc, color: darkText(gc) ? '#111827' : '#fff' }}>{localName({ namePrimary: k.groupPrimary, nameSecondary: k.groupSecon }, lng)}</span>}
           {k.kind !== 'new' && <span className={`ms-2 align-middle text-[0.6em] px-1.5 py-0.5 rounded ${k.kind === 'cancel' ? 'bg-red-600' : 'bg-amber-500 text-black'}`}>{t(`kitchen.${k.kind}`)}</span>}
         </div>
         {k.kind === 'change' ? <div className="text-[0.9em] leading-snug ps-3">
@@ -182,9 +185,10 @@ export default function KitchenPage() {
         </div>)}
       {groups.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('kitchen.allGroups')} style={{ fontSize: '1rem' }}>
-          {[{ id: 'all', name: t('kitchen.allGroups') }, ...groups].map((g) => (
+          {[{ id: 'all', name: t('kitchen.allGroups'), color: null as string | null }, ...groups].map((g) => (
             <button key={g.id} role="tab" aria-selected={grpOn === g.id} {...once(() => pickGrp(g.id))}
-              className={`min-h-[40px] px-4 rounded-full text-sm font-semibold whitespace-nowrap border ${grpOn === g.id ? 'bg-slate-100 border-slate-100 text-slate-900' : 'border-slate-600 text-slate-200'}`}>{g.name}</button>))}
+              style={g.color && /^#[0-9a-fA-F]{6}$/.test(g.color) ? (grpOn === g.id ? { background: g.color, borderColor: g.color, color: darkText(g.color) ? '#111827' : '#fff' } : { borderColor: g.color }) : undefined}
+              className={`min-h-[40px] px-4 rounded-full text-sm font-semibold whitespace-nowrap border-2 ${g.color ? '' : grpOn === g.id ? 'bg-slate-100 border-slate-100 text-slate-900' : 'border-slate-600 text-slate-200'} ${g.color && grpOn !== g.id ? 'text-slate-100' : ''}`}>{g.name}</button>))}
         </div>)}
       {!tickets2.length && <p className="text-center text-slate-500 py-20 text-2xl">{t('kitchen.empty')}</p>}
       <div className="grid gap-3 items-start" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${Math.round(270 * scale)}px, 1fr))` }}>{tickets2.map((g) => <Ticket key={g.key} g={g} />)}</div>

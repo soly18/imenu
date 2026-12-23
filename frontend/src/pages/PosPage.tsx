@@ -352,6 +352,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   });
   const trySend = () => { if (!orderId) return; if (useCoursing && items.some((i: any) => pending(i) && !i.sentToKitchen && i.course)) setCourseAsk(true); else sendToKitchen.mutate([]); };
 
+  const zBack = useRef(false);                        // the order was opened from the Z-report popup of open orders: after it is paid, go back there
   const leave = useRef<number | null>(null);          // table mode: the zone to go back to once the bill is paid
   const [docsFor, setDocsFor] = useState<{ id: number; no?: string; auto: AutoDoc[] } | null>(null);
   const [creditAsk, setCreditAsk] = useState<{ payments: any[]; balance: number; limit: number; pin: boolean } | null>(null);
@@ -366,6 +367,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
       toast.success('✅ ' + t('pos.pay'));
       setCreditAsk(null);
       if (mode === 'table' && info?.planId) leave.current = info.planId;
+      try { zBack.current = sessionStorage.getItem('zReturn') === '1'; } catch { zBack.current = false; }
       setDocsFor({ id: orderId!, no: info?.orderNumber?.slice(-5), auto: r.documents || [] });
       clearOrder();
       setShowPay(false);
@@ -785,7 +787,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
           onClose={() => setDiscountLine(null)} onDone={() => refresh(orderId)} />
       )}
 
-      {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} auto={docsFor.auto} onClose={() => { setDocsFor(null); if (mode === 'table' && leave.current) { const pl = leave.current; leave.current = null; navigate(`/tables?plan=${pl}`); } }} />}
+      {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} auto={docsFor.auto} onClose={() => { setDocsFor(null); if (zBack.current) { zBack.current = false; try { sessionStorage.removeItem('zReturn'); } catch { /* ignore */ } navigate('/reports?run=z'); return; } if (mode === 'table' && leave.current) { const pl = leave.current; leave.current = null; navigate(`/tables?plan=${pl}`); } }} />}
 
       {creditAsk && <CreditAsk ask={creditAsk} isManager={['admin', 'manager'].includes(employee?.role || '')} busy={payMutation.isPending}
         onCancel={() => setCreditAsk(null)} onApprove={(extra) => payMutation.mutate({ payments: creditAsk.payments, extra })} />}
