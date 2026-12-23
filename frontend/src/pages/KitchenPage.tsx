@@ -1,5 +1,5 @@
 import { groupedChoices } from '@/utils/pizza';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -8,11 +8,7 @@ import { kitchenApi } from '@/api';
 import { localName } from '@/utils/localName';
 
 type Opt = { namePrimary: string; nameSecondary?: string | null; nameAr?: string | null; nameRu?: string | null };
-const KIND: Record<string, string> = {
-  new: 'bg-green-600 text-white',
-  change: 'bg-amber-500 text-white',
-  cancel: 'bg-red-600 text-white',
-};
+const lastTap: Record<string, number> = {};   // header double-tap detection (survives the 1-second re-render)
 
 /** One press is enough: a mouse acts on the button going down (so nothing in between can swallow the click), a finger or pen on the normal click so swiping the row still scrolls it. */
 function once(fn: () => void) {
@@ -59,88 +55,120 @@ export default function KitchenPage() {
 
   const names = (list: Opt[] | null) => groupedChoices(t, list || [], (o: any) => localName(o, lng));
 
-  const Card = ({ k }: { k: any }) => {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
+  const [scale, setScale] = useState<number>(() => { try { return Number(localStorage.getItem('kdsScale')) || 1; } catch { return 1; } });
+  const bump = (d: number) => { const v = Math.min(1.6, Math.max(0.8, Math.round((scale + d) * 10) / 10)); setScale(v); try { localStorage.setItem('kdsScale', String(v)); } catch { /* ignore */ } };
+  const [showRecent, setShowRecent] = useState(false);
+  const clock = new Date(now).toLocaleTimeString(lng === 'en' ? 'en-GB' : lng, { hour: '2-digit', minute: '2-digit', hour12: false });
+
+  // one TICKET per order (and station): the kitchen lines of that order together, like a paper bon rail
+  type Group = { key: string; orderId: number; printerId: number | null; lines: any[]; created: number; head: any };
+  const group = (list: any[]): Group[] => {
+    const m = new Map<string, Group>();
+    for (const k of list) {
+      const key = `${k.orderId}-${k.printerId ?? 0}`;
+      const g: Group = m.get(key) ?? { key, orderId: k.orderId, printerId: k.printerId, lines: [] as any[], created: Infinity, head: k };
+      g.lines.push(k); g.created = Math.min(g.created, new Date(k.createdAt).getTime()); m.set(key, g);
+    }
+    return Array.from(m.values()).map((g) => ({ ...g, lines: g.lines.sort((a, b) => a.id - b.id) })).sort((a, b) => a.created - b.created);
+  };
+  const tickets2 = group(open);
+  const finished2 = group(finished).reverse();
+  const doneAll = async (g: Group) => { await Promise.all(g.lines.filter((l) => !l.doneAt).map((l) => kitchenApi.done(l.id))); refresh(); };
+  const undoAll = async (g: Group) => { await Promise.all(g.lines.map((l) => kitchenApi.undo(l.id))); refresh(); };
+  const ages = tickets2.map((g) => Math.max(0, (now - g.created) / 60000));
+  const avgAge = ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : 0;
+  // aggregate of everything still to prepare ("all-day"): quantity per item name
+  const allDay = (() => { const m = new Map<string, number>(); for (const k of open) { if (k.kind === 'cancel') continue; const n = localName(k, lng); m.set(n, (m.get(n) || 0) + (Number(k.quantity) || 0)); } return Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, 24); })();
+
+  const tone = (min: number) => (min < 6 ? { bg: 'bg-emerald-600', ring: 'ring-emerald-500/60' } : min < 12 ? { bg: 'bg-amber-500', ring: 'ring-amber-400/70' } : { bg: 'bg-red-600', ring: 'ring-red-500/80' });
+  const mmss = (ms: number) => { const sec = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`; };
+
+  const Line = ({ k }: { k: any }) => {
     const oldN = names(k.oldChoices), newN = names(k.newChoices);
-    const removed = oldN.filter((n) => !newN.includes(n)), added = newN.filter((n) => !oldN.includes(n));
-    const kept = newN.filter((n) => oldN.includes(n));
+    const removed = oldN.filter((n) => !newN.includes(n)), added = newN.filter((n) => !oldN.includes(n)), kept = newN.filter((n) => oldN.includes(n));
+    const fin = !!k.doneAt;
+    const colorKind = k.kind === 'cancel' ? 'border-red-500 bg-red-950/40' : k.kind === 'change' ? 'border-amber-400 bg-amber-950/30' : 'border-transparent';
     return (
-      <div className={`rounded-2xl border-2 bg-white dark:bg-gray-800 p-4 space-y-3 ${k.doneAt ? 'opacity-50 border-gray-200 dark:border-gray-700' : k.kind === 'cancel' ? 'border-red-400' : k.kind === 'change' ? 'border-amber-400' : 'border-green-500'}`}>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className={`px-2.5 py-1 rounded-lg text-xs font-bold uppercase ${KIND[k.kind]}`}>{t(`kitchen.${k.kind}`)}</span>
-          <span className="font-bold text-gray-900 dark:text-gray-100">{k.tableLabel ? `${t('kitchen.table')} ${k.tableLabel}` : `#${k.orderNumber}`}</span>
-          {tab === 'all' && stationName(k.printerId) && <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200">{stationName(k.printerId)}</span>}
-          <span className="text-sm font-semibold text-gray-700 dark:text-gray-200 ms-auto tabular-nums" dir="ltr">{stamp(k.createdAt, lng)} <span className="text-xs font-normal text-gray-500 dark:text-gray-400">· {minutesAgo(k.createdAt)} {t('kitchen.min')}</span></span>
+      <div className={`border-s-4 ps-2 pe-1 py-1.5 rounded-md cursor-pointer select-none ${colorKind} ${fin ? 'opacity-40' : ''}`}
+        onClick={() => (fin ? undo.mutate(k.id) : done.mutate(k.id))}>
+        <div className={`font-bold leading-tight ${fin || k.kind === 'cancel' ? 'line-through' : ''}`} style={{ fontSize: '1.15em' }}>
+          <span className="text-cyan-300">{k.kind === 'change' && k.oldQuantity != null ? <><span className="line-through opacity-60">{k.oldQuantity}</span>→{k.quantity}</> : k.quantity}×</span> {localName(k, lng)}
+          {k.kind !== 'new' && <span className={`ms-2 align-middle text-[0.6em] px-1.5 py-0.5 rounded ${k.kind === 'cancel' ? 'bg-red-600' : 'bg-amber-500 text-black'}`}>{t(`kitchen.${k.kind}`)}</span>}
         </div>
-        <div className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-          <span className="text-brand-600 dark:text-brand-400">{k.quantity}×</span> {localName(k, lng)}
-        </div>
-
-        {k.kind === 'change' && k.oldQuantity != null && (
-          <div className="rounded-xl bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 px-3 py-2 font-bold text-lg flex items-center gap-2">
-            {t('kitchen.quantity')}: <span className="line-through opacity-60">{k.oldQuantity}</span> → {k.quantity}
-            <span className={k.quantity > k.oldQuantity ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>({k.quantity > k.oldQuantity ? '+' : '−'}{Math.abs(k.quantity - k.oldQuantity)})</span>
-          </div>
-        )}
-        {k.kind === 'change' ? (
-          <div className="space-y-1 text-base">
-            {removed.map((n) => <div key={`r${n}`} className="line-through text-red-600 dark:text-red-400">− {n}</div>)}
-            {added.map((n) => <div key={`a${n}`} className="font-bold text-green-700 dark:text-green-400">+ {n}</div>)}
-            {kept.map((n) => <div key={`k${n}`} className="text-gray-500 dark:text-gray-400">{n}</div>)}
-            {!removed.length && !added.length && k.oldQuantity == null && <div className="text-gray-500">{t('kitchen.noDiff')}</div>}
-          </div>
-        ) : (
-          <div className={`text-base ${k.kind === 'cancel' ? 'line-through text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-200'}`}>
-            {(k.kind === 'cancel' ? oldN : newN).map((n) => <div key={n}>{n}</div>)}
-          </div>
-        )}
-        {k.notes && <div className="text-sm italic text-gray-600 dark:text-gray-300">“{k.notes}”</div>}
-
-        {k.printStatus === 'failed' && (
-          <div className="rounded-xl bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-200 px-3 py-2 text-sm flex items-center gap-2">
-            <span className="flex-1">{t('kitchen.printFailed')}{k.printError ? <span className="block text-xs opacity-70" dir="ltr">{k.printError}</span> : null}</span>
-            <button onClick={() => reprint.mutate(k.id)} className="min-h-[40px] px-3 rounded-lg bg-red-600 text-white font-semibold">{t('kitchen.reprint')}</button>
-          </div>
-        )}
-        {k.doneAt ? (
-          <button onClick={() => undo.mutate(k.id)} className="min-h-[44px] w-full rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 flex items-center justify-center gap-2"><Undo2 className="w-4 h-4" /> {t('kitchen.undo')}</button>
-        ) : (
-          <button onClick={() => done.mutate(k.id)} className="min-h-[52px] w-full rounded-xl bg-brand-500 text-white font-bold text-lg flex items-center justify-center gap-2"><Check className="w-5 h-5" strokeWidth={3} /> {t('kitchen.done')}</button>
-        )}
-      </div>
-    );
+        {k.kind === 'change' ? <div className="text-[0.9em] leading-snug ps-3">
+          {removed.map((n) => <div key={`r${n}`} className="line-through text-red-400">− {n}</div>)}
+          {added.map((n) => <div key={`a${n}`} className="font-bold text-emerald-300">+ {n}</div>)}
+          {kept.map((n) => <div key={`k${n}`} className="text-slate-400">{n}</div>)}</div>
+          : <div className={`text-[0.9em] leading-snug ps-3 ${k.kind === 'cancel' ? 'line-through text-red-300' : 'text-slate-300'}`}>{(k.kind === 'cancel' ? oldN : newN).map((n) => <div key={n}>{n}</div>)}</div>}
+        {k.notes && <div className="text-[0.85em] ps-3 italic text-yellow-300">“{k.notes}”</div>}
+        {k.printStatus === 'failed' && <button onClick={(e) => { e.stopPropagation(); reprint.mutate(k.id); }} className="mt-1 ms-3 min-h-[36px] px-3 rounded-lg bg-red-600 text-white text-[0.8em] font-semibold">{t('kitchen.printFailed')} · {t('kitchen.reprint')}</button>}
+      </div>);
   };
 
+  const Ticket = ({ g, finishedView }: { g: Group; finishedView?: boolean }) => {
+    const min = (now - g.created) / 60000, c = finishedView ? { bg: 'bg-slate-600', ring: 'ring-slate-500/40' } : tone(min);
+    const label = g.head.tableLabel ? `${t('kitchen.table')} ${g.head.tableLabel}` : `#${g.head.orderNumber}`;
+    const type = g.head.orderType ? t(`an.type.${g.head.orderType}`, { defaultValue: '' }) : '';
+    const fresh = !finishedView && now - g.created < 15000;
+    return (
+      <div className={`rounded-2xl overflow-hidden bg-slate-800 text-slate-100 shadow-lg ring-2 ${c.ring} ${fresh ? 'animate-pulse' : ''} ${finishedView ? 'opacity-70' : ''}`}>
+        <div className={`${c.bg} text-white px-3 py-2 flex items-center gap-2 select-none`}
+          onClick={() => { const t0 = Date.now(); if (t0 - (lastTap[g.key] || 0) < 450) { finishedView ? undoAll(g) : doneAll(g); lastTap[g.key] = 0; } else lastTap[g.key] = t0; }}>
+          <div className="min-w-0 flex-1"><div className="font-extrabold leading-none truncate" style={{ fontSize: '1.4em' }}>{label}</div>
+            <div className="text-[0.75em] opacity-90 mt-0.5 truncate">{[type, tab === 'all' ? stationName(g.printerId) : '', g.head.tableLabel ? `#${g.head.orderNumber}` : ''].filter(Boolean).join(' · ')}</div></div>
+          <div className="text-end"><div className={`font-mono font-extrabold tabular-nums leading-none ${!finishedView && min >= 12 ? 'animate-pulse' : ''}`} style={{ fontSize: '1.5em' }} dir="ltr">{finishedView ? stamp(new Date(g.created).toISOString(), lng).slice(-5) : mmss(now - g.created)}</div>
+            <div className="text-[0.7em] opacity-90" dir="ltr">{stamp(new Date(g.created).toISOString(), lng).slice(-5)}</div></div>
+        </div>
+        <div className="p-2 space-y-1.5">{g.lines.map((k) => <Line key={k.id} k={k} />)}</div>
+        <button onClick={() => (finishedView ? undoAll(g) : doneAll(g))} className={`w-full min-h-[48px] font-bold flex items-center justify-center gap-2 ${finishedView ? 'bg-slate-700 text-slate-200' : 'bg-white/10 hover:bg-white/20 text-emerald-300'}`}>
+          {finishedView ? <><Undo2 className="w-4 h-4" /> {t('kitchen.undo')}</> : <><Check className="w-5 h-5" strokeWidth={3} /> {t('kitchen.done')}</>}</button>
+      </div>);
+  };
+
+  const chipBase = 'min-h-[44px] px-4 rounded-xl font-bold whitespace-nowrap border-2 ';
   return (
-    <main className="p-4 space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{t('nav.kitchen')} <span className="text-base font-normal text-gray-400">({open.length})</span>
-        {open.length > 0 && <button type="button" disabled={clearAll.isPending} onClick={() => { if (window.confirm(t('kitchen.clearConfirm', { n: open.length }))) clearAll.mutate(); }} className="ms-4 align-middle min-h-[44px] px-4 rounded-xl border-2 border-red-500 text-red-600 dark:text-red-400 text-base font-bold disabled:opacity-50">{t('kitchen.clearAll')}</button>}
-      </h1>
+    <main className="min-h-[calc(100dvh-4rem)] bg-slate-900 text-slate-100 p-3 space-y-3" style={{ fontSize: `${scale}rem` }}>
+      <div className="flex items-center gap-3 flex-wrap" style={{ fontSize: '1rem' }}>
+        <h1 className="text-xl font-extrabold">{t('nav.kitchen')}</h1>
+        <span className="px-3 py-1 rounded-full bg-slate-700 font-bold tabular-nums">{tickets2.length}</span>
+        <span className="text-sm text-slate-400">{t('kitchen.avg')} <b className="text-slate-200 tabular-nums" dir="ltr">{avgAge} {t('kitchen.min')}</b></span>
+        <span className="ms-auto flex items-center gap-2">
+          <button type="button" className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-700 font-bold" onClick={() => bump(-0.1)}>A−</button>
+          <button type="button" className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-700 font-bold text-lg" onClick={() => bump(0.1)}>A+</button>
+          {open.length > 0 && <button type="button" disabled={clearAll.isPending} onClick={() => { if (window.confirm(t('kitchen.clearConfirm', { n: open.length }))) clearAll.mutate(); }} className="min-h-[44px] px-4 rounded-xl border-2 border-red-500 text-red-400 font-bold disabled:opacity-50">{t('kitchen.clearAll')}</button>}
+          <span className="font-mono text-2xl font-bold tabular-nums" dir="ltr">{clock}</span>
+        </span>
+      </div>
       {printers.length > 1 && (
-        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist">
+        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" style={{ fontSize: '1rem' }}>
           {[{ id: 'all', name: t('kitchen.all'), n: tickets.filter((x) => !x.doneAt).length }, ...printers.map((p) => ({ id: String(p.id), name: p.name, n: openCount(p.id) }))].map((x) => (
             <button key={x.id} role="tab" aria-selected={tab === x.id} {...once(() => pick(x.id))}
-              className={`min-h-[48px] px-5 rounded-xl font-bold whitespace-nowrap border-2 ${tab === x.id ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>
-              {x.name}{x.n > 0 && <span className={`ms-2 text-sm px-2 py-0.5 rounded-full ${tab === x.id ? 'bg-white/25' : 'bg-red-500 text-white'}`}>{x.n}</span>}
-            </button>
-          ))}
-        </div>
-      )}
+              className={chipBase + (tab === x.id ? 'bg-cyan-500 border-cyan-500 text-slate-900' : 'border-slate-600 text-slate-100')}>
+              {x.name}{x.n > 0 && <span className={`ms-2 text-sm px-2 py-0.5 rounded-full ${tab === x.id ? 'bg-black/20' : 'bg-red-500 text-white'}`}>{x.n}</span>}
+            </button>))}
+        </div>)}
       {groups.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('kitchen.allGroups')}>
+        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('kitchen.allGroups')} style={{ fontSize: '1rem' }}>
           {[{ id: 'all', name: t('kitchen.allGroups') }, ...groups].map((g) => (
             <button key={g.id} role="tab" aria-selected={grpOn === g.id} {...once(() => pickGrp(g.id))}
-              className={`min-h-[40px] px-4 rounded-full text-sm font-semibold whitespace-nowrap border ${grpOn === g.id ? 'bg-gray-800 dark:bg-gray-100 border-gray-800 dark:border-gray-100 text-white dark:text-gray-900' : 'border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200'}`}>{g.name}</button>
-          ))}
-        </div>
-      )}
-      {!open.length && <p className="text-center text-gray-400 py-16 text-lg">{t('kitchen.empty')}</p>}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{open.map((k) => <Card key={k.id} k={k} />)}</div>
+              className={`min-h-[40px] px-4 rounded-full text-sm font-semibold whitespace-nowrap border ${grpOn === g.id ? 'bg-slate-100 border-slate-100 text-slate-900' : 'border-slate-600 text-slate-200'}`}>{g.name}</button>))}
+        </div>)}
+      {!tickets2.length && <p className="text-center text-slate-500 py-20 text-2xl">{t('kitchen.empty')}</p>}
+      <div className="grid gap-3 items-start" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${Math.round(270 * scale)}px, 1fr))` }}>{tickets2.map((g) => <Ticket key={g.key} g={g} />)}</div>
+      {tickets2.length > 0 && <p className="text-center text-xs text-slate-500" style={{ fontSize: '0.75rem' }}>{t('kitchen.tapHint')}</p>}
+      {allDay.length > 0 && (
+        <div className="rounded-2xl bg-slate-800 p-3" style={{ fontSize: '1rem' }}>
+          <div className="text-xs font-bold text-slate-400 mb-2">{t('kitchen.allDay')}</div>
+          <div className="flex flex-wrap gap-2">{allDay.map(([n, q]) => <span key={n} className="px-3 py-1.5 rounded-xl bg-slate-700 font-semibold"><b className="text-cyan-300 tabular-nums">{q}×</b> {n}</span>)}</div>
+        </div>)}
       {finished.length > 0 && (
-        <>
-          <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400">{t('kitchen.recent')}</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{finished.map((k) => <Card key={k.id} k={k} />)}</div>
-        </>
-      )}
+        <div style={{ fontSize: '1rem' }}>
+          <button type="button" className="min-h-[44px] px-4 rounded-xl border border-slate-600 text-slate-300 text-sm font-semibold" onClick={() => setShowRecent(!showRecent)}>{showRecent ? t('kitchen.hideRecent') : t('kitchen.showRecent')} ({finished2.length})</button>
+          {showRecent && <div className="mt-3"><h2 className="text-sm font-semibold text-slate-400 mb-2">{t('kitchen.recent')}</h2>
+            <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>{finished2.map((g) => <Ticket key={g.key} g={g} finishedView />)}</div></div>}
+        </div>)}
     </main>
   );
 }

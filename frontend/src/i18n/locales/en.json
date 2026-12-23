@@ -554,7 +554,12 @@
     "clearAll": "Clear all",
     "clearConfirm": "Mark all {{n}} open bons as done?",
     "cleared": "Cleared",
-    "allGroups": "All groups"
+    "allGroups": "All groups",
+    "allDay": "All-day",
+    "avg": "Avg",
+    "showRecent": "Show finished",
+    "hideRecent": "Hide finished",
+    "tapHint": "Tap a line when it is ready · double-tap the header to finish the whole ticket"
   },
   "webImages": {
     "button": "From the web",
