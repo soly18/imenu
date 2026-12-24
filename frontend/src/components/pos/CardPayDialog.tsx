@@ -16,16 +16,16 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
   const { t } = useTranslation();
   const cur = t('common.currency');
   const q = useQuery({ queryKey: ['card-terminals'], queryFn: cardApi.list });
-  const [phase, setPhase] = useState<'pick' | 'wait' | 'result' | 'manual'>('pick');
+  const [phase, setPhase] = useState<'pick' | 'wait' | 'result' | 'manual' | 'keyed'>('pick');
   const [term, setTerm] = useState<CardTerminal | null>(null);
   const [res, setRes] = useState<CardResult | null>(null);
   const started = useRef(false);
   const total = Math.round((amount + tip) * 100) / 100;
   const terminals = (q.data ?? []).filter((x) => x.isActive);
 
-  const run = async (x: CardTerminal) => {
-    setTerm(x); setPhase('wait'); setRes(null);
-    try { setRes(await cardApi.charge({ terminalId: x.id, orderId, amount, tip })); }
+  const run = async (x: CardTerminal, keyed?: { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; phone?: string }, installments?: number) => {
+    setTerm(x); setPhase('wait'); setRes(null); if (!keyed) setWasKeyed(false);
+    try { setRes(await cardApi.charge({ terminalId: x.id, orderId, amount, tip, installments, keyed })); }
     catch (e: any) { const d = e?.response?.data; setRes(d?.status ? d : { id: 0, status: 'error', approved: false, amount: total, authCode: null, last4: null, brand: null, installments: 1, message: d?.message || t('card.error'), isTest: false, code: d?.code }); }
     setPhase('result');
   };
@@ -34,8 +34,15 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
     if (!q.data || started.current) return; started.current = true;
     const p = cardPrefs.get(), list = q.data.filter((x) => x.isActive);
     const def = list.find((x) => x.id === p.defaultId) ?? (list.length === 1 ? list[0] : null);
-    if (def && !(p.askWhenMany && list.length > 1)) run(def);
+    if (def && !(p.askWhenMany && list.length > 1)) { if (def.keyedOnly) { setTerm(def); setPhase('keyed'); } else run(def); }
   }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- card typed by hand (phone / delivery orders): goes straight to the processor, kept nowhere, cleared right after ----
+  const [kNum, setKNum] = useState(''), [kExp, setKExp] = useState(''), [kCvv, setKCvv] = useState(''), [kId, setKId] = useState(''), [kPhone, setKPhone] = useState(''), [kInst, setKInst] = useState(1), [wasKeyed, setWasKeyed] = useState(false);
+  const wipe = () => { setKNum(''); setKExp(''); setKCvv(''); setKId(''); setKPhone(''); };
+  const keyTerms = terminals.filter((x) => x.canKey);
+  const okKeyed = kNum.replace(/\D/g, '').length >= 12 && /^(0[1-9]|1[0-2])\d\d$/.test(kExp);
+  const submitKeyed = () => { const x = term && term.canKey ? term : keyTerms[0]; if (!x || !okKeyed) return; const k = { cardNumber: kNum, expMMYY: kExp, cvv: kCvv, holderId: kId, phone: kPhone }; wipe(); setWasKeyed(true); run(x, k, kInst); };
 
   // ---- manual entry (approval of a stand-alone terminal) ----
   const [last4, setLast4] = useState(''), [auth, setAuth] = useState(''), [brand, setBrand] = useState(''), [inst, setInst] = useState(1), [busy, setBusy] = useState(false);
@@ -56,7 +63,8 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
         {phase === 'pick' && (q.isLoading ? <p className="py-6 text-center text-gray-400">…</p> : <>
           <div className="text-sm font-semibold mb-2">{t('card.chooseTerminal')}</div>
           <div className="grid gap-2 mb-3">
-            {terminals.map((x) => <button key={x.id} type="button" className={`${chip(false)} text-start`} onClick={() => run(x)}>💳 {x.name}</button>)}
+            {terminals.filter((x) => !x.keyedOnly).map((x) => <button key={x.id} type="button" className={`${chip(false)} text-start`} onClick={() => run(x)}>💳 {x.name}</button>)}
+            {keyTerms.length > 0 && <button type="button" className={`${chip(false)} text-start`} onClick={() => { setTerm(keyTerms[0]); setPhase('keyed'); }}>⌨️ {t('card.keyed')}</button>}
             <button type="button" className={`${chip(false)} text-start`} onClick={() => setPhase('manual')}>{t('card.manual')}</button>
           </div>
           <button type="button" className="w-full min-h-[48px] rounded-xl bg-gray-100 dark:bg-gray-700 font-semibold" onClick={onCancel}>{t('common.cancel')}</button></>)}
@@ -75,10 +83,27 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
           </div>
           {res.approved ? <button type="button" className="w-full min-h-[56px] rounded-xl bg-green-600 text-white font-bold text-lg" onClick={() => onApproved(res)}>{t('card.confirm')}</button>
             : <div className="grid gap-2">
-              {term && res.code !== 'NOT_INTEGRATED' && <button type="button" className={chip(false)} onClick={() => run(term)}>🔄 {t('card.tryAgain')}</button>}
+              {term && res.code !== 'NOT_INTEGRATED' && <button type="button" className={chip(false)} onClick={() => (wasKeyed ? setPhase('keyed') : run(term))}>🔄 {t('card.tryAgain')}</button>}
               {terminals.length > 1 && <button type="button" className={chip(false)} onClick={() => setPhase('pick')}>💳 {t('card.chooseTerminal')}</button>}
+              {keyTerms.length > 0 && <button type="button" className={chip(false)} onClick={() => { setTerm(keyTerms[0]); setPhase('keyed'); }}>⌨️ {t('card.keyed')}</button>}
               <button type="button" className={chip(false)} onClick={() => setPhase('manual')}>{t('card.manual')}</button>
               <button type="button" className="min-h-[48px] rounded-xl bg-gray-100 dark:bg-gray-700 font-semibold" onClick={onCancel}>{t('common.cancel')}</button></div>}
+        </div>}
+
+        {phase === 'keyed' && <div className="space-y-3">
+          <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-xl p-2">{t('card.keyedWarn')}</p>
+          <div><div className="text-sm font-semibold mb-1">{t('card.cardNumber')}</div><NumInput integer inputMode="numeric" maxLength={19} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl tracking-wider text-center" value={kNum} onChange={(e) => setKNum(e.target.value.replace(/\D/g, '').slice(0, 19))} /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div><div className="text-sm font-semibold mb-1">{t('card.expiry')}</div><NumInput integer inputMode="numeric" maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kExp} onChange={(e) => setKExp(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
+            <div><div className="text-sm font-semibold mb-1">{t('card.cvv')}</div><NumInput integer inputMode="numeric" maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kCvv} onChange={(e) => setKCvv(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div><div className="text-sm font-semibold mb-1">{t('card.holderId')}</div><NumInput integer inputMode="numeric" className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kId} onChange={(e) => setKId(e.target.value.replace(/\D/g, '').slice(0, 12))} /></div>
+            <div><div className="text-sm font-semibold mb-1">{t('card.phone')}</div><NumInput phone className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kPhone} onChange={(e) => setKPhone(e.target.value.slice(0, 20))} /></div>
+          </div>
+          <div><div className="text-sm font-semibold mb-1">{t('card.installments')}</div><div className="flex flex-wrap gap-2">{[1, 2, 3, 6, 12].map((n) => <button key={n} type="button" className={chip(kInst === n)} onClick={() => setKInst(n)}>{n}</button>)}</div></div>
+          <div className="flex gap-2"><button type="button" disabled={!okKeyed} className="flex-1 min-h-[56px] rounded-xl bg-green-600 text-white font-bold disabled:opacity-40" onClick={submitKeyed}>{t('card.charge')} {cur}{total.toFixed(2)}</button>
+            <button type="button" className="min-h-[56px] px-5 rounded-xl bg-gray-100 dark:bg-gray-700 font-semibold" onClick={() => { wipe(); if (terminals.filter((x) => !x.keyedOnly).length || terminals.length > 1) setPhase('pick'); else onCancel(); }}>{t('card.back')}</button></div>
         </div>}
 
         {phase === 'manual' && <div className="space-y-3">

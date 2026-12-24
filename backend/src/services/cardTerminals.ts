@@ -11,11 +11,13 @@ import { runAgentJob, agentOnline } from './cardAgent';
  * No provider ever returns or stores a full card number, expiry or CVV — only last4, brand and the approval.
  */
 export interface Field { key: string; label: string; type: 'text' | 'number' | 'password' | 'select' | 'bool'; secret?: boolean; options?: string[]; default?: string | number | boolean; help?: string }
-export interface ChargeReq { amount: number; currency: string; orderId: number; installments: number; cfg: Record<string, any>; terminalRowId?: number; branchId?: number; cardPaymentId?: number }
+export interface ChargeReq { amount: number; currency: string; orderId: number; installments: number; cfg: Record<string, any>; keyed?: KeyedCard; terminalRowId?: number; branchId?: number; cardPaymentId?: number }
+/** Card typed by hand (phone / delivery orders). Lives only in memory for the one request: never stored, never logged, never returned. */
+export interface KeyedCard { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; customerName?: string; phone?: string }
 export interface ChargeRes { approved: boolean; txnId?: string; authCode?: string; last4?: string; brand?: string; installments?: number; message?: string; isTest?: boolean }
 export interface Provider {
   key: string; label: string; transport: 'network' | 'device' | 'agent' | 'none'; status: 'ready' | 'needs_integration'; description: string;
-  fields: Field[]; charge?: (r: ChargeReq) => Promise<ChargeRes>; test?: (cfg: Record<string, any>, terminalRowId?: number) => Promise<{ ok: boolean; message: string }>;
+  fields: Field[]; keyedCharge?: (r: ChargeReq) => Promise<ChargeRes>; charge?: (r: ChargeReq) => Promise<ChargeRes>; test?: (cfg: Record<string, any>, terminalRowId?: number) => Promise<{ ok: boolean; message: string }>;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -50,6 +52,51 @@ async function agentCharge({ amount, installments, cfg, orderId, terminalRowId, 
     payload: { device: agentDevice(cfg, providerKey), amountMinor: total, tipMinor: 0, currency: 'ILS', shvaTerminalId: String(cfg.shvaTerminalId || ''), invoice: String(orderId), localPaymentId: `cp${cardPaymentId}`,
       creditTerms: installments > 1 ? '8' : '1', installments: installments > 1 ? installments : 0, firstPaymentMinor: first, operation: '4', checkDouble: cfg.checkDouble !== false } });
   return { approved: !!r.approved, txnId: r.uid || undefined, authCode: r.authCode || undefined, last4: r.last4 || undefined, brand: r.brand || undefined, installments, message: r.message || r.authResult };
+}
+
+// ── Z-Credit (HTTPS gateway; pinpad or keyed card) ──────────────────────────────────────────────────────────────
+const ZC_BASE = () => (process.env.ZCREDIT_BASE_URL || 'https://pci.zcredit.co.il/ZCreditWS/api/Transaction/').replace(/\/?$/, '/');
+const ZC_BRANDS: Record<number, string> = { 0: 'PL', 1: 'Mastercard', 2: 'Visa', 3: 'Diners', 4: 'Amex', 5: 'Isracard', 6: 'JCB', 7: 'Discover', 8: 'Maestro' };
+export const luhnOk = (n: string) => { let sum = 0, alt = false; for (let i = n.length - 1; i >= 0; i--) { let d = n.charCodeAt(i) - 48; if (alt) { d *= 2; if (d > 9) d -= 9; } sum += d; alt = !alt; } return n.length >= 12 && n.length <= 19 && sum % 10 === 0; };
+async function zcPost(cfg: Record<string, any>, method: string, body: Record<string, any>, ms: number) {
+  if (!cfg.terminalNumber || !cfg.password) throw new Error('Set the Z-Credit terminal number and password in the terminal settings');
+  let res: Response;
+  try {
+    res = await fetch(ZC_BASE() + method, { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify({ TerminalNumber: String(cfg.terminalNumber), Password: String(cfg.password), ...body }), signal: AbortSignal.timeout(ms) });
+  } catch (e: any) {   // the message never contains the request (it may hold a card number)
+    throw Object.assign(new Error(e?.name === 'TimeoutError' ? 'UNKNOWN RESULT — no answer from Z-Credit. Check the terminal / Z-Credit before charging again' : 'Cannot reach Z-Credit'), { code: e?.name === 'TimeoutError' ? 'RESULT_UNKNOWN' : 'GATEWAY_UNREACHABLE' });
+  }
+  try { return await res.json() as any; } catch { throw new Error('Unreadable answer from Z-Credit (HTTP ' + res.status + ')'); }
+}
+function zcSplit(total: number, n: number) {   // the doc's formula: TransactionSum = (n-1)*OtherPaymentsSum + FirstPaymentSum
+  const cents = Math.round(total * 100), other = Math.floor(cents / n);
+  return { other: other / 100, first: (cents - (n - 1) * other) / 100 };
+}
+function zcResult(j: any, installments: number): ChargeRes {
+  const digits = String(j.CardNumber || '').replace(/\D/g, '');
+  const ok = !j.HasError && Number(j.ReturnCode) === 0 && !j.IsTelApprovalNeeded;
+  return { approved: ok, txnId: j.ReferenceNumber != null ? String(j.ReferenceNumber) : undefined, authCode: j.ApprovalNumber ? String(j.ApprovalNumber).trim() : undefined,
+    last4: digits.length >= 4 ? digits.slice(-4) : undefined, brand: ZC_BRANDS[Number(j.CardBrandCode)] || j.CardName || undefined, installments,
+    message: j.IsTelApprovalNeeded ? `Phone approval needed: ${j.ReturnMessage || ''}` : (j.ReturnMessage || (ok ? 'Approved' : `Declined (${j.ReturnCode})`)) };
+}
+async function zcCharge(r: ChargeReq, keyed: boolean): Promise<ChargeRes> {
+  const { cfg, amount, installments, cardPaymentId } = r; const n = Math.max(1, installments);
+  const base: Record<string, any> = { TransactionSum: Math.round(amount * 100) / 100, NumberOfPayments: String(n), TransactionType: '01', CurrencyType: '1', CreditType: n > 1 ? '8' : '1', J: '0',
+    ExtraData: `cp${cardPaymentId ?? ''} order${r.orderId}`, AuthNum: '' };
+  if (n > 1) { const sp = zcSplit(amount, n); base.FirstPaymentSum = sp.first; base.OtherPaymentsSum = sp.other; }
+  if (keyed) {
+    const k = r.keyed; if (!k) throw new Error('No card details');
+    const num = String(k.cardNumber || '').replace(/\D/g, ''), exp = String(k.expMMYY || '').replace(/\D/g, '');
+    if (!luhnOk(num)) throw Object.assign(new Error('The card number is not valid'), { code: 'BAD_CARD' });
+    if (!/^(0[1-9]|1[0-2])\d\d$/.test(exp)) throw Object.assign(new Error('The expiry date is not valid (MMYY)'), { code: 'BAD_CARD' });
+    Object.assign(base, { CardNumber: num, ExpDate_MMYY: exp, CVV: String(k.cvv || '').replace(/\D/g, '').slice(0, 4), HolderID: String(k.holderId || '').replace(/\D/g, '').slice(0, 12), IsCustomerPresent: 'false',
+      CustomerName: String(k.customerName || '').replace(/[^\p{L}\p{N} ]/gu, '').slice(0, 40), PhoneNumber: String(k.phone || '').replace(/[^\d+-]/g, '').slice(0, 20) });
+  } else {
+    if (!cfg.pinpadId) throw new Error('Set the pinpad ID in the terminal settings');
+    Object.assign(base, { CardNumber: 'PINPAD' + String(cfg.pinpadId).trim(), IsCustomerPresent: 'true' });
+  }
+  const j = await zcPost(cfg, 'CommitFullTransaction', base, Math.max(30, Number(cfg.timeout) || 120) * 1000);
+  return zcResult(j, n);
 }
 
 export const PROVIDERS: Provider[] = [
@@ -89,6 +136,19 @@ export const PROVIDERS: Provider[] = [
       { key: 'agentToken', label: 'Card program key (created with the Create key button)', type: 'password', secret: true }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }],
     charge: (r) => agentCharge(r, 'ady_tpe'),
     test: async (_cfg, id) => id && agentOnline(id) ? { ok: true, message: 'The card program on the restaurant PC is online' } : { ok: false, message: 'The card program on the restaurant PC has not contacted the server in the last minute' } },
+  { key: 'zcredit', label: 'Z-Credit (pinpad and keyed card, over the internet)', transport: 'network', status: 'ready',
+    description: 'Z-Credit gateway. A Z-Credit pinpad takes the card (nothing runs on a PC), or the card is typed in by hand for phone and delivery orders. The server talks to Z-Credit; works from every device. Keyed card details pass through to Z-Credit and are never stored or logged.',
+    fields: [{ key: 'terminalNumber', label: 'Z-Credit terminal number', type: 'text' }, { key: 'password', label: 'Z-Credit terminal password', type: 'password', secret: true },
+      { key: 'pinpadId', label: 'Pinpad ID (leave empty if you only key cards)', type: 'text' },
+      { key: 'allowKeyed', label: 'Allow typing the card number by hand (phone / delivery orders)', type: 'bool', default: false },
+      { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }],
+    charge: (r) => zcCharge(r, false), keyedCharge: (r) => zcCharge(r, true),
+    test: async (cfg) => {   // asks about a transaction that does not exist: the answer tells whether the credentials are accepted, without charging anything
+      try { const j = await zcPost(cfg, 'GetTransactionStatusByReferenceId', { ReferenceID: '1' }, 15000); const c = Number(j.ReturnCode);
+        if (c <= -1 && c >= -20) return { ok: false, message: `Z-Credit refused the credentials: ${j.ReturnMessage || c}` };
+        if (c === -96) return { ok: false, message: 'Z-Credit requires a TLS 1.2 connection' };
+        return { ok: true, message: 'Z-Credit accepted the terminal number and password' }; }
+      catch (e: any) { return { ok: false, message: String(e?.message || e) }; } } },
   { key: 'verifone_network', label: 'Verifone (V200c / P400 / VX820 … over the network)', transport: 'network', status: 'needs_integration',
     description: 'A Verifone terminal on the same network: the server sends the amount and waits for the answer.',
     fields: [...NET_COMMON, { key: 'protocol', label: 'Protocol', type: 'select', options: ['Verifone ECR', 'Shva / Ashrait', 'Other'] }],

@@ -16,7 +16,8 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute('SELECT * FROM card_terminals WHERE branch_id = ? ORDER BY sort_order, id', [req.user!.branchId]);
   const mgr = ['admin', 'manager'].includes(req.user!.role);
   res.json(rows.filter((r: any) => mgr || r.is_active).map((r: any) => mgr ? dto(r) : { id: r.id, name: r.name, provider: r.provider, isActive: !!r.is_active, transport: providerOf(r.provider)?.transport ?? 'none', config: {} })
-    .map((x: any) => ({ ...x, transport: providerOf(x.provider)?.transport ?? 'none', ready: providerOf(x.provider)?.status === 'ready' })));
+    .map((x: any) => ({ ...x, transport: providerOf(x.provider)?.transport ?? 'none', ready: providerOf(x.provider)?.status === 'ready',
+      ...(() => { const r = rows.find((y: any) => y.id === x.id); const c = parse(r?.config); const p = providerOf(r?.provider); return { canKey: !!p?.keyedCharge && c.allowKeyed === true, keyedOnly: !!p?.keyedCharge && c.allowKeyed === true && !c.pinpadId }; })() })));
 });
 
 router.post('/', authenticate, MGR, async (req: AuthRequest, res: Response) => {
@@ -89,13 +90,19 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
   const [ins]: any = await pool.execute('INSERT INTO card_payments (branch_id, order_id, terminal_id, provider, status, amount, installments, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [branchId, ord.id, row.id, p.key, 'pending', amount, inst, req.user!.employeeId]);
   const id = ins.insertId;
   try {
-    const out = await p.charge({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg: parse(row.config), terminalRowId: row.id, branchId, cardPaymentId: id });
+    const cfg = parse(row.config);
+    // keyed card (phone / delivery order): only for a terminal that allows it; the card details exist only inside this request and are dropped right after
+    let keyed: any = null;
+    if (b.keyed) { if (!p.keyedCharge || cfg.allowKeyed !== true) { throw Object.assign(new Error('Typing the card number is not allowed on this terminal'), { code: 'NOT_ALLOWED' }); } keyed = b.keyed; delete b.keyed; }
+    const out = await (keyed ? p.keyedCharge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, keyed, terminalRowId: row.id, branchId, cardPaymentId: id })
+      : p.charge({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, terminalRowId: row.id, branchId, cardPaymentId: id }));
+    keyed = null;
     await pool.execute('UPDATE card_payments SET status = ?, txn_id = ?, auth_code = ?, last4 = ?, brand = ?, installments = ?, message = ?, is_test = ? WHERE id = ?',
       [out.approved ? 'approved' : 'declined', out.txnId ?? null, out.authCode ?? null, /^\d{4}$/.test(out.last4 || '') ? out.last4 : null, out.brand ?? null, out.installments ?? inst, (out.message || '').slice(0, 250) || null, out.isTest ? 1 : 0, id]);
   } catch (e: any) {
     await pool.execute("UPDATE card_payments SET status = 'error', message = ? WHERE id = ?", [String(e?.message || e).slice(0, 250), id]);
     const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [id]);
-    return res.status(e?.code === 'NOT_INTEGRATED' ? 409 : 502).json({ code: e?.code || 'TERMINAL_ERROR', ...dtoCp(cp) });
+    return res.status(['NOT_INTEGRATED', 'NOT_ALLOWED'].includes(e?.code) ? 409 : e?.code === 'BAD_CARD' ? 400 : 502).json({ code: e?.code || 'TERMINAL_ERROR', ...dtoCp(cp) });
   }
   const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [id]);
   res.json(dtoCp(cp));

@@ -1822,6 +1822,14 @@
     "none": "No card terminals yet. Card payments are recorded without a terminal.",
     "secretKept": "Leave as is to keep the saved value",
     "noTerminalsNote": "Tap a terminal type below to set it up.",
-    "statusPending": "Not connected yet"
+    "statusPending": "Not connected yet",
+    "keyed": "Type the card number",
+    "cardNumber": "Card number",
+    "expiry": "Expiry (MMYY)",
+    "cvv": "CVV (3-4 digits)",
+    "holderId": "Holder ID (optional)",
+    "phone": "Phone (optional)",
+    "charge": "Charge",
+    "keyedWarn": "The card details go straight to the processor. They are not saved anywhere in iMenu25."
   }
 }
