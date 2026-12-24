@@ -61,6 +61,12 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
   const p = providerOf(row.provider);
   if (!p?.charge) return res.status(409).json({ code: p ? 'NOT_INTEGRATED' : 'BAD_REQUEST', message: p?.transport === 'device' ? 'This terminal is charged from the app on the terminal itself' : undefined });
   const inst = Math.max(1, Math.min(36, Number(b.installments) || 1));
+  // Never charge twice: an approved charge of this order that is not yet part of a payment is handed back as it is (lost answer, double tap, "try again"),
+  // and a charge still running on a terminal blocks a second one.
+  const [[done]]: any = await pool.execute("SELECT * FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'approved' AND payment_id IS NULL AND amount = ? AND created_at > NOW() - INTERVAL 30 MINUTE ORDER BY id DESC LIMIT 1", [ord.id, branchId, amount]);
+  if (done) return res.json(dtoCp(done));
+  const [[busy]]: any = await pool.execute("SELECT id FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 3 MINUTE LIMIT 1", [ord.id, branchId]);
+  if (busy) return res.status(409).json({ code: 'CHARGE_IN_PROGRESS', message: 'A card charge for this order is still running on the terminal' });
   const [ins]: any = await pool.execute('INSERT INTO card_payments (branch_id, order_id, terminal_id, provider, status, amount, installments, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [branchId, ord.id, row.id, p.key, 'pending', amount, inst, req.user!.employeeId]);
   const id = ins.insertId;
   try {

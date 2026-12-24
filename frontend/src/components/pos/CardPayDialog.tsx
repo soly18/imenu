@@ -48,7 +48,7 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-[80] flex items-center justify-center p-3" onClick={phase === 'wait' ? undefined : onCancel}>
+    <div className="fixed inset-0 bg-black/60 z-[80] flex items-center justify-center p-3" onClick={phase === 'pick' || phase === 'manual' || (phase === 'result' && !res?.approved) ? onCancel : undefined}>
       <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md p-5 max-h-[94dvh] overflow-y-auto text-gray-900 dark:text-gray-100" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-bold">💳 {t('card.title')}</h2>
         <div className="text-3xl font-extrabold text-brand-600 dark:text-brand-400 my-2" dir="ltr">{cur}{total.toFixed(2)}</div>
