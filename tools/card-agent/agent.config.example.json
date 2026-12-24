@@ -2,10 +2,5 @@
   "server": "https://pos.example.com",
   "terminalId": 1,
   "agentKey": "PASTE-THE-KEY-FROM-BACK-OFFICE",
-  "dllDir": "C:\\Program Files\\iMenu25Card",
-  "terminalIp": "10.0.0.92",
-  "terminalPort": 9600,
-  "shvaTerminalId": "",
-  "storageFile": "C:\\ProgramData\\iMenu25Card\\psdk.store",
-  "logLevel": 3
+  "dllDir": "C:\\Program Files\\iMenu25Card"
 }

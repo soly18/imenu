@@ -16,8 +16,8 @@ const path = require('path');
 const cfgFile = process.argv.find((a) => a.endsWith('.json')) || path.join(__dirname, 'agent.config.json');
 const MOCK = process.argv.includes('--mock');
 const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
-// { "server": "https://pos.example.com", "terminalId": 3, "agentKey": "…", "dllDir": "C:\\Program Files\\iMenu25Card", "terminalIp": "10.0.0.92", "terminalPort": 9600,
-//   "shvaTerminalId": "…", "storageFile": "C:\\ProgramData\\iMenu25Card\\psdk.store", "logLevel": 3 }
+// Only the server address, this terminal's number and key, and where the DLLs are. Everything about the terminal (Shva number, IP, port, device id …) is read from the
+// terminal's properties in iMenu25 — it arrives with every job.
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const kv = (text) => { const o = {}; for (const l of String(text).split(/\r?\n/)) { const i = l.indexOf('='); if (i > 0) o[l.slice(0, i)] = l.slice(i + 1); } return o; };
@@ -75,15 +75,22 @@ const waitEvent = async (match, ms) => {
 };
 const check = (code, what) => { if (code !== 0) throw new Error(`${what} failed (${code}) ${B.lastErrorText()}`); };
 
-async function connect(shva) {
-  if (ready) return;
+let connected = '';
+async function connect(dev) {
+  const shva = dev.shvaTerminalId; const sig = JSON.stringify([dev.connectionType, dev.ip, dev.port, dev.extra, shva]);
+  if (ready && sig === connected) return;
+  if (ready) { try { B.tearDown(); } catch { /* ignore */ } ready = false; }          // the settings changed: connect again with the new ones
   fs.mkdirSync(path.dirname(cfg.storageFile), { recursive: true });
   B.log(path.join(path.dirname(cfg.storageFile), 'psdk.log'), 5120, 3, cfg.logLevel ?? 3);   // WARN: debug logs hold card data
-  check(B.init(cfg.storageFile, `DEVICE_CONNECTION_TYPE_KEY=tcpip\nDEVICE_ADDRESS_KEY=${cfg.terminalIp}\n` + (cfg.terminalPort ? `DEVICE_PORT_KEY=${cfg.terminalPort}\n` : '')), 'Initialize');
+  const lines = [`DEVICE_CONNECTION_TYPE_KEY=${dev.connectionType || 'tcpip'}`];
+  if (dev.ip) lines.push(`DEVICE_ADDRESS_KEY=${dev.ip}`);
+  if (dev.port) lines.push(`DEVICE_PORT_KEY=${dev.port}`);
+  lines.push(...(dev.extra || []));
+  check(B.init(cfg.storageFile, lines.join('\n') + '\n'), 'Initialize');
   await waitEvent((e) => e.Kind === 'Status' && e.Type === 'STATUS_INITIALIZED', 30000);
   check(B.login(shva, null, null), 'Login');
   await waitEvent((e) => e.Type === 'LOGIN_COMPLETED', 20000);
-  ready = true;
+  ready = true; connected = sig;
 }
 const terminalData = (shva, type, extra) => JSON.stringify({ posPaymentRequestType: type, terminalId: shva, transactionDateTime: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), ...extra });
 
@@ -95,8 +102,8 @@ function resultOf(e) {
 }
 
 async function doSale(p) {
-  const shva = p.shvaTerminalId || cfg.shvaTerminalId;
-  await connect(shva);
+  const shva = p.device.shvaTerminalId;
+  await connect(p.device);
   check(B.startSession(p.invoice, p.currency || 'ILS', null), 'Start session');
   await waitEvent((e) => e.Type === 'SESSION_STARTED', 20000);
   try {
@@ -110,19 +117,23 @@ async function doSale(p) {
   } finally { try { B.endSession(); } catch { /* ignore */ } }
 }
 async function doVoid(p) {
-  const shva = p.shvaTerminalId || cfg.shvaTerminalId; await connect(shva);
+  const shva = p.device.shvaTerminalId; await connect(p.device);
   check(B.startSession(p.invoice || 'void', 'ILS', null), 'Start session'); await waitEvent((e) => e.Type === 'SESSION_STARTED', 20000);
   try {
     check(B.voidEx(0, 'ILS', terminalData(shva, '400', { originalTransactionUid: p.uid }), JSON.stringify({ reason: 'customer_cancelled' })), 'Void');
     const e = await waitEvent((x) => x.Kind === 'PaymentCompleted', 60000); const r = resultOf(e); r.approved = r.authResult === 'VOIDED' || r.approved; return r;
   } finally { try { B.endSession(); } catch { /* ignore */ } }
 }
-async function doQuery(p, id) {
-  const shva = p.shvaTerminalId || cfg.shvaTerminalId; await connect(shva);
-  check(B.query(id, shva, p.customerNote || null), 'Query'); const e = await waitEvent((x) => x.Kind === 'TransactionQuery' || x.Kind === 'Reconciliation', 60000);
+async function query(p, id, note) {
+  const shva = p.device.shvaTerminalId; await connect(p.device);
+  check(B.query(id, shva, note || null), 'Query'); const e = await waitEvent((x) => x.Kind === 'TransactionQuery' || x.Kind === 'Reconciliation', 90000);
   return { approved: String(e.Status || '0') === '0', message: e.Message || '' };
 }
-const HANDLERS = { sale: doSale, void: doVoid, lasttx: (p) => doQuery(p, 'getLastTransaction'), eod: (p) => doQuery(p, 'Deposit') };
+async function doSetup(p) {   // first time on a terminal: give it its device id in VHQ, then download the Shva parameters
+  const a = await query(p, 'SetVhqDeviceId', p.device.deviceId); if (!a.approved) return { ...a, message: 'Set device id: ' + a.message };
+  const b = await query(p, 'DownloadAshraitParameters'); return { ...b, message: b.approved ? 'Terminal prepared (device id set, Shva parameters downloaded)' : 'Download of parameters: ' + b.message };
+}
+const HANDLERS = { sale: doSale, void: doVoid, setup: doSetup, lasttx: (p) => query(p, 'getLastTransaction'), eod: (p) => query(p, 'Deposit') };
 
 // ───────────────────────── talking to the server ─────────────────────────
 const H = { 'x-agent-key': cfg.agentKey, 'content-type': 'application/json' };
@@ -133,6 +144,7 @@ async function api(method, url, body) {
 }
 (async () => {
   log(`iMenu25 card agent started${MOCK ? ' (MOCK terminal)' : ''}; terminal #${cfg.terminalId}`);
+  if (!cfg.storageFile) cfg.storageFile = path.join(process.env.ProgramData || __dirname, 'iMenu25Card', 'psdk.store');
   let busy = false;
   for (;;) {
     try {

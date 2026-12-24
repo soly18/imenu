@@ -59,13 +59,17 @@ export const PROVIDERS: Provider[] = [
     charge: notYet('PAX Android') },
   { key: 'verifone_psdk', label: 'Verifone VM100 / V-series — Shva (Ashrait) via the card program on the PC', transport: 'agent', status: 'ready',
     description: 'A Verifone terminal on the restaurant network. A small card program on a Windows PC in the restaurant (with Verifone\'s SDK) takes the charge from the server and runs it on the terminal. The card is read on the terminal; the app never sees a card number.',
-    fields: [{ key: 'shvaTerminalId', label: 'Shva terminal number (מספר מסוף שבא)', type: 'text' }, { key: 'terminalIp', label: 'Terminal IP address (used by the card program)', type: 'text' }, { key: 'terminalPort', label: 'Terminal port', type: 'number', default: 9600 },
+    fields: [{ key: 'shvaTerminalId', label: 'Shva terminal number (מספר מסוף שבא)', type: 'text' },
+      { key: 'connectionType', label: 'Connection to the terminal', type: 'select', options: ['tcpip', 'serial', 'bluetooth'], default: 'tcpip' },
+      { key: 'terminalIp', label: 'Terminal IP address', type: 'text', help: 'For tcpip' }, { key: 'terminalPort', label: 'Terminal port', type: 'number', default: 9600 },
+      { key: 'deviceId', label: 'Device ID (DID) in VHQ', type: 'text', help: 'Used once, by "Prepare terminal"' },
+      { key: 'extraConfig', label: 'Extra SDK settings (KEY=VALUE; KEY=VALUE)', type: 'text', help: 'Only if Verifone asks for more keys, e.g. DEVICE_PROTOCOL_KEY=…' },
       { key: 'agentToken', label: 'Card program key (created with the Create key button)', type: 'password', secret: true }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }],
     charge: async ({ amount, installments, cfg, orderId, terminalRowId, branchId, cardPaymentId }) => {
       if (!terminalRowId || !branchId) throw new Error('Terminal not identified');
       if (!cfg.shvaTerminalId) throw new Error('Set the Shva terminal number in the terminal settings');
       const r = await runAgentJob({ branchId, terminalId: terminalRowId, cardPaymentId, kind: 'sale', answerMs: Math.max(30, Number(cfg.timeout) || 120) * 1000,
-        payload: { amountMinor: Math.round(amount * 100), tipMinor: 0, currency: 'ILS', shvaTerminalId: String(cfg.shvaTerminalId), invoice: String(orderId), localPaymentId: `cp${cardPaymentId}`,
+        payload: { device: agentDevice(cfg), amountMinor: Math.round(amount * 100), tipMinor: 0, currency: 'ILS', shvaTerminalId: String(cfg.shvaTerminalId), invoice: String(orderId), localPaymentId: `cp${cardPaymentId}`,
           creditTerms: installments > 1 ? '8' : '1', installments: installments > 1 ? installments : 0, operation: '4' } });
       return { approved: !!r.approved, txnId: r.uid || undefined, authCode: r.authCode || undefined, last4: r.last4 || undefined, brand: r.brand || undefined, installments, message: r.message || r.authResult };
     },
@@ -82,6 +86,9 @@ export const PROVIDERS: Provider[] = [
     fields: [{ key: 'baseUrl', label: 'API address', type: 'text' }, { key: 'merchantId', label: 'Merchant / terminal name', type: 'text' }, { key: 'apiKey', label: 'API key / password', type: 'password', secret: true }],
     charge: notYet('Cloud gateway') },
 ];
+/** The terminal's connection settings, sent to the card program with every job — so they are kept in ONE place: the terminal's properties. */
+export const agentDevice = (cfg: Record<string, any>) => ({ connectionType: String(cfg.connectionType || 'tcpip'), ip: String(cfg.terminalIp || ''), port: Number(cfg.terminalPort) || 0,
+  extra: String(cfg.extraConfig || '').split(/[;\n]/).map((x) => x.trim()).filter((x) => /^[A-Z0-9_]+=/.test(x)), shvaTerminalId: String(cfg.shvaTerminalId || ''), deviceId: String(cfg.deviceId || '') });
 export const providerOf = (key: string) => PROVIDERS.find((p) => p.key === key);
 export const publicProviders = () => PROVIDERS.map(({ charge, test, ...p }) => ({ ...p, canTest: !!test }));
 
