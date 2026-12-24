@@ -56,7 +56,7 @@ function mockBridge() {
     abort() { return 0; }, respond() { return 0; }, log() { return 0; }, nextEventText() { return q.shift() || null; }, lastErrorText() { return ''; },
   };
 }
-const B = loadBridge();
+let _B; const B = new Proxy({}, { get: (_, k) => (_B || (_B = loadBridge()))[k] });   // the Verifone DLL is only loaded when a Verifone terminal needs it
 
 // ───────────────────────── talking to the terminal ─────────────────────────
 let ready = false;
@@ -133,7 +133,72 @@ async function doSetup(p) {   // first time on a terminal: give it its device id
   const a = await query(p, 'SetVhqDeviceId', p.device.deviceId); if (!a.approved) return { ...a, message: 'Set device id: ' + a.message };
   const b = await query(p, 'DownloadAshraitParameters'); return { ...b, message: b.approved ? 'Terminal prepared (device id set, Shva parameters downloaded)' : 'Download of parameters: ' + b.message };
 }
-const HANDLERS = { sale: doSale, void: doVoid, setup: doSetup, lasttx: (p) => query(p, 'getLastTransaction'), eod: (p) => query(p, 'Deposit') };
+
+// ───────────────────────── PAX / Adytech "TPE" (JSON-RPC over HTTPS, port 8443) ─────────────────────────
+// The terminal's own certificate is self-signed and the spec asks for encryption only, so it is not verified — but only for the IP the terminal's properties name.
+const https = require('https');
+let rpcId = 100;
+function rpc(dev, method, details, timeoutMs) {
+  const body = JSON.stringify({ id: ++rpcId, method, ...(details ? { details } : {}) });
+  return new Promise((resolve, reject) => {
+    const req = https.request({ host: dev.ip, port: dev.port || 8443, path: '/JTerminal', method: 'POST', rejectUnauthorized: false, timeout: timeoutMs || 15000,
+      headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
+      let d = ''; res.setEncoding('utf8'); res.on('data', (c) => (d += c));
+      res.on('end', () => { try { const j = JSON.parse(d); if (j.error) reject(Object.assign(new Error(`${j.error.message || 'error'} (${j.error.code})`), { rpcError: j.error })); else resolve(j.details || {}); } catch { reject(new Error('Unreadable answer from the terminal')); } });
+    });
+    req.on('timeout', () => req.destroy(Object.assign(new Error('No answer from the terminal'), { code: 'NOANSWER' })));
+    req.on('error', (e) => reject(Object.assign(e, { sent: true })));
+    req.end(body);
+  });
+}
+const ADY_BRANDS = { 0: 'PL', 1: 'Mastercard', 2: 'Visa', 3: 'Diners', 4: 'Amex', 5: 'Isracard', 6: 'JCB', 7: 'Discover', 8: 'Maestro' };
+function adyResult(d) {   // the full card number never leaves this function: only the last 4 digits go on
+  const digits = String(d.card_number || '').replace(/\D/g, '');
+  return { approved: Number(d.result_code) === 0, authResult: Number(d.result_code) === 0 ? 'AUTHORIZED' : 'DECLINED', uid: String(d.trans_TPE_id || ''), authCode: String(d.issuer_auth_num || d.acquirer_auth_num || d.auth_code_acquirer || ''),
+    last4: digits.length >= 4 ? digits.slice(-4) : '', brand: ADY_BRANDS[d.brand] || d.card_name || '', message: String(d.result_msg || '') };
+}
+const sleepMs = sleep;
+async function adySale(p) {
+  const dev = p.device, id = p.localPaymentId;
+  try { await rpc(dev, 'Reset_State'); } catch (e) { if (e.sent) throw new Error('Cannot reach the terminal at ' + dev.ip + ': ' + e.message); }
+  const det = { trans_POS_id: id, pos_id: dev.posId || undefined, amount: p.amountMinor, currency_code: 376, emv_trans_type: 1, credit_terms: Number(p.creditTerms || 1),
+    check_double_trans: p.checkDouble !== false, double_trans_check_period_sec: 120, card_reading_timeout_sec: 60, is_async: false, additional_info: 'inv' + p.invoice };
+  if (p.installments > 1) { det.num_payments = p.installments; det.first_payment = p.firstPaymentMinor; }
+  try { return adyResult(await rpc(dev, 'Perform_Transaction', det, ((p.waitSeconds || 150) + 20) * 1000)); }
+  catch (e) {
+    if (e.rpcError) return { approved: false, authResult: 'ERROR', message: e.message };          // the terminal refused the request: nothing was charged
+    // The answer got lost (network drop, timeout). The terminal may still have approved: ask it, by our own transaction id, before anyone retries.
+    log('answer lost, asking the terminal about', id);
+    for (let i = 0; i < 12; i++) {
+      await sleepMs(5000);
+      try {
+        const c = await rpc(dev, 'Is_POS_Trans_Completed', { trans_POS_ids: [id] });
+        const t = (c.transactions || [])[0];
+        if (t && t.is_completed) return adyResult(await rpc(dev, 'Get_POS_Trans_Details', { trans_POS_id: id }));
+        if (i >= 4 && t && !t.is_completed) return { approved: false, authResult: 'NOT_COMPLETED', message: 'The terminal did not complete the payment' };
+      } catch { /* terminal still unreachable: keep trying */ }
+    }
+    throw Object.assign(new Error('UNKNOWN RESULT — the terminal did not answer. Check the terminal before charging again'), { code: 'UNKNOWN' });
+  }
+}
+async function adyVoid(p) { const d = await rpc(p.device, 'Cancel_Transaction', { trans_POS_id: p.transPosId, pos_id: p.device.posId || undefined }, 90000); const r = adyResult(d); return { ...r, authResult: r.approved ? 'VOIDED' : r.authResult }; }
+async function adyEod(p) { const d = await rpc(p.device, 'Perform_Periodic_Update', null, 180000); return { approved: Number(d.result_code) === 0, message: String(d.result_msg || '') + (d.num_transactions_transmitted != null ? ` — ${d.num_transactions_transmitted} transactions sent` : '') }; }
+async function adyStatus(p) {
+  const st = await rpc(p.device, 'Get_Status'); const state = typeof st === 'string' ? st : String(st.tpe_status || JSON.stringify(st));
+  let info = ''; try { const t = await rpc(p.device, 'Get_TPE_Params'); info = ` — ${t.merchant_name || ''} terminal ${t.terminal_number || ''}${t.app_version ? ' v' + t.app_version : ''}`; } catch { /* optional */ }
+  return { approved: /ready/i.test(state), message: state + info };
+}
+async function adySetup(p) {   // the terminal must have its Shva terminal number established
+  const s = await adyStatus(p);
+  if (!/NotEstablished/i.test(s.message)) return { approved: true, message: 'Terminal is already set up — ' + s.message };
+  if (!p.device.shvaTerminalId) return { approved: false, message: 'Terminal not established: enter the Shva terminal number in the terminal settings' };
+  const d = await rpc(p.device, 'Establish_Terminal', { terminal_number: p.device.shvaTerminalId, is_auto_broadcast: true, auto_broadcast_hour: '03:00' }, 120000);
+  return { approved: Number(d.result_code) === 0, message: String(d.result_msg || 'Established') };
+}
+const ADY_HANDLERS = { sale: adySale, void: adyVoid, eod: adyEod, status: adyStatus, setup: adySetup };
+const PSDK_HANDLERS_NOTE = 'status';
+
+const HANDLERS = { sale: doSale, void: doVoid, setup: doSetup, lasttx: (p) => query(p, 'getLastTransaction'), eod: (p) => query(p, 'Deposit'), status: async (p) => { await connect(p.device); return { approved: true, message: 'Connected and logged in to the terminal' }; } };
 
 // ───────────────────────── talking to the server ─────────────────────────
 const H = { 'x-agent-key': cfg.agentKey, 'content-type': 'application/json' };
@@ -152,7 +217,7 @@ async function api(method, url, body) {
       if (job && !busy) {
         busy = true; log('job', job.id, job.kind);
         let out; let ok = true;
-        try { out = await (HANDLERS[job.kind] || (async () => { throw new Error('Unknown job ' + job.kind); }))(job.payload); }
+        try { out = await ((job.payload.device && job.payload.device.driver === 'ady' ? ADY_HANDLERS : HANDLERS)[job.kind] || (async () => { throw new Error('Unknown job ' + job.kind); }))(job.payload); }
         catch (e) { ok = false; out = { approved: false, message: String(e.message || e) }; ready = e.code === 'TIMEOUT' ? false : ready; }
         log('job', job.id, ok ? (out.approved ? 'approved' : 'not approved: ' + (out.authResult || out.message)) : 'error: ' + out.message);
         await api('POST', '/api/card-agent/result', { terminalId: cfg.terminalId, jobId: job.id, ok, result: out }); busy = false;

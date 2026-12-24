@@ -398,7 +398,7 @@ export const cardApi = {
   save: (id: number | null, d: { name: string; provider: string; config: Record<string, any>; isActive: boolean }) => (id ? api.put(`/card-terminals/${id}`, d) : api.post('/card-terminals', d)).then((r) => r.data),
   remove: (id: number) => api.delete(`/card-terminals/${id}`).then((r) => r.data),
   agentKey: (id: number) => api.post<{ terminalId: number; key: string }>(`/card-terminals/${id}/agent-key`).then((r) => r.data),
-  action: (id: number, action: 'setup' | 'eod') => api.post<{ ok: boolean; message: string }>(`/card-terminals/${id}/action`, { action }).then((r) => r.data).catch((e) => ({ ok: false, message: e?.response?.data?.message || e?.message || 'Error' })),
+  action: (id: number, action: 'setup' | 'eod' | 'status') => api.post<{ ok: boolean; message: string }>(`/card-terminals/${id}/action`, { action }).then((r) => r.data).catch((e) => ({ ok: false, message: e?.response?.data?.message || e?.message || 'Error' })),
   test: (id: number) => api.post<{ ok: boolean; message: string }>(`/card-terminals/${id}/test`).then((r) => r.data),
   charge: (b: { terminalId: number; orderId: number; amount: number; tip: number; installments?: number }) => api.post<CardResult>('/card-terminals/charge', b, { timeout: 200000 }).then((r) => r.data),
   record: (b: { orderId: number; amount: number; tip: number; last4: string; authCode: string; brand: string; installments: number; terminalId?: number | null }) => api.post<CardResult>('/card-terminals/record', b).then((r) => r.data),

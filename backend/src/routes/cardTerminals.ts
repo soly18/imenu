@@ -51,10 +51,10 @@ router.post('/:id/agent-key', authenticate, MGR, async (req: AuthRequest, res: R
 router.post('/:id/action', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const [[row]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
   const action = String(req.body?.action || '');
-  if (!row || providerOf(row.provider)?.transport !== 'agent' || !['setup', 'eod'].includes(action)) return res.status(400).json({ code: 'BAD_REQUEST' });
-  const cfg = parse(row.config); const dev = agentDevice(cfg);
-  if (!dev.shvaTerminalId || (action === 'setup' && !dev.deviceId)) return res.status(400).json({ code: 'MISSING_SETTINGS', message: action === 'setup' ? 'Fill the Shva terminal number and the Device ID first' : 'Fill the Shva terminal number first' });
-  try { const r = await runAgentJob({ branchId: req.user!.branchId, terminalId: row.id, kind: action, payload: { device: dev }, answerMs: 180_000 }); res.json({ ok: r.approved, message: r.message || '' }); }
+  if (!row || providerOf(row.provider)?.transport !== 'agent' || !['setup', 'eod', 'status'].includes(action)) return res.status(400).json({ code: 'BAD_REQUEST' });
+  const cfg = parse(row.config); const dev = agentDevice(cfg, row.provider);
+  if (row.provider === 'verifone_psdk' && (!dev.shvaTerminalId || (action === 'setup' && !dev.deviceId))) return res.status(400).json({ code: 'MISSING_SETTINGS', message: action === 'setup' ? 'Fill the Shva terminal number and the Device ID first' : 'Fill the Shva terminal number first' });
+  try { const r = await runAgentJob({ branchId: req.user!.branchId, terminalId: row.id, kind: action, payload: { device: dev, shvaTerminalId: dev.shvaTerminalId }, answerMs: 180_000 }); res.json({ ok: r.approved, message: r.message || '' }); }
   catch (e: any) { res.status(502).json({ ok: false, code: e?.code, message: String(e?.message || e) }); }
 });
 // does the terminal answer? (a network connection test; the simulator always answers)

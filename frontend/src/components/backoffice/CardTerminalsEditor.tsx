@@ -31,8 +31,8 @@ export default function CardTerminalsEditor() {
     catch { toast.error(t('common.error')); }
   };
   const test = async (x: CardTerminal) => { setTesting(x.id); try { const r = await cardApi.test(x.id); (r.ok ? toast.success : toast.error)(`${r.ok ? t('card.testOk') : t('card.testFail')} — ${r.message}`); } catch { toast.error(t('card.testFail')); } finally { setTesting(null); } };
-  const act = async (x: CardTerminal, a: 'setup' | 'eod') => {
-    if (!window.confirm(a === 'setup' ? t('card.setupConfirm', { defaultValue: 'Prepare the terminal (first time only): sets its device ID and downloads the Shva parameters. Continue?' }) : t('card.eodConfirm', { defaultValue: 'Run the end of day (deposit) on the terminal?' }))) return;
+  const act = async (x: CardTerminal, a: 'setup' | 'eod' | 'status') => {
+    if (a !== 'status' && !window.confirm(a === 'setup' ? t('card.setupConfirm', { defaultValue: 'Prepare the terminal (first time only): sets its device ID and downloads the Shva parameters. Continue?' }) : t('card.eodConfirm', { defaultValue: 'Run the end of day (deposit) on the terminal?' }))) return;
     setTesting(x.id); const r = await cardApi.action(x.id, a); setTesting(null); (r.ok ? toast.success : toast.error)(r.message || (r.ok ? 'OK' : t('common.error')), { duration: 6000 });
   };
   const remove = async (x: CardTerminal) => { if (!window.confirm(t('card.confirmDelete'))) return; await cardApi.remove(x.id); if (prefs.defaultId === x.id) setP({ ...prefs, defaultId: null }); qc.invalidateQueries({ queryKey: ['card-terminals'] }); };
@@ -62,7 +62,8 @@ export default function CardTerminalsEditor() {
               <div className="flex-1 min-w-[160px]"><div className="font-bold text-gray-900 dark:text-gray-100">{x.name}{!x.isActive && <span className="ms-2 text-xs text-gray-400">({t('common.inactive', { defaultValue: '—' })})</span>}</div>
                 <div className="text-xs text-gray-500 dark:text-gray-400">{prov(x.provider)?.label ?? x.provider}</div></div>
               <span className={`text-xs px-2 py-1 rounded-full ${x.ready ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{x.ready ? t('card.ready') : t('card.statusPending')}</span>
-              {x.transport === 'agent' && <><button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => act(x, 'setup')}>{t('card.prepare', { defaultValue: 'Prepare terminal' })}</button>
+              {x.transport === 'agent' && <><button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => act(x, 'status')}>{t('card.check', { defaultValue: 'Check terminal' })}</button>
+                <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => act(x, 'setup')}>{t('card.prepare', { defaultValue: 'Prepare terminal' })}</button>
                 <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => act(x, 'eod')}>{t('card.eod', { defaultValue: 'End of day' })}</button></>}
               {prov(x.provider)?.canTest && <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => test(x)}>{testing === x.id ? '…' : t('card.test')}</button>}
               <button type="button" className={chip(false)} onClick={() => setEdit({ id: x.id, provider: x.provider, name: x.name, isActive: x.isActive, config: x.config })}>✏️</button>

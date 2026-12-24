@@ -1,4 +1,4 @@
-# iMenu25 card agent (Verifone, Shva/Ashrait)
+# iMenu25 card agent (Verifone VM100 · PAX/Adytech)
 
 A small program for the Windows PC next to the card terminal. It takes card jobs from the iMenu server, runs them on the terminal and reports the result. The card is read on the terminal; this program never sees a card number.
 
@@ -9,3 +9,7 @@ A small program for the Windows PC next to the card terminal. It takes card jobs
 5. First time on a terminal: press **Prepare terminal** in its properties (sets the device ID in VHQ and downloads the Shva parameters). Without it payments are declined with "Terminal was not initialized". **End of day** runs the deposit.
 
 Log level stays at WARN: PSDK debug logs contain unmasked card data. The real-DLL part has not been run against a terminal yet; the server side and the job flow are tested with `--mock`.
+
+## PAX / Adytech terminals (no DLL, no 32-bit Node)
+Terminal type "PAX / Adytech terminal (Shva, ADY TPE)". The agent talks to the terminal directly with the TPE's JSON-RPC over HTTPS (`https://<terminal IP>:8443/JTerminal`): sale (`Perform_Transaction`), cancel, end of day (`Perform_Periodic_Update`), status, set-up (`Establish_Terminal`). If an answer is lost after a sale was sent, the agent asks the terminal about its own transaction id (`Is_POS_Trans_Completed`, `Get_POS_Trans_Details`) before reporting, so a retry cannot charge twice. Only the last 4 digits of the card number are ever passed on. Plain Node 18+ is enough (the Verifone DLL is loaded only for Verifone terminals).
+The approval number is taken from `issuer_auth_num` (fallback `acquirer_auth_num`); installments use credit_terms 8 with the first payment carrying the remainder — confirm both with Adytech on the first test terminal.

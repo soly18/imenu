@@ -38,6 +38,20 @@ const NET_COMMON: Field[] = [
 const netTest = async (cfg: Record<string, any>) => tcpCheck(String(cfg.host || ''), Number(cfg.port));
 const notYet = (name: string) => async (): Promise<ChargeRes> => { throw Object.assign(new Error(`${name}: the connection to this terminal is not added yet`), { code: 'NOT_INTEGRATED' }); };
 
+
+/** Charge through the card program on the restaurant PC (the terminal's own protocol is spoken there). */
+async function agentCharge({ amount, installments, cfg, orderId, terminalRowId, branchId, cardPaymentId }: ChargeReq, providerKey: string): Promise<ChargeRes> {
+  if (!terminalRowId || !branchId) throw new Error('Terminal not identified');
+  if (providerKey === 'verifone_psdk' && !cfg.shvaTerminalId) throw new Error('Set the Shva terminal number in the terminal settings');
+  if (providerKey === 'ady_tpe' && !cfg.terminalIp) throw new Error('Set the terminal IP address in the terminal settings');
+  const total = Math.round(amount * 100);
+  const first = installments > 1 ? total - (installments - 1) * Math.floor(total / installments) : 0;   // the first payment carries the remainder
+  const r = await runAgentJob({ branchId, terminalId: terminalRowId, cardPaymentId, kind: 'sale', answerMs: Math.max(30, Number(cfg.timeout) || 120) * 1000,
+    payload: { device: agentDevice(cfg, providerKey), amountMinor: total, tipMinor: 0, currency: 'ILS', shvaTerminalId: String(cfg.shvaTerminalId || ''), invoice: String(orderId), localPaymentId: `cp${cardPaymentId}`,
+      creditTerms: installments > 1 ? '8' : '1', installments: installments > 1 ? installments : 0, firstPaymentMinor: first, operation: '4', checkDouble: cfg.checkDouble !== false } });
+  return { approved: !!r.approved, txnId: r.uid || undefined, authCode: r.authCode || undefined, last4: r.last4 || undefined, brand: r.brand || undefined, installments, message: r.message || r.authResult };
+}
+
 export const PROVIDERS: Provider[] = [
   { key: 'manual', label: 'Manual — enter the approval by hand', transport: 'none', status: 'ready',
     description: 'The customer pays on a stand-alone terminal; the cashier types the approval details (last 4 digits, approval number, brand, installments). No card number is ever entered or stored.', fields: [] },
@@ -65,14 +79,15 @@ export const PROVIDERS: Provider[] = [
       { key: 'deviceId', label: 'Device ID (DID) in VHQ', type: 'text', help: 'Used once, by "Prepare terminal"' },
       { key: 'extraConfig', label: 'Extra SDK settings (KEY=VALUE; KEY=VALUE)', type: 'text', help: 'Only if Verifone asks for more keys, e.g. DEVICE_PROTOCOL_KEY=…' },
       { key: 'agentToken', label: 'Card program key (created with the Create key button)', type: 'password', secret: true }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }],
-    charge: async ({ amount, installments, cfg, orderId, terminalRowId, branchId, cardPaymentId }) => {
-      if (!terminalRowId || !branchId) throw new Error('Terminal not identified');
-      if (!cfg.shvaTerminalId) throw new Error('Set the Shva terminal number in the terminal settings');
-      const r = await runAgentJob({ branchId, terminalId: terminalRowId, cardPaymentId, kind: 'sale', answerMs: Math.max(30, Number(cfg.timeout) || 120) * 1000,
-        payload: { device: agentDevice(cfg), amountMinor: Math.round(amount * 100), tipMinor: 0, currency: 'ILS', shvaTerminalId: String(cfg.shvaTerminalId), invoice: String(orderId), localPaymentId: `cp${cardPaymentId}`,
-          creditTerms: installments > 1 ? '8' : '1', installments: installments > 1 ? installments : 0, operation: '4' } });
-      return { approved: !!r.approved, txnId: r.uid || undefined, authCode: r.authCode || undefined, last4: r.last4 || undefined, brand: r.brand || undefined, installments, message: r.message || r.authResult };
-    },
+    charge: (r) => agentCharge(r, 'verifone_psdk'),
+    test: async (_cfg, id) => id && agentOnline(id) ? { ok: true, message: 'The card program on the restaurant PC is online' } : { ok: false, message: 'The card program on the restaurant PC has not contacted the server in the last minute' } },
+  { key: 'ady_tpe', label: 'PAX / Adytech terminal (Shva, ADY TPE) via the card program on the PC', transport: 'agent', status: 'ready',
+    description: 'A PAX terminal running the Adytech payment application (JTerminal), reached over the restaurant network (HTTPS, port 8443). The card is read on the terminal; the app never sees a card number.',
+    fields: [{ key: 'terminalIp', label: 'Terminal IP address', type: 'text' }, { key: 'terminalPort', label: 'Terminal port', type: 'number', default: 8443 },
+      { key: 'shvaTerminalId', label: 'Shva terminal number (only for Prepare terminal)', type: 'text' }, { key: 'posId', label: 'POS id (when several tills share the terminal)', type: 'text' },
+      { key: 'checkDouble', label: 'Refuse the same card+amount twice within 2 minutes', type: 'bool', default: true },
+      { key: 'agentToken', label: 'Card program key (created with the Create key button)', type: 'password', secret: true }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }],
+    charge: (r) => agentCharge(r, 'ady_tpe'),
     test: async (_cfg, id) => id && agentOnline(id) ? { ok: true, message: 'The card program on the restaurant PC is online' } : { ok: false, message: 'The card program on the restaurant PC has not contacted the server in the last minute' } },
   { key: 'verifone_network', label: 'Verifone (V200c / P400 / VX820 … over the network)', transport: 'network', status: 'needs_integration',
     description: 'A Verifone terminal on the same network: the server sends the amount and waits for the answer.',
@@ -87,7 +102,7 @@ export const PROVIDERS: Provider[] = [
     charge: notYet('Cloud gateway') },
 ];
 /** The terminal's connection settings, sent to the card program with every job — so they are kept in ONE place: the terminal's properties. */
-export const agentDevice = (cfg: Record<string, any>) => ({ connectionType: String(cfg.connectionType || 'tcpip'), ip: String(cfg.terminalIp || ''), port: Number(cfg.terminalPort) || 0,
+export const agentDevice = (cfg: Record<string, any>, provider = 'verifone_psdk') => ({ driver: provider === 'ady_tpe' ? 'ady' : 'psdk', posId: String(cfg.posId || ''), connectionType: String(cfg.connectionType || 'tcpip'), ip: String(cfg.terminalIp || ''), port: Number(cfg.terminalPort) || 0,
   extra: String(cfg.extraConfig || '').split(/[;\n]/).map((x) => x.trim()).filter((x) => /^[A-Z0-9_]+=/.test(x)), shvaTerminalId: String(cfg.shvaTerminalId || ''), deviceId: String(cfg.deviceId || '') });
 export const providerOf = (key: string) => PROVIDERS.find((p) => p.key === key);
 export const publicProviders = () => PROVIDERS.map(({ charge, test, ...p }) => ({ ...p, canTest: !!test }));
