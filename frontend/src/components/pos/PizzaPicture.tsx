@@ -1,4 +1,26 @@
-import { useId, useMemo } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
+
+/**
+ * Real photos: drop PNG files (transparent background, top-down) into frontend/public/pizza and they are used automatically,
+ * the drawn versions below stay as the fallback for anything without a photo:
+ *   pizza/base.png                 the pizza without toppings (crust, sauce, cheese), square, the pizza touching the edges
+ *   pizza/toppings/<kind>.png      one piece of a topping, e.g. pepperoni.png, olives.png, mushrooms.png (square, centered)
+ * kinds: olives mushrooms onion pepperoni corn pepper tomato pineapple cheese basil anchovy jalapeno bacon
+ */
+const photoState = new Map<string, boolean | Promise<boolean>>();
+export function usePhoto(url: string): boolean {
+  const known = photoState.get(url);
+  const [ok, setOk] = useState<boolean>(known === true);
+  useEffect(() => {
+    let live = true;
+    let st = photoState.get(url);
+    if (st === undefined) { st = new Promise<boolean>((res) => { const im = new Image(); im.onload = () => res(im.naturalWidth > 0); im.onerror = () => res(false); im.src = url; }).then((v) => { photoState.set(url, v); return v; }); photoState.set(url, st); }
+    if (typeof st === 'boolean') setOk(st); else st.then((v) => { if (live) setOk(v); });
+    return () => { live = false; };
+  }, [url]);
+  return ok;
+}
+const BASE = import.meta.env.BASE_URL || '/';
 
 /**
  * The pizza as a picture, cut into n slices (slice 1 starts at 12 o'clock, clockwise). Every add-on is drawn as its own little pieces
@@ -12,6 +34,8 @@ const DOT = ['#c0392b', '#8e44ad', '#2e86c1', '#16a085', '#d68910', '#6c3483', '
 
 /** One piece of a topping, drawn around (0,0) — about 12 units wide, the pizza is 200 wide. Flat colours + layered shapes only (no defs), so it also works as a small icon. */
 export function Piece({ kind, color, image }: { kind: string | null; color: string; image?: string | null }) {
+  const photo = usePhoto(kind ? `${BASE}pizza/toppings/${kind}.png` : '');
+  if (kind && photo) return <image href={`${BASE}pizza/toppings/${kind}.png`} x="-8.5" y="-8.5" width="17" height="17" />;
   switch (kind) {
     case 'olives': return <g><circle r="5.2" fill="#1c1c1c" /><circle r="5.2" fill="none" stroke="#4a4a4a" strokeWidth=".7" /><circle r="2.2" fill="#d9c98a" /><circle r="2.2" fill="none" stroke="#8a7b45" strokeWidth=".5" /><path d="M-3.8,-2.6 A4.8,4.8 0 0 1 0.5,-4.8" stroke="#8a8a8a" strokeWidth=".9" fill="none" strokeLinecap="round" opacity=".7" /></g>;
     case 'mushrooms': return <g><path d="M-7,1.2 C-7,-5.6 7,-5.6 7,1.2 C4,2.8 -4,2.8 -7,1.2Z" fill="#cdb592" stroke="#8f7650" strokeWidth=".7" /><path d="M-5.5,0 C-4,-3.6 4,-3.6 5.5,0" stroke="#e8d8bb" strokeWidth="1.2" fill="none" strokeLinecap="round" /><path d="M-2.4,1.8 L-2,6 Q0,7.2 2,6 L2.4,1.8Z" fill="#ecdfc6" stroke="#8f7650" strokeWidth=".6" /></g>;
@@ -75,6 +99,7 @@ export default function PizzaPicture({ n, layers, selected, onToggle, className 
     const sauce = Array.from({ length: 16 }, () => { const ang = r() * 6.283; return { x: 86 * Math.cos(ang), y: 86 * Math.sin(ang), r: 2 + r() * 3 }; });
     return { bubbles, flour, melt, brown, sauce, crust: blobPath(105, 1.6, 7), cheese: blobPath(84, 3.2, 11), sauceP: blobPath(90, 1.8, 19) };
   }, []);
+  const basePhoto = usePhoto(`${BASE}pizza/base.png`);
   const partial = !!selected && selected.size > 0 && selected.size < n;
 
   return (
@@ -95,6 +120,7 @@ export default function PizzaPicture({ n, layers, selected, onToggle, className 
       <circle r="111" fill={`url(#pz-board${u})`} filter={`url(#pz-drop${u})`} />
       <circle r="111" fill="none" stroke="#6d4a28" strokeWidth="1" />
       {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M${-100 + i * 6},${-60 + i * 8} Q0,${-72 + i * 9} ${100 - i * 6},${-60 + i * 8}`} stroke="#6b4527" strokeWidth=".6" fill="none" opacity=".5" />)}
+      {basePhoto ? <image href={`${BASE}pizza/base.png`} x="-108" y="-108" width="216" height="216" /> : <>
       {/* dough: golden rim with a baked texture, puffy bubbles and a dusting of flour */}
       <path d={base.crust} fill={`url(#pz-crust${u})`} />
       <path d={base.crust} fill="#fff" filter={`url(#pz-tex${u})`} opacity=".9" />
@@ -112,6 +138,7 @@ export default function PizzaPicture({ n, layers, selected, onToggle, className 
         <path d={base.cheese} fill="#fff" filter={`url(#pz-tex${u})`} opacity=".5" />
       </g>
       <path d={base.cheese} fill="none" stroke="#d5a23d" strokeWidth="1.3" opacity=".7" />
+      </>}
       {/* the cuts */}
       {Array.from({ length: n }, (_, i) => <g key={i}><line x1="0" y1="0" x2={103 * Math.cos(a(i))} y2={103 * Math.sin(a(i))} stroke="#5e330c" strokeWidth="1.6" strokeLinecap="round" opacity=".55" /><line x1="0" y1="0" x2={103 * Math.cos(a(i))} y2={103 * Math.sin(a(i))} stroke="#fff3cf" strokeWidth=".5" strokeLinecap="round" opacity=".4" transform="translate(.6 .6)" /></g>)}
       <g filter={`url(#pz-shadow${u})`}>
