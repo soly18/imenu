@@ -1,0 +1,91 @@
+import { Router, Response } from 'express';
+import { pool } from '../db/connection';
+import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
+import { PROVIDERS, providerOf, publicProviders, maskConfig, mergeConfig } from '../services/cardTerminals';
+
+const router = Router();
+const MGR = requireRole('admin', 'manager');
+const parse = (s: any) => { try { return JSON.parse(s || '{}') || {}; } catch { return {}; } };
+const dto = (r: any) => ({ id: r.id, name: r.name, provider: r.provider, isActive: !!r.is_active, config: maskConfig(r.provider, parse(r.config)) });
+
+router.get('/providers', authenticate, MGR, (_req, res) => res.json(publicProviders()));
+
+// the terminals a cashier can pick (no settings, no secrets)
+router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute('SELECT * FROM card_terminals WHERE branch_id = ? ORDER BY sort_order, id', [req.user!.branchId]);
+  const mgr = ['admin', 'manager'].includes(req.user!.role);
+  res.json(rows.filter((r: any) => mgr || r.is_active).map((r: any) => mgr ? dto(r) : { id: r.id, name: r.name, provider: r.provider, isActive: !!r.is_active, transport: providerOf(r.provider)?.transport ?? 'none', config: {} })
+    .map((x: any) => ({ ...x, transport: providerOf(x.provider)?.transport ?? 'none', ready: providerOf(x.provider)?.status === 'ready' })));
+});
+
+router.post('/', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const b = req.body || {}; const p = providerOf(String(b.provider));
+  if (!p || !String(b.name || '').trim()) return res.status(400).json({ code: 'BAD_REQUEST' });
+  const cfg = mergeConfig(p.key, b.config || {}, {});
+  const [r]: any = await pool.execute('INSERT INTO card_terminals (branch_id, name, provider, config, is_active) VALUES (?, ?, ?, ?, ?)', [req.user!.branchId, String(b.name).trim().slice(0, 80), p.key, JSON.stringify(cfg), b.isActive === false ? 0 : 1]);
+  res.json({ id: r.insertId });
+});
+router.put('/:id', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const [[row]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!row) return res.status(404).json({ code: 'NOT_FOUND' });
+  const b = req.body || {}; const p = providerOf(String(b.provider || row.provider));
+  if (!p) return res.status(400).json({ code: 'BAD_REQUEST' });
+  const cfg = mergeConfig(p.key, b.config || {}, p.key === row.provider ? parse(row.config) : {});
+  await pool.execute('UPDATE card_terminals SET name = ?, provider = ?, config = ?, is_active = ? WHERE id = ?', [String(b.name ?? row.name).trim().slice(0, 80), p.key, JSON.stringify(cfg), b.isActive === false ? 0 : 1, row.id]);
+  res.json({ success: true });
+});
+router.delete('/:id', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  await pool.execute('DELETE FROM card_terminals WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  res.json({ success: true });
+});
+// does the terminal answer? (a network connection test; the simulator always answers)
+router.post('/:id/test', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const [[row]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!row) return res.status(404).json({ code: 'NOT_FOUND' });
+  const p = providerOf(row.provider);
+  if (!p?.test) return res.json({ ok: false, message: p?.transport === 'device' ? 'Tested from the terminal itself' : 'No test for this terminal type' });
+  res.json(await p.test(parse(row.config)));
+});
+
+// ── Charging ─────────────────────────────────────────────────────────────
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const dtoCp = (c: any) => ({ id: c.id, status: c.status, approved: c.status === 'approved', amount: Number(c.amount), authCode: c.auth_code, last4: c.last4, brand: c.brand, installments: c.installments, message: c.message, isTest: !!c.is_test });
+
+// POST /api/card-terminals/charge { terminalId, orderId, amount, tip?, installments? } — the terminal asks the customer for the card; waits for the answer.
+router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.body || {}; const branchId = req.user!.branchId;
+  const [[row]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ? AND branch_id = ? AND is_active = 1', [Number(b.terminalId), branchId]);
+  const [[ord]]: any = await pool.execute("SELECT id, total, status FROM orders WHERE id = ? AND branch_id = ? AND status IN ('open','sent')", [Number(b.orderId), branchId]);
+  const amount = r2(Number(b.amount) + (Number(b.tip) || 0));
+  if (!row || !ord || !(amount > 0) || amount > Number(ord.total) * 2 + 1000) return res.status(400).json({ code: 'BAD_REQUEST' });
+  const p = providerOf(row.provider);
+  if (!p?.charge) return res.status(409).json({ code: p ? 'NOT_INTEGRATED' : 'BAD_REQUEST', message: p?.transport === 'device' ? 'This terminal is charged from the app on the terminal itself' : undefined });
+  const inst = Math.max(1, Math.min(36, Number(b.installments) || 1));
+  const [ins]: any = await pool.execute('INSERT INTO card_payments (branch_id, order_id, terminal_id, provider, status, amount, installments, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [branchId, ord.id, row.id, p.key, 'pending', amount, inst, req.user!.employeeId]);
+  const id = ins.insertId;
+  try {
+    const out = await p.charge({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg: parse(row.config) });
+    await pool.execute('UPDATE card_payments SET status = ?, txn_id = ?, auth_code = ?, last4 = ?, brand = ?, installments = ?, message = ?, is_test = ? WHERE id = ?',
+      [out.approved ? 'approved' : 'declined', out.txnId ?? null, out.authCode ?? null, /^\d{4}$/.test(out.last4 || '') ? out.last4 : null, out.brand ?? null, out.installments ?? inst, (out.message || '').slice(0, 250) || null, out.isTest ? 1 : 0, id]);
+  } catch (e: any) {
+    await pool.execute("UPDATE card_payments SET status = 'error', message = ? WHERE id = ?", [String(e?.message || e).slice(0, 250), id]);
+    const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [id]);
+    return res.status(e?.code === 'NOT_INTEGRATED' ? 409 : 502).json({ code: e?.code || 'TERMINAL_ERROR', ...dtoCp(cp) });
+  }
+  const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [id]);
+  res.json(dtoCp(cp));
+});
+
+// POST /api/card-terminals/record — the cashier took the payment on a stand-alone terminal and enters the approval. Only last4 / approval / brand: never a full card number.
+router.post('/record', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.body || {}; const branchId = req.user!.branchId;
+  const [[ord]]: any = await pool.execute("SELECT id FROM orders WHERE id = ? AND branch_id = ? AND status IN ('open','sent')", [Number(b.orderId), branchId]);
+  const amount = r2(Number(b.amount) + (Number(b.tip) || 0));
+  const last4 = String(b.last4 || '').trim(), auth = String(b.authCode || '').trim().slice(0, 40);
+  if (!ord || !(amount > 0) || (last4 && !/^\d{4}$/.test(last4))) return res.status(400).json({ code: 'BAD_REQUEST' });
+  const [ins]: any = await pool.execute("INSERT INTO card_payments (branch_id, order_id, terminal_id, provider, status, amount, auth_code, last4, brand, installments, message, created_by) VALUES (?, ?, ?, 'manual', 'approved', ?, ?, ?, ?, ?, 'Entered by hand', ?)",
+    [branchId, ord.id, Number(b.terminalId) || null, amount, auth || null, last4 || null, String(b.brand || '').slice(0, 30) || null, Math.max(1, Math.min(36, Number(b.installments) || 1)), req.user!.employeeId]);
+  const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [ins.insertId]);
+  res.json(dtoCp(cp));
+});
+export default router;

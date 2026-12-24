@@ -615,6 +615,36 @@ async function upgrades(conn: any) {
     created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
     KEY ix_dm_doc (document_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  // Card (credit) payment terminals — PAX / Verifone / … — and every card payment made through them. Never stores a card number or CVV: only last4, brand, approval data.
+  await conn.execute(`CREATE TABLE IF NOT EXISTS card_terminals (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id   INT NOT NULL,
+    name        VARCHAR(80) NOT NULL,
+    provider    VARCHAR(40) NOT NULL,
+    config      TEXT NULL,
+    is_active   TINYINT(1) NOT NULL DEFAULT 1,
+    sort_order  INT NOT NULL DEFAULT 0
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS card_payments (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id    INT NOT NULL,
+    order_id     INT NOT NULL,
+    payment_id   INT NULL,
+    terminal_id  INT NULL,
+    provider     VARCHAR(40) NOT NULL,
+    status       ENUM('pending','approved','declined','cancelled','error') NOT NULL DEFAULT 'pending',
+    amount       DECIMAL(10,2) NOT NULL,
+    txn_id       VARCHAR(80) NULL,
+    auth_code    VARCHAR(40) NULL,
+    last4        CHAR(4) NULL,
+    brand        VARCHAR(30) NULL,
+    installments INT NOT NULL DEFAULT 1,
+    message      VARCHAR(255) NULL,
+    is_test      TINYINT(1) NOT NULL DEFAULT 0,
+    created_by   INT NULL,
+    created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_cp_order (order_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS ai_settings (
     branch_id INT NOT NULL PRIMARY KEY,
     is_on     TINYINT(1) NOT NULL DEFAULT 1,

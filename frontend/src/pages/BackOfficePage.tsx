@@ -6,11 +6,12 @@ import MenuEditor from '@/components/backoffice/MenuEditor';
 import CoursesSettings from '@/components/backoffice/CoursesSettings';
 import TipSettingsEditor from '@/components/backoffice/TipSettingsEditor';
 import PrintersEditor from '@/components/backoffice/PrintersEditor';
+import CardTerminalsEditor from '@/components/backoffice/CardTerminalsEditor';
 import DocumentsEditor from '@/components/backoffice/DocumentsEditor';
 import DiscountsEditor from '@/components/backoffice/DiscountsEditor';
 import EmployeesEditor from '@/components/backoffice/EmployeesEditor';
 import ChoiceGroupsEditor from '@/components/backoffice/ChoiceGroupsEditor';
-import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, FileText, Settings, type LucideIcon } from 'lucide-react';
+import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, CreditCard, FileText, Settings, type LucideIcon } from 'lucide-react';
 
 const SECTIONS: { key: string; icon: LucideIcon }[] = [
   { key: 'items',     icon: UtensilsCrossed },
@@ -22,6 +23,7 @@ const SECTIONS: { key: string; icon: LucideIcon }[] = [
   { key: 'reports',   icon: BarChart3 },
   { key: 'members',   icon: User },
   { key: 'printers',  icon: Printer },
+  { key: 'cardTerminals', icon: CreditCard },
   { key: 'documents', icon: FileText },
   { key: 'settings',  icon: Settings },
 ];
@@ -62,6 +64,7 @@ export default function BackOfficePage() {
         active === 'tables' ? <><div className="flex gap-2 mb-4">{(['plan', 'prices'] as const).map((k) => <button key={k} onClick={() => setTab(k)} className={`min-h-[44px] px-5 rounded-xl font-bold ${tab === k ? 'bg-brand-500 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-300 dark:border-gray-600'}`}>{k === 'plan' ? t('floor.tabPlan') : `🎱 ${t('floor.tabPrices')}`}</button>)}</div>{tab === 'plan' ? <FloorEditor /> : <SnookerPricelists />}</> :
         active === 'discounts' ? <DiscountsEditor /> :
         active === 'printers' ? <PrintersEditor /> :
+        active === 'cardTerminals' ? <CardTerminalsEditor /> :
         active === 'documents' ? <DocumentsEditor /> :
         active === 'settings' ? <><CoursesSettings /><TipSettingsEditor /></> :
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-8 text-center text-gray-400">

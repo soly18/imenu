@@ -13,7 +13,8 @@ import GeneralItemModal from '@/components/pos/GeneralItemModal';
 import WeightModal from '@/components/pos/WeightModal';
 import PriceModal from '@/components/pos/PriceModal';
 import NoteModal from '@/components/pos/NoteModal';
-import { taresApi } from '@/api';
+import { taresApi, cardApi } from '@/api';
+import CardPayDialog from '@/components/pos/CardPayDialog';
 import ScaleBar from '@/components/pos/ScaleBar';
 import { useAuthStore } from '@/store/authStore';
 import { snookerApi } from '@/api';
@@ -169,7 +170,7 @@ function CreditAsk({ ask, isManager, busy, onCancel, onApprove }: { ask: { balan
 }
 
 // ── Payment Modal ──────────────────────────────────────────────
-function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: any[]) => void; onClose: () => void }) {
+function PayModal({ total, orderId, onPay, onClose }: { total: number; orderId: number | null; onPay: (payments: any[]) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const [cash, setCash] = useState('');
   const { data: tipValues = [{ id: 0, type: 'percent' as const, value: 10 }, { id: 0, type: 'percent' as const, value: 12 }, { id: 0, type: 'percent' as const, value: 15 }] } = useQuery({ queryKey: ['tip-values'], queryFn: settingsApi.tipValues });
@@ -181,7 +182,12 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
   const tip = tipSel === null ? Math.max(0, parseFloat(tipCustom) || 0) : sel ? (sel[0] === 'percent' ? roundedTip(total, Number(sel[1]), step) : Number(sel[1])) : 0;
   const due = Math.round((total + tip) * 100) / 100;
   const change = cash ? Math.max(0, parseFloat(cash) - due) : 0;
-  const pay = (method: string) => onPay([{ method, amount: total, tip }]);
+  const { data: cardTerms } = useQuery({ queryKey: ['card-terminals'], queryFn: cardApi.list });
+  const [cardFlow, setCardFlow] = useState(false);
+  const pay = (method: string) => {
+    if (method === 'credit_card' && orderId && cardTerms?.some((x) => x.isActive)) { setCardFlow(true); return; }   // card terminals are set up: the card goes through the card flow
+    onPay([{ method, amount: total, tip }]);
+  };
   const [picking, setPicking] = useState(false);
   const openTab = () => { if (tip > 0) { toast.error(t('customers.tabFullOnly')); return; } setPicking(true); };
 
@@ -219,6 +225,7 @@ function PayModal({ total, onPay, onClose }: { total: number; onPay: (payments: 
             className="col-span-2 pos-btn bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 h-14"
           >📒 {t('payments.tab_client')}</button>
         </div>
+        {cardFlow && orderId && <CardPayDialog orderId={orderId} amount={total} tip={tip} onCancel={() => setCardFlow(false)} onApproved={(r) => { setCardFlow(false); onPay([{ method: 'credit_card', amount: total, tip, cardTxnId: r.id, reference: r.authCode || undefined }]); }} />}
         {picking && <CustomerPicker onClose={() => setPicking(false)} onPick={(customerId) => { setPicking(false); onPay([{ method: 'tab_client', amount: total, customerId }]); }} />}
         <div className="flex gap-2 mb-4">
           <NumInput
@@ -795,6 +802,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
       {/* Pay modal */}
       {showPay && (
         <PayModal
+          orderId={orderId}
           total={total}
           onPay={(payments) => payMutation.mutate({ payments })}
           onClose={() => setShowPay(false)}

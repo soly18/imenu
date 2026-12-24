@@ -681,11 +681,18 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
         return res.status(409).json({ code: cc.code, balance: (cc as any).balance, limit: (cc as any).limit });
       }
     }
+    // a card payment made through a terminal must really be approved, for this order and for this amount (the client cannot invent one)
     for (const p of payments) {
-      await conn.execute(
+      if (p.method !== 'credit_card' || !p.cardTxnId) continue;
+      const [[cp]]: any = await conn.execute("SELECT id, amount, status, payment_id AS paymentId FROM card_payments WHERE id = ? AND order_id = ? AND branch_id = ?", [Number(p.cardTxnId), req.params.id, branchId]);
+      if (!cp || cp.status !== 'approved' || cp.paymentId || Math.abs(Number(cp.amount) - (Number(p.amount) + (Number(p.tip) || 0))) > 0.009) { await conn.rollback(); return res.status(409).json({ code: 'CARD_NOT_APPROVED', error: 'The card payment is not approved for this amount' }); }
+    }
+    for (const p of payments) {
+      const [pr]: any = await conn.execute(
         `INSERT INTO payments (order_id, method, amount, tip, reference, processed_by, customer_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [req.params.id, p.method, round2(Number(p.amount)), round2(Number(p.tip) || 0), p.reference || null, req.user!.employeeId, p.method === 'tab_client' ? Number(p.customerId) : null]
       );
+      if (p.method === 'credit_card' && p.cardTxnId) await conn.execute('UPDATE card_payments SET payment_id = ? WHERE id = ?', [pr.insertId, Number(p.cardTxnId)]);
     }
     if (tab) chargeId = await chargeOnAccount(conn, { branchId, customerId: Number(tab.customerId), orderId: Number(req.params.id), amount: Number(tab.amount), employeeId: req.user!.employeeId });
     await conn.execute(`UPDATE orders SET status = 'paid', closed_at = NOW(), tip_total = ? WHERE id = ?`, [round2(tips), req.params.id]);
