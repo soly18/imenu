@@ -34,6 +34,7 @@ import devicePrintRoutes from './routes/devicePrint';
 import analyticsRoutes from './routes/analytics';
 import aiRoutes from './routes/ai';
 import cardTerminalRoutes from './routes/cardTerminals';
+import cardAgentRoutes from './routes/cardAgent';
 import { startReportMailer } from './services/reportMail';
 
 dotenv.config();
@@ -86,6 +87,7 @@ app.use('/api/device-print', devicePrintRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/card-terminals', cardTerminalRoutes);
+app.use('/api/card-agent', cardAgentRoutes);
 app.use('/api/print-preview', printPreviewRoutes);
 app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);

@@ -19,6 +19,8 @@ export default function CardTerminalsEditor() {
   const setP = (p: typeof prefs) => { setPrefs(p); cardPrefs.set(p); toast.success(t('card.saved')); };
   const [edit, setEdit] = useState<{ id: number | null; provider: string; name: string; isActive: boolean; config: Record<string, any> } | null>(null);
   const [testing, setTesting] = useState<number | null>(null);
+  const [newKey, setNewKey] = useState<{ terminalId: number; key: string } | null>(null);
+  const makeKey = async (id: number) => { if (!window.confirm(t('card.keyConfirm', { defaultValue: 'Create a new key? The card program on the restaurant PC must be given the new key.' }))) return; try { setNewKey(await cardApi.agentKey(id)); } catch { toast.error(t('common.error')); } };
   const prov = (k: string) => providers.data?.find((p) => p.key === k);
   const terminals = list.data ?? [];
 
@@ -71,6 +73,17 @@ export default function CardTerminalsEditor() {
         </div>
       </section>
 
+      {newKey && (
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-3" onClick={() => setNewKey(null)}>
+          <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-lg p-5 space-y-3 text-gray-900 dark:text-gray-100" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-bold">🔑 {t('card.createKey', { defaultValue: 'Create key' })}</h2>
+            <p className="text-sm text-amber-700 dark:text-amber-300">{t('card.keyOnce', { defaultValue: 'Shown only once. Put it in the card program settings on the restaurant PC (agent.config.json). Do not share it.' })}</p>
+            <div className="text-xs text-gray-500">terminalId</div><div className="font-mono text-lg" dir="ltr">{newKey.terminalId}</div>
+            <div className="text-xs text-gray-500">agentKey</div><div className="font-mono text-sm break-all bg-gray-100 dark:bg-gray-900 rounded-xl p-3 select-all" dir="ltr">{newKey.key}</div>
+            <button type="button" className="w-full min-h-[52px] rounded-xl bg-brand-500 text-white font-bold" onClick={() => setNewKey(null)}>OK</button>
+          </div>
+        </div>)}
+
       {edit && (() => {
         const p = prov(edit.provider); if (!p) return null;
         const set = (k: string, v: any) => setEdit({ ...edit, config: { ...edit.config, [k]: v } });
@@ -88,6 +101,7 @@ export default function CardTerminalsEditor() {
                     : f.type === 'number' ? <NumInput integer inputMode="numeric" className={inp} value={String(edit.config[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />
                     : <input className={inp} dir="ltr" type={f.type === 'password' ? 'password' : 'text'} autoComplete="off" value={edit.config[f.key] ?? ''} onChange={(e) => set(f.key, e.target.value)} />}
                   {f.secret && edit.id && <div className="text-xs text-gray-400 mt-1">{t('card.secretKept')}</div>}
+                  {f.key === 'agentToken' && (edit.id ? <button type="button" className={`${chip(false)} mt-2`} onClick={() => makeKey(edit.id!)}>🔑 {t('card.createKey', { defaultValue: 'Create key' })}</button> : <div className="text-xs text-gray-400 mt-1">{t('card.saveFirst', { defaultValue: 'Save the terminal first, then create the key.' })}</div>)}
                 </div>))}
               <label className="flex items-center gap-3 min-h-[44px] font-semibold"><input type="checkbox" className="w-6 h-6" checked={edit.isActive} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> {t('card.active')}</label>
               <div className="flex gap-2">

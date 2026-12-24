@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
+import { newAgentToken } from '../services/cardAgent';
 import { PROVIDERS, providerOf, publicProviders, maskConfig, mergeConfig } from '../services/cardTerminals';
 
 const router = Router();
@@ -38,13 +39,21 @@ router.delete('/:id', authenticate, MGR, async (req: AuthRequest, res: Response)
   await pool.execute('DELETE FROM card_terminals WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
   res.json({ success: true });
 });
+// a new key for the card program on the restaurant PC. Shown ONCE; the old key stops working at once.
+router.post('/:id/agent-key', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const [[row]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!row || providerOf(row.provider)?.transport !== 'agent') return res.status(404).json({ code: 'NOT_FOUND' });
+  const key = newAgentToken(); const cfg = parse(row.config); cfg.agentToken = key;
+  await pool.execute('UPDATE card_terminals SET config = ? WHERE id = ?', [JSON.stringify(cfg), row.id]);
+  res.json({ terminalId: row.id, key });
+});
 // does the terminal answer? (a network connection test; the simulator always answers)
 router.post('/:id/test', authenticate, MGR, async (req: AuthRequest, res: Response) => {
   const [[row]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
   if (!row) return res.status(404).json({ code: 'NOT_FOUND' });
   const p = providerOf(row.provider);
   if (!p?.test) return res.json({ ok: false, message: p?.transport === 'device' ? 'Tested from the terminal itself' : 'No test for this terminal type' });
-  res.json(await p.test(parse(row.config)));
+  res.json(await p.test(parse(row.config), row.id));
 });
 
 // ── Charging ─────────────────────────────────────────────────────────────
@@ -70,7 +79,7 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
   const [ins]: any = await pool.execute('INSERT INTO card_payments (branch_id, order_id, terminal_id, provider, status, amount, installments, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [branchId, ord.id, row.id, p.key, 'pending', amount, inst, req.user!.employeeId]);
   const id = ins.insertId;
   try {
-    const out = await p.charge({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg: parse(row.config) });
+    const out = await p.charge({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg: parse(row.config), terminalRowId: row.id, branchId, cardPaymentId: id });
     await pool.execute('UPDATE card_payments SET status = ?, txn_id = ?, auth_code = ?, last4 = ?, brand = ?, installments = ?, message = ?, is_test = ? WHERE id = ?',
       [out.approved ? 'approved' : 'declined', out.txnId ?? null, out.authCode ?? null, /^\d{4}$/.test(out.last4 || '') ? out.last4 : null, out.brand ?? null, out.installments ?? inst, (out.message || '').slice(0, 250) || null, out.isTest ? 1 : 0, id]);
   } catch (e: any) {

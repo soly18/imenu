@@ -389,7 +389,7 @@ export const aiApi = {
 
 // ── Card payment terminals ──────────────────────────────────────
 export interface CardField { key: string; label: string; type: 'text' | 'number' | 'password' | 'select' | 'bool'; secret?: boolean; options?: string[]; default?: string | number | boolean }
-export interface CardProvider { key: string; label: string; transport: 'network' | 'device' | 'none'; status: 'ready' | 'needs_integration'; description: string; fields: CardField[]; canTest: boolean }
+export interface CardProvider { key: string; label: string; transport: 'network' | 'device' | 'agent' | 'none'; status: 'ready' | 'needs_integration'; description: string; fields: CardField[]; canTest: boolean }
 export interface CardTerminal { id: number; name: string; provider: string; isActive: boolean; config: Record<string, any>; transport: string; ready: boolean }
 export interface CardResult { id: number; status: string; approved: boolean; amount: number; authCode: string | null; last4: string | null; brand: string | null; installments: number; message: string | null; isTest: boolean; code?: string }
 export const cardApi = {
@@ -397,6 +397,7 @@ export const cardApi = {
   list: () => api.get<CardTerminal[]>('/card-terminals').then((r) => r.data),
   save: (id: number | null, d: { name: string; provider: string; config: Record<string, any>; isActive: boolean }) => (id ? api.put(`/card-terminals/${id}`, d) : api.post('/card-terminals', d)).then((r) => r.data),
   remove: (id: number) => api.delete(`/card-terminals/${id}`).then((r) => r.data),
+  agentKey: (id: number) => api.post<{ terminalId: number; key: string }>(`/card-terminals/${id}/agent-key`).then((r) => r.data),
   test: (id: number) => api.post<{ ok: boolean; message: string }>(`/card-terminals/${id}/test`).then((r) => r.data),
   charge: (b: { terminalId: number; orderId: number; amount: number; tip: number; installments?: number }) => api.post<CardResult>('/card-terminals/charge', b, { timeout: 200000 }).then((r) => r.data),
   record: (b: { orderId: number; amount: number; tip: number; last4: string; authCode: string; brand: string; installments: number; terminalId?: number | null }) => api.post<CardResult>('/card-terminals/record', b).then((r) => r.data),

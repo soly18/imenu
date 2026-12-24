@@ -625,6 +625,20 @@ async function upgrades(conn: any) {
     is_active   TINYINT(1) NOT NULL DEFAULT 1,
     sort_order  INT NOT NULL DEFAULT 0
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS card_agent_jobs (
+    id           INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id    INT NOT NULL,
+    terminal_id  INT NOT NULL,
+    card_payment_id INT NULL,
+    kind         VARCHAR(20) NOT NULL,
+    payload      TEXT NOT NULL,
+    status       ENUM('queued','taken','done','failed','expired') NOT NULL DEFAULT 'queued',
+    result       TEXT NULL,
+    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    taken_at     DATETIME NULL,
+    done_at      DATETIME NULL,
+    INDEX idx_caj_terminal (terminal_id, status)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS card_payments (
     id           INT AUTO_INCREMENT PRIMARY KEY,
     branch_id    INT NOT NULL,

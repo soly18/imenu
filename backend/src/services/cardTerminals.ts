@@ -1,4 +1,5 @@
 import net from 'net';
+import { runAgentJob, agentOnline } from './cardAgent';
 
 /**
  * Card payment terminals. Every make of terminal is a PROVIDER: a settings form (fields) plus the code that talks to the device.
@@ -10,11 +11,11 @@ import net from 'net';
  * No provider ever returns or stores a full card number, expiry or CVV — only last4, brand and the approval.
  */
 export interface Field { key: string; label: string; type: 'text' | 'number' | 'password' | 'select' | 'bool'; secret?: boolean; options?: string[]; default?: string | number | boolean; help?: string }
-export interface ChargeReq { amount: number; currency: string; orderId: number; installments: number; cfg: Record<string, any> }
+export interface ChargeReq { amount: number; currency: string; orderId: number; installments: number; cfg: Record<string, any>; terminalRowId?: number; branchId?: number; cardPaymentId?: number }
 export interface ChargeRes { approved: boolean; txnId?: string; authCode?: string; last4?: string; brand?: string; installments?: number; message?: string; isTest?: boolean }
 export interface Provider {
-  key: string; label: string; transport: 'network' | 'device' | 'none'; status: 'ready' | 'needs_integration'; description: string;
-  fields: Field[]; charge?: (r: ChargeReq) => Promise<ChargeRes>; test?: (cfg: Record<string, any>) => Promise<{ ok: boolean; message: string }>;
+  key: string; label: string; transport: 'network' | 'device' | 'agent' | 'none'; status: 'ready' | 'needs_integration'; description: string;
+  fields: Field[]; charge?: (r: ChargeReq) => Promise<ChargeRes>; test?: (cfg: Record<string, any>, terminalRowId?: number) => Promise<{ ok: boolean; message: string }>;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -56,6 +57,19 @@ export const PROVIDERS: Provider[] = [
     fields: [{ key: 'acquirer', label: 'Acquirer / app', type: 'select', options: ['Pelecard', 'Tranzila', 'Cardcom', 'Max (Leumi Card)', 'Isracard', 'Other'] }, { key: 'appPackage', label: 'Acquirer app package name', type: 'text' },
       { key: 'terminalId', label: 'Terminal ID (מספר מסוף)', type: 'text' }, { key: 'merchantId', label: 'Merchant ID (מספר בית עסק)', type: 'text' }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 90 }],
     charge: notYet('PAX Android') },
+  { key: 'verifone_psdk', label: 'Verifone VM100 / V-series — Shva (Ashrait) via the card program on the PC', transport: 'agent', status: 'ready',
+    description: 'A Verifone terminal on the restaurant network. A small card program on a Windows PC in the restaurant (with Verifone\'s SDK) takes the charge from the server and runs it on the terminal. The card is read on the terminal; the app never sees a card number.',
+    fields: [{ key: 'shvaTerminalId', label: 'Shva terminal number (מספר מסוף שבא)', type: 'text' }, { key: 'terminalIp', label: 'Terminal IP address (used by the card program)', type: 'text' }, { key: 'terminalPort', label: 'Terminal port', type: 'number', default: 9600 },
+      { key: 'agentToken', label: 'Card program key (created with the Create key button)', type: 'password', secret: true }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }],
+    charge: async ({ amount, installments, cfg, orderId, terminalRowId, branchId, cardPaymentId }) => {
+      if (!terminalRowId || !branchId) throw new Error('Terminal not identified');
+      if (!cfg.shvaTerminalId) throw new Error('Set the Shva terminal number in the terminal settings');
+      const r = await runAgentJob({ branchId, terminalId: terminalRowId, cardPaymentId, kind: 'sale', answerMs: Math.max(30, Number(cfg.timeout) || 120) * 1000,
+        payload: { amountMinor: Math.round(amount * 100), tipMinor: 0, currency: 'ILS', shvaTerminalId: String(cfg.shvaTerminalId), invoice: String(orderId), localPaymentId: `cp${cardPaymentId}`,
+          creditTerms: installments > 1 ? '8' : '1', installments: installments > 1 ? installments : 0, operation: '4' } });
+      return { approved: !!r.approved, txnId: r.uid || undefined, authCode: r.authCode || undefined, last4: r.last4 || undefined, brand: r.brand || undefined, installments, message: r.message || r.authResult };
+    },
+    test: async (_cfg, id) => id && agentOnline(id) ? { ok: true, message: 'The card program on the restaurant PC is online' } : { ok: false, message: 'The card program on the restaurant PC has not contacted the server in the last minute' } },
   { key: 'verifone_network', label: 'Verifone (V200c / P400 / VX820 … over the network)', transport: 'network', status: 'needs_integration',
     description: 'A Verifone terminal on the same network: the server sends the amount and waits for the answer.',
     fields: [...NET_COMMON, { key: 'protocol', label: 'Protocol', type: 'select', options: ['Verifone ECR', 'Shva / Ashrait', 'Other'] }],
