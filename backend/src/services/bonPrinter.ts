@@ -167,13 +167,14 @@ export function renderBon(lines: BonLine[], widthDots = 576, tight = false): { w
 }
 
 /** ESC/POS: init, raster image in strips (GS v 0), feed and partial cut. */
-export function escposRaster(img: { width: number; height: number; bits: Buffer }, tight = false): Buffer {
+export function escposRaster(img: { width: number; height: number; bits: Buffer }, tight = false, noCut = false): Buffer {
   const bpr = img.width / 8, out: Buffer[] = [Buffer.from([0x1b, 0x40])];
   for (let r = 0; r < img.height; r += 128) {
     const rows = Math.min(128, img.height - r);
     out.push(Buffer.from([0x1d, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, rows & 255, rows >> 8]), img.bits.subarray(r * bpr, (r + rows) * bpr));
   }
   // the cutter sits a few cm behind the print head: push the last lines past it (blank dots, then line feeds) before cutting
+  if (tight && noCut) { out.push(Buffer.from([0x1b, 0x64, 0x02])); return Buffer.concat(out); }   // the next print (the invoice) follows on the same strip of paper
   if (tight) { out.push(Buffer.from([0x1b, 0x64, 0x01, 0x1d, 0x56, 0x42, 0x00])); return Buffer.concat(out); }   // slips: no extra blank paper, the printer feeds only what its cutter needs
   out.push(Buffer.from([0x1d, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, 96, 0]), Buffer.alloc(bpr * 96));
   out.push(Buffer.from([0x1b, 0x64, 0x06, 0x1d, 0x56, 0x42, 0x03]));

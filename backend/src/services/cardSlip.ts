@@ -124,8 +124,8 @@ export async function loadSlip(cardPaymentId: number, branchId: number, langIn?:
 }
 
 /** Prints the chosen copies on a network printer. */
-export async function printSlip(c: SlipCtx, branchId: number, printerId: number, copies: Copy[]): Promise<void> {
+export async function printSlip(c: SlipCtx, branchId: number, printerId: number, copies: Copy[], noCutAtEnd = false): Promise<void> {
   const [[p]]: any = await pool.execute("SELECT address, paper_dots FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network' AND is_active = 1", [printerId, branchId]);
   if (!p?.address) throw new Error('Choose a network printer');
-  for (const copy of copies) await sendToPrinter(p.address, escposRaster(renderBon(slipLines(c, copy), p.paper_dots || 576, true), true));
+  for (let i = 0; i < copies.length; i++) await sendToPrinter(p.address, escposRaster(renderBon(slipLines(c, copies[i]), p.paper_dots || 576, true), true, noCutAtEnd && i === copies.length - 1));
 }

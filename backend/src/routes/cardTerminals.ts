@@ -109,7 +109,7 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
       try {
         const printerId = await resolvePrinter(branchId, 'receipt', Number(b.tillId) || null);
         const c = printerId ? await loadSlip(id, branchId, b.lang) : null;
-        if (c && printerId) await printSlip(c, branchId, printerId, cfg.autoSlip === 'both' ? ['customer', 'merchant'] : ['customer']);
+        if (c && printerId) await printSlip(c, branchId, printerId, cfg.autoSlip === 'both' ? ['customer', 'merchant'] : ['customer'], true);
       } catch (e: any) { console.warn('card slip auto-print failed:', String(e?.message || e).slice(0, 120)); }
     }
   } catch (e: any) {

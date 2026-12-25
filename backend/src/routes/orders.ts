@@ -657,6 +657,17 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
     }
 
     if (tab) tab.amount = total;   // charged exactly what the order is (the client's figure may still carry the rounding)
+    // one approved card payment: the card was charged what the till showed (+ tip). If the till's order total differs from the stored one by a rounding, the card amount rules:
+    // the payment is recorded at the order total and the rest of what was charged is the tip, so a charged card always closes the order.
+    if (payments.length === 1 && payments[0].method === 'credit_card' && payments[0].cardTxnId) {
+      const p0 = payments[0];
+      const [[cp0]]: any = await conn.execute("SELECT amount, status, payment_id AS paymentId FROM card_payments WHERE id = ? AND order_id = ? AND branch_id = ?", [Number(p0.cardTxnId), req.params.id, branchId]);
+      if (cp0 && cp0.status === 'approved' && !cp0.paymentId) {
+        const charged = round2(Number(cp0.amount)), sent = round2(Number(p0.amount) + (Number(p0.tip) || 0));
+        if (Math.abs(charged - sent) <= 0.009 && Math.abs(Number(p0.amount) - total) <= 1 && charged >= total) { p0.amount = total; p0.tip = round2(charged - total); }
+        else if (Math.abs(charged - total) <= 0.009) { p0.amount = total; p0.tip = 0; }
+      }
+    }
     let paid = 0, tips = 0;
     for (const p of payments) {
       const amount = Number(p.amount);
@@ -671,6 +682,7 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
     }
     if (Math.abs(paid - total) > 0.009) {
       await conn.rollback();
+      console.warn('pay: payments do not add up', JSON.stringify({ order: req.params.id, total, paid, payments: payments.map((p: any) => ({ m: p.method, a: p.amount, t: p.tip })) }));
       return res.status(400).json({ error: 'Payments must add up to the order total', total });
     }
 

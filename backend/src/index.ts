@@ -94,7 +94,7 @@ app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/d',             publicDocRoutes);
-app.use('/s',             slipPublicRouter);
+app.use('/slip',          slipPublicRouter);   // not under /s: that path belongs to customer statements
 app.use('/pay',           payRouter);
 app.use('/s',             publicStatementRouter);
 
