@@ -4,6 +4,7 @@ import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { resolvePrinter, DOC_TYPES, REPORT_TYPES, PRINTABLE_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money, MARK } from '../services/documents';
 import { loadFtp, publishPage } from '../services/ftpPublish';
 import { payTokenOrder } from '../services/documents';
+import { orderSlips, printOrderSlips } from '../services/cardSlip';
 import { loadSettings, loadMail, sendEmail, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
 const router = Router();
@@ -158,13 +159,19 @@ router.post('/:id(\\d+)/print', authenticate, async (req: AuthRequest, res: Resp
   const [[st]]: any = await pool.execute('SELECT copies FROM document_settings WHERE branch_id = ? AND doc_type = ?', [b, d.doc_type]);
   const printerId = Number(req.body?.printerId) || await resolvePrinter(b, d.doc_type, Number(req.body?.terminalId) || null);
   if (!printerId) return res.status(400).json({ code: 'NO_PRINTER' });
-  try { await printDocument(Number(req.params.id), b, printerId, Number(req.body?.copies) || st?.copies || 1); return res.json({ success: true }); }
+  try {
+    await printDocument(Number(req.params.id), b, printerId, Number(req.body?.copies) || st?.copies || 1);
+    // a copy of the invoice goes out with the credit slip(s) of the same order
+    const [[od]]: any = await pool.execute('SELECT order_id AS orderId, lang FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
+    if (od?.orderId) await printOrderSlips(Number(od.orderId), b, printerId, od.lang);
+    return res.json({ success: true });
+  }
   catch (e: any) { return res.status(502).json({ code: 'PRINT_FAILED', message: String(e.message || e) }); }
 });
 
 router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Response) => {
   const b = req.user!.branchId, ch: Channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
-  const [[d]]: any = await pool.execute('SELECT id, doc_type, seq, total, token, lang, snapshot FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
+  const [[d]]: any = await pool.execute('SELECT id, doc_type, seq, total, token, lang, snapshot, order_id AS orderId FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
   if (!d) return res.status(404).json({ code: 'NOT_FOUND' });
   const ph = normalizePhone(String(req.body?.phone || '')); if (!ph) return res.status(400).json({ code: 'BAD_PHONE' });
   const s = await loadSettings(b);
@@ -187,7 +194,10 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
   } else if (base) link = `${base.replace(/\/+$/, '')}/d/${d.token}`;
   const markName = MARK[langOf(d.lang)][mark];
   const text = link ? `${snap.business.name}\n${docName(langOf(d.lang), d.doc_type)} ${d.seq} · ₪${money(Number(d.total))} · ${markName}\n${link}` : `${docSummary(snap)}\n${markName}`;
-  const r = await sendMessage(b, ch, ph.local, text, link);
+  // the credit slip(s) of the same order travel with it
+  let slipLinks = '';
+  if (link && base && d.orderId) { try { slipLinks = (await orderSlips(Number(d.orderId), b)).filter((x) => x.token).map((x) => `\n${base.replace(/\/+$/, '')}/slip/${x.token}`).join(''); } catch { /* the document still goes */ } }
+  const r = await sendMessage(b, ch, ph.local, text + slipLinks, link);
   if (!r.ok) await giveBack();
   await pool.execute('INSERT INTO document_messages (document_id, channel, phone, status, response) VALUES (?,?,?,?,?)', [d.id, ch, ph.local, r.ok ? 'sent' : 'failed', r.response.slice(0, 500)]);
   if (r.ok) await pool.execute('UPDATE documents SET customer_phone = COALESCE(customer_phone, ?) WHERE id = ?', [ph.local, d.id]);

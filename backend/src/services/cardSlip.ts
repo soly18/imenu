@@ -129,3 +129,16 @@ export async function printSlip(c: SlipCtx, branchId: number, printerId: number,
   if (!p?.address) throw new Error('Choose a network printer');
   for (let i = 0; i < copies.length; i++) await sendToPrinter(p.address, escposRaster(renderBon(slipLines(c, copies[i]), p.paper_dots || 576, true), true, noCutAtEnd && i === copies.length - 1));
 }
+
+/** The approved card payments of an order (the credit slips that belong with its invoice). */
+export async function orderSlips(orderId: number, branchId: number): Promise<{ id: number; token: string | null }[]> {
+  const [rows]: any = await pool.execute("SELECT id, slip_token AS token FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'approved' AND payment_id IS NOT NULL ORDER BY id", [orderId, branchId]);
+  return rows;
+}
+/** Prints the customer copy of every credit slip of the order, right after its document. A slip problem never fails the document. */
+export async function printOrderSlips(orderId: number, branchId: number, printerId: number, lang?: any): Promise<void> {
+  for (const r of await orderSlips(orderId, branchId)) {
+    try { const c = await loadSlip(r.id, branchId, lang); if (c) await printSlip(c, branchId, printerId, ['customer']); }
+    catch (e: any) { console.warn('order slip print failed:', String(e?.message || e).slice(0, 120)); }
+  }
+}
