@@ -4,7 +4,7 @@ import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { resolvePrinter, DOC_TYPES, REPORT_TYPES, PRINTABLE_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money, MARK } from '../services/documents';
 import { loadFtp, publishPage } from '../services/ftpPublish';
 import { payTokenOrder } from '../services/documents';
-import { orderSlips, printOrderSlips } from '../services/cardSlip';
+import { orderSlips, printOrderSlips, loadSlip, slipLink } from '../services/cardSlip';
 import { loadSettings, loadMail, sendEmail, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
 const router = Router();
@@ -196,7 +196,7 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
   const text = link ? `${snap.business.name}\n${docName(langOf(d.lang), d.doc_type)} ${d.seq} · ₪${money(Number(d.total))} · ${markName}\n${link}` : `${docSummary(snap)}\n${markName}`;
   // the credit slip(s) of the same order travel with it
   let slipLinks = '';
-  if (link && base && d.orderId) { try { slipLinks = (await orderSlips(Number(d.orderId), b)).filter((x) => x.token).map((x) => `\n${base.replace(/\/+$/, '')}/slip/${x.token}`).join(''); } catch { /* the document still goes */ } }
+  if (link && d.orderId) { try { for (const x of await orderSlips(Number(d.orderId), b)) { const c = await loadSlip(x.id, b, d.lang); const l = c ? await slipLink(c, b, base) : ''; if (l) slipLinks += `\n${l}`; } } catch { /* the document still goes */ } }
   const r = await sendMessage(b, ch, ph.local, text + slipLinks, link);
   if (!r.ok) await giveBack();
   await pool.execute('INSERT INTO document_messages (document_id, channel, phone, status, response) VALUES (?,?,?,?,?)', [d.id, ch, ph.local, r.ok ? 'sent' : 'failed', r.response.slice(0, 500)]);

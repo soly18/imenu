@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { newAgentToken, runAgentJob } from '../services/cardAgent';
-import { sanitizeSlip, newSlipToken, loadSlip, printSlip, slipHtml, slipText, Copy } from '../services/cardSlip';
+import { slipLink, sanitizeSlip, newSlipToken, loadSlip, printSlip, slipHtml, slipText, Copy } from '../services/cardSlip';
 import { resolvePrinter, langOf } from '../services/documents';
 import { loadSettings, sendMessage, normalizePhone, Channel } from '../services/messaging';
 import { agentDevice, PROVIDERS, providerOf, publicProviders, maskConfig, mergeConfig } from '../services/cardTerminals';
@@ -136,7 +136,7 @@ router.post('/payments/:id(\\d+)/slip/send', authenticate, async (req: AuthReque
   if (!c || c.status !== 'approved') return res.status(404).json({ code: 'NOT_FOUND' });
   const ph = normalizePhone(String(req.body?.phone || '')); if (!ph) return res.status(400).json({ code: 'BAD_PHONE' });
   const s = await loadSettings(b), base = s.publicUrl || process.env.PUBLIC_URL || '';
-  let link = ''; if (base && c.token) link = `${base.replace(/\/+$/, '')}/slip/${c.token}`;
+  const link = await slipLink(c, b, base);
   const text = link ? `${c.business.name}\n₪${c.cp.amount.toFixed(2)}\n${link}` : slipText(c);
   const r = await sendMessage(b, ch, ph.local, text, link);
   return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });

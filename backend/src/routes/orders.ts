@@ -1,4 +1,5 @@
 import { printBill, payToken, resolvePrinter, langOf as billLang } from '../services/documents';
+import { printOrderSlips } from '../services/cardSlip';
 import { loadSettings as loadMsgSettings } from '../services/messaging';
 import { cleanCourse } from '../services/courses';
 import { sliceFee, normalizeSlices, parseSlices } from '../services/pizza';
@@ -532,6 +533,7 @@ router.post('/:id/bill', authenticate, async (req: AuthRequest, res: Response) =
   const base = ((await loadMsgSettings(branchId)).publicUrl || process.env.PUBLIC_URL || '').replace(/\/+$/, '');
   try {
     await printBill(Number(req.params.id), branchId, pid, billLang(req.body?.lang), base ? `${base}/pay/${payToken(Number(req.params.id))}` : null);
+    await printOrderSlips(Number(req.params.id), branchId, pid, req.body?.lang);   // a reprinted bill of a paid order goes out with its credit slip(s)
     const [[pn]]: any = await pool.execute('SELECT name FROM printers WHERE id = ?', [pid]);
     return res.json({ success: true, printer: pn?.name ?? null });
   } catch (e: any) { return res.status(502).json({ code: 'PRINT_FAILED', error: String(e.message || e) }); }

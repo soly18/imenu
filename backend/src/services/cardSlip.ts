@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { pool } from '../db/connection';
+import { loadFtp, publishPage } from './ftpPublish';
 import { renderBon, escposRaster, sendToPrinter, BonLine } from './bonPrinter';
 import { langOf, Lang, dateText } from './documents';
 
@@ -141,4 +142,11 @@ export async function printOrderSlips(orderId: number, branchId: number, printer
     try { const c = await loadSlip(r.id, branchId, lang); if (c) await printSlip(c, branchId, printerId, ['customer']); }
     catch (e: any) { console.warn('order slip print failed:', String(e?.message || e).slice(0, 120)); }
   }
+}
+
+/** The link a customer gets for a slip: with FTP publishing on, the page goes to the website folder (like invoices do) and that address is used; otherwise the app's own /slip page. */
+export async function slipLink(c: { token: string | null } & SlipCtx, branchId: number, base: string): Promise<string> {
+  if (!c.token) return '';
+  if ((await loadFtp(branchId)).ftpOn) { const up = await publishPage(branchId, `slip-${c.token}.html`, slipHtml(c)); return up.ok ? up.url! : ''; }
+  return base ? `${base.replace(/\/+$/, '')}/slip/${c.token}` : '';
 }
