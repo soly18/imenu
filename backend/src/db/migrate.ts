@@ -540,6 +540,7 @@ async function upgrades(conn: any) {
     ['menu_items', 'pizza_slices', 'INT NULL'], ['menu_items', 'pizza_pricing', "VARCHAR(12) NOT NULL DEFAULT 'proportional'"],
     ['choice_options', 'price_half', 'DECIMAL(8,2) NULL'], ['choice_options', 'price_quarter', 'DECIMAL(8,2) NULL'], ['choice_options', 'topping', 'VARCHAR(30) NULL'],
     ['order_item_choices', 'slices', 'VARCHAR(80) NULL'], ['order_item_choices', 'slice_total', 'INT NULL'],
+    ['card_payments', 'slip', 'MEDIUMTEXT NULL'], ['card_payments', 'slip_token', 'CHAR(32) NULL'],
   ] as [string, string, string][]) {
     if (!(await columnExists(conn, t, col))) { await conn.execute(`ALTER TABLE ${t} ADD COLUMN ${col} ${def}`); console.log(`  ↑ ${t}.${col} added`); }
   }

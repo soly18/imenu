@@ -1,19 +1,45 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { cardApi, type CardResult, type CardTerminal } from '@/api';
+import { cardApi, deviceTerminal, type CardResult, type CardTerminal } from '@/api';
 import { cardPrefs } from '@/utils/cardPrefs';
 import NumInput from '@/components/common/NumInput';
 
 const BRANDS = ['Visa', 'Mastercard', 'Isracard', 'Amex', 'Diners'];
 const chip = (on: boolean) => `min-h-[48px] px-4 rounded-xl border-2 font-semibold ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`;
 
+/** After an approval: the credit slip, printed (customer copy / both copies) or sent by SMS. Touch friendly: on-screen keypad for the phone, no typing. */
+function SlipActions({ id }: { id: number }) {
+  const { t, i18n } = useTranslation();
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [sms, setSms] = useState(false); const [phone, setPhone] = useState('');
+  const lang = i18n.language.slice(0, 2);
+  const go = async (f: () => Promise<{ success: boolean; response?: string }>, ok: string) => {
+    setBusy(true); setMsg('');
+    try { const r = await f(); setMsg(r.success ? ok : `${t('card.slipFail')}${r.response ? `: ${r.response}` : ''}`); } catch (e: any) { setMsg(`${t('card.slipFail')}: ${e?.response?.data?.message || e?.response?.data?.code || ''}`); }
+    setBusy(false);
+  };
+  return (
+    <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+      <div className="text-sm font-semibold">🧾 {t('card.slip')}</div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy} className={chip(false)} onClick={() => go(() => cardApi.slipPrint(id, 'customer', lang), t('card.slipPrinted'))}>🖨 {t('card.slipPrint')}</button>
+        <button type="button" disabled={busy} className={chip(false)} onClick={() => go(() => cardApi.slipPrint(id, 'both', lang), t('card.slipPrinted'))}>🖨 {t('card.slipBoth')}</button>
+        <button type="button" disabled={busy} className={chip(sms)} onClick={() => setSms(!sms)}>📱 {t('card.slipSms')}</button>
+      </div>
+      {sms && <div className="flex gap-2 items-end">
+        <div className="flex-1"><div className="text-xs mb-1">{t('card.slipPhone')}</div><NumInput integer inputMode="tel" maxLength={15} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 15))} /></div>
+        <button type="button" disabled={busy || phone.length < 9} className="min-h-[52px] px-5 rounded-xl bg-brand-600 text-white font-bold disabled:opacity-40" onClick={() => go(() => cardApi.slipSend(id, phone, lang), t('card.slipSent'))}>{t('card.slipSend')}</button></div>}
+      {msg && <div className="text-sm">{msg}</div>}
+    </div>
+  );
+}
+
 /**
  * Takes a card payment: picks the terminal (this device's default, or asks when several exist), makes the terminal charge, and hands back the approved
  * card payment (its id goes with the payment, the server checks it). Or the cashier enters the approval of a stand-alone terminal by hand.
  */
 export default function CardPayDialog({ orderId, amount, tip, onApproved, onCancel }: { orderId: number; amount: number; tip: number; onApproved: (r: CardResult) => void; onCancel: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const cur = t('common.currency');
   const q = useQuery({ queryKey: ['card-terminals'], queryFn: cardApi.list });
   const [phase, setPhase] = useState<'pick' | 'wait' | 'result' | 'manual' | 'keyed'>('pick');
@@ -25,7 +51,7 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
 
   const run = async (x: CardTerminal, keyed?: { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; phone?: string }, installments?: number) => {
     setTerm(x); setPhase('wait'); setRes(null); if (!keyed) setWasKeyed(false);
-    try { setRes(await cardApi.charge({ terminalId: x.id, orderId, amount, tip, installments, keyed })); }
+    try { setRes(await cardApi.charge({ terminalId: x.id, orderId, amount, tip, installments, keyed, tillId: deviceTerminal.get(), lang: i18n.language.slice(0, 2) })); }
     catch (e: any) { const d = e?.response?.data; setRes(d?.status ? d : { id: 0, status: 'error', approved: false, amount: total, authCode: null, last4: null, brand: null, installments: 1, message: d?.message || t('card.error'), isTest: false, code: d?.code }); }
     setPhase('result');
   };
@@ -81,6 +107,7 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
             {res.approved && res.isTest && <div className="text-xs mt-1 opacity-80">{t('card.simNote')}</div>}
             {!res.approved && <div className="text-sm mt-1">{res.code === 'NOT_INTEGRATED' ? t('card.notIntegrated') : res.message}</div>}
           </div>
+          {res.approved && res.hasSlip && res.id > 0 && <SlipActions id={res.id} />}
           {res.approved ? <button type="button" className="w-full min-h-[56px] rounded-xl bg-green-600 text-white font-bold text-lg" onClick={() => onApproved(res)}>{t('card.confirm')}</button>
             : <div className="grid gap-2">
               {term && res.code !== 'NOT_INTEGRATED' && <button type="button" className={chip(false)} onClick={() => (wasKeyed ? setPhase('keyed') : run(term))}>🔄 {t('card.tryAgain')}</button>}

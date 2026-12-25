@@ -17,7 +17,7 @@ export function tokenOk(given: string, stored: string) {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export interface AgentResult { approved: boolean; authResult?: string; uid?: string; authCode?: string; last4?: string; brand?: string; message?: string; raw?: any }
+export interface AgentResult { approved: boolean; authResult?: string; uid?: string; authCode?: string; last4?: string; brand?: string; message?: string; raw?: any; slip?: any }
 
 /** Queue a job for the terminal's agent and wait for its answer. */
 export async function runAgentJob(o: { branchId: number; terminalId: number; cardPaymentId?: number; kind: string; payload: any; pickupMs?: number; answerMs?: number }): Promise<AgentResult> {

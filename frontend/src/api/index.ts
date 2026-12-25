@@ -391,7 +391,7 @@ export const aiApi = {
 export interface CardField { key: string; label: string; type: 'text' | 'number' | 'password' | 'select' | 'bool'; secret?: boolean; options?: string[]; default?: string | number | boolean }
 export interface CardProvider { key: string; label: string; transport: 'network' | 'device' | 'agent' | 'none'; status: 'ready' | 'needs_integration'; description: string; fields: CardField[]; canTest: boolean }
 export interface CardTerminal { id: number; name: string; provider: string; isActive: boolean; config: Record<string, any>; transport: string; ready: boolean; canKey?: boolean; keyedOnly?: boolean }
-export interface CardResult { id: number; status: string; approved: boolean; amount: number; authCode: string | null; last4: string | null; brand: string | null; installments: number; message: string | null; isTest: boolean; code?: string }
+export interface CardResult { id: number; hasSlip?: boolean; status: string; approved: boolean; amount: number; authCode: string | null; last4: string | null; brand: string | null; installments: number; message: string | null; isTest: boolean; code?: string }
 export const cardApi = {
   providers: () => api.get<CardProvider[]>('/card-terminals/providers').then((r) => r.data),
   list: () => api.get<CardTerminal[]>('/card-terminals').then((r) => r.data),
@@ -400,6 +400,8 @@ export const cardApi = {
   agentKey: (id: number) => api.post<{ terminalId: number; key: string }>(`/card-terminals/${id}/agent-key`).then((r) => r.data),
   action: (id: number, action: 'setup' | 'eod' | 'status') => api.post<{ ok: boolean; message: string }>(`/card-terminals/${id}/action`, { action }).then((r) => r.data).catch((e) => ({ ok: false, message: e?.response?.data?.message || e?.message || 'Error' })),
   test: (id: number) => api.post<{ ok: boolean; message: string }>(`/card-terminals/${id}/test`).then((r) => r.data),
-  charge: (b: { terminalId: number; orderId: number; amount: number; tip: number; installments?: number; keyed?: { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; phone?: string } }) => api.post<CardResult>('/card-terminals/charge', b, { timeout: 200000 }).then((r) => r.data),
+  charge: (b: { terminalId: number; orderId: number; amount: number; tip: number; tillId?: number | null; lang?: string; installments?: number; keyed?: { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; phone?: string } }) => api.post<CardResult>('/card-terminals/charge', b, { timeout: 200000 }).then((r) => r.data),
+  slipPrint: (id: number, copies: 'customer' | 'merchant' | 'both', lang: string) => api.post<{ success: boolean }>(`/card-terminals/payments/${id}/slip/print`, { copies, lang, tillId: deviceTerminal.get() }).then((r) => r.data),
+  slipSend: (id: number, phone: string, lang: string) => api.post<{ success: boolean; response?: string }>(`/card-terminals/payments/${id}/slip/send`, { phone, channel: 'sms', lang }).then((r) => r.data),
   record: (b: { orderId: number; amount: number; tip: number; last4: string; authCode: string; brand: string; installments: number; terminalId?: number | null }) => api.post<CardResult>('/card-terminals/record', b).then((r) => r.data),
 };

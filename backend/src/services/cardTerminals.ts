@@ -14,7 +14,7 @@ export interface Field { key: string; label: string; type: 'text' | 'number' | '
 export interface ChargeReq { amount: number; currency: string; orderId: number; installments: number; cfg: Record<string, any>; keyed?: KeyedCard; terminalRowId?: number; branchId?: number; cardPaymentId?: number }
 /** Card typed by hand (phone / delivery orders). Lives only in memory for the one request: never stored, never logged, never returned. */
 export interface KeyedCard { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; customerName?: string; phone?: string }
-export interface ChargeRes { approved: boolean; txnId?: string; authCode?: string; last4?: string; brand?: string; installments?: number; message?: string; isTest?: boolean }
+export interface ChargeRes { approved: boolean; txnId?: string; authCode?: string; last4?: string; brand?: string; installments?: number; message?: string; isTest?: boolean; slip?: any }
 export interface Provider {
   key: string; label: string; transport: 'network' | 'device' | 'agent' | 'none'; status: 'ready' | 'needs_integration'; description: string;
   fields: Field[]; keyedCharge?: (r: ChargeReq) => Promise<ChargeRes>; charge?: (r: ChargeReq) => Promise<ChargeRes>; test?: (cfg: Record<string, any>, terminalRowId?: number) => Promise<{ ok: boolean; message: string }>;
@@ -51,7 +51,7 @@ async function agentCharge({ amount, installments, cfg, orderId, terminalRowId, 
   const r = await runAgentJob({ branchId, terminalId: terminalRowId, cardPaymentId, kind: 'sale', answerMs: Math.max(30, Number(cfg.timeout) || 120) * 1000,
     payload: { device: agentDevice(cfg, providerKey), amountMinor: total, tipMinor: 0, currency: 'ILS', shvaTerminalId: String(cfg.shvaTerminalId || ''), invoice: String(orderId), localPaymentId: `cp${cardPaymentId}`,
       creditTerms: installments > 1 ? '8' : '1', installments: installments > 1 ? installments : 0, firstPaymentMinor: first, operation: '4', checkDouble: cfg.checkDouble !== false } });
-  return { approved: !!r.approved, txnId: r.uid || undefined, authCode: r.authCode || undefined, last4: r.last4 || undefined, brand: r.brand || undefined, installments, message: r.message || r.authResult };
+  return { approved: !!r.approved, txnId: r.uid || undefined, authCode: r.authCode || undefined, last4: r.last4 || undefined, brand: r.brand || undefined, installments, message: r.message || r.authResult, slip: r.slip };
 }
 
 // ── Z-Credit (HTTPS gateway; pinpad or keyed card) ──────────────────────────────────────────────────────────────
@@ -125,7 +125,7 @@ export const PROVIDERS: Provider[] = [
       { key: 'terminalIp', label: 'Terminal IP address', type: 'text', help: 'For tcpip' }, { key: 'terminalPort', label: 'Terminal port', type: 'number', default: 9600 },
       { key: 'deviceId', label: 'Device ID (DID) in VHQ', type: 'text', help: 'Used once, by "Prepare terminal"' },
       { key: 'extraConfig', label: 'Extra SDK settings (KEY=VALUE; KEY=VALUE)', type: 'text', help: 'Only if Verifone asks for more keys, e.g. DEVICE_PROTOCOL_KEY=…' },
-      { key: 'agentToken', label: 'Card program key (created with the Create key button)', type: 'password', secret: true }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }],
+      { key: 'agentToken', label: 'Card program key (created with the Create key button)', type: 'password', secret: true }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }, { key: 'autoSlip', label: 'Print the card slip automatically after approval', type: 'select', options: ['off', 'customer', 'both'], default: 'off' }],
     charge: (r) => agentCharge(r, 'verifone_psdk'),
     test: async (_cfg, id) => id && agentOnline(id) ? { ok: true, message: 'The card program on the restaurant PC is online' } : { ok: false, message: 'The card program on the restaurant PC has not contacted the server in the last minute' } },
   { key: 'ady_tpe', label: 'PAX / Adytech terminal (Shva, ADY TPE) via the card program on the PC', transport: 'agent', status: 'ready',
@@ -133,7 +133,7 @@ export const PROVIDERS: Provider[] = [
     fields: [{ key: 'terminalIp', label: 'Terminal IP address', type: 'text' }, { key: 'terminalPort', label: 'Terminal port', type: 'number', default: 8443 },
       { key: 'shvaTerminalId', label: 'Shva terminal number (only for Prepare terminal)', type: 'text' }, { key: 'posId', label: 'POS id (when several tills share the terminal)', type: 'text' },
       { key: 'checkDouble', label: 'Refuse the same card+amount twice within 2 minutes', type: 'bool', default: true },
-      { key: 'agentToken', label: 'Card program key (created with the Create key button)', type: 'password', secret: true }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }],
+      { key: 'agentToken', label: 'Card program key (created with the Create key button)', type: 'password', secret: true }, { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }, { key: 'autoSlip', label: 'Print the card slip automatically after approval', type: 'select', options: ['off', 'customer', 'both'], default: 'off' }],
     charge: (r) => agentCharge(r, 'ady_tpe'),
     test: async (_cfg, id) => id && agentOnline(id) ? { ok: true, message: 'The card program on the restaurant PC is online' } : { ok: false, message: 'The card program on the restaurant PC has not contacted the server in the last minute' } },
   { key: 'zcredit', label: 'Z-Credit (pinpad and keyed card, over the internet)', transport: 'network', status: 'ready',
@@ -141,7 +141,7 @@ export const PROVIDERS: Provider[] = [
     fields: [{ key: 'terminalNumber', label: 'Z-Credit terminal number', type: 'text' }, { key: 'password', label: 'Z-Credit terminal password', type: 'password', secret: true },
       { key: 'pinpadId', label: 'Pinpad ID (leave empty if you only key cards)', type: 'text' },
       { key: 'allowKeyed', label: 'Allow typing the card number by hand (phone / delivery orders)', type: 'bool', default: false },
-      { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }],
+      { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }, { key: 'autoSlip', label: 'Print the card slip automatically after approval', type: 'select', options: ['off', 'customer', 'both'], default: 'off' }],
     charge: (r) => zcCharge(r, false), keyedCharge: (r) => zcCharge(r, true),
     test: async (cfg) => {   // asks about a transaction that does not exist: the answer tells whether the credentials are accepted, without charging anything
       try { const j = await zcPost(cfg, 'GetTransactionStatusByReferenceId', { ReferenceID: '1' }, 15000); const c = Number(j.ReturnCode);

@@ -20,6 +20,7 @@ import adminRoutes from './routes/admin';
 import printerRoutes from './routes/printers';
 import vatRoutes from './routes/vat';
 import customerRoutes, { publicStatementRouter } from './routes/customers';
+import { slipPublicRouter } from './routes/cardTerminals';
 import documentRoutes, { publicRouter as publicDocRoutes, payRouter } from './routes/documents';
 import settingsRoutes from './routes/settings';
 import taresRoutes from './routes/tares';
@@ -93,6 +94,7 @@ app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/d',             publicDocRoutes);
+app.use('/s',             slipPublicRouter);
 app.use('/pay',           payRouter);
 app.use('/s',             publicStatementRouter);
 

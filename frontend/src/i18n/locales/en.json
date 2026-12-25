@@ -1830,6 +1830,15 @@
     "holderId": "Holder ID (optional)",
     "phone": "Phone (optional)",
     "charge": "Charge",
-    "keyedWarn": "The card details go straight to the processor. They are not saved anywhere in iMenu25."
+    "keyedWarn": "The card details go straight to the processor. They are not saved anywhere in iMenu25.",
+    "slip": "Credit slip",
+    "slipPrint": "Print slip",
+    "slipBoth": "Both copies",
+    "slipSms": "Send by SMS",
+    "slipPhone": "Customer phone",
+    "slipSend": "Send",
+    "slipSent": "Sent ✓",
+    "slipPrinted": "Printed ✓",
+    "slipFail": "Could not do it"
   }
 }

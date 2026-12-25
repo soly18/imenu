@@ -2,6 +2,9 @@ import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { newAgentToken, runAgentJob } from '../services/cardAgent';
+import { sanitizeSlip, newSlipToken, loadSlip, printSlip, slipHtml, slipText, Copy } from '../services/cardSlip';
+import { resolvePrinter, langOf } from '../services/documents';
+import { loadSettings, sendMessage, normalizePhone, Channel } from '../services/messaging';
 import { agentDevice, PROVIDERS, providerOf, publicProviders, maskConfig, mergeConfig } from '../services/cardTerminals';
 
 const router = Router();
@@ -69,7 +72,7 @@ router.post('/:id/test', authenticate, MGR, async (req: AuthRequest, res: Respon
 
 // ── Charging ─────────────────────────────────────────────────────────────
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-const dtoCp = (c: any) => ({ id: c.id, status: c.status, approved: c.status === 'approved', amount: Number(c.amount), authCode: c.auth_code, last4: c.last4, brand: c.brand, installments: c.installments, message: c.message, isTest: !!c.is_test });
+const dtoCp = (c: any) => ({ id: c.id, hasSlip: c.status === 'approved', status: c.status, approved: c.status === 'approved', amount: Number(c.amount), authCode: c.auth_code, last4: c.last4, brand: c.brand, installments: c.installments, message: c.message, isTest: !!c.is_test });
 
 // POST /api/card-terminals/charge { terminalId, orderId, amount, tip?, installments? } — the terminal asks the customer for the card; waits for the answer.
 router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => {
@@ -97,8 +100,18 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
     const out = await (keyed ? p.keyedCharge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, keyed, terminalRowId: row.id, branchId, cardPaymentId: id })
       : p.charge({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, terminalRowId: row.id, branchId, cardPaymentId: id }));
     keyed = null;
-    await pool.execute('UPDATE card_payments SET status = ?, txn_id = ?, auth_code = ?, last4 = ?, brand = ?, installments = ?, message = ?, is_test = ? WHERE id = ?',
-      [out.approved ? 'approved' : 'declined', out.txnId ?? null, out.authCode ?? null, /^\d{4}$/.test(out.last4 || '') ? out.last4 : null, out.brand ?? null, out.installments ?? inst, (out.message || '').slice(0, 250) || null, out.isTest ? 1 : 0, id]);
+    const slip = out.approved ? sanitizeSlip(out.slip) : null;
+    await pool.execute('UPDATE card_payments SET status = ?, txn_id = ?, auth_code = ?, last4 = ?, brand = ?, installments = ?, message = ?, is_test = ?, slip = ?, slip_token = ? WHERE id = ?',
+      [out.approved ? 'approved' : 'declined', out.txnId ?? null, out.authCode ?? null, /^\d{4}$/.test(out.last4 || '') ? out.last4 : null, out.brand ?? null, out.installments ?? inst, (out.message || '').slice(0, 250) || null, out.isTest ? 1 : 0,
+        slip ? JSON.stringify(slip) : null, out.approved ? newSlipToken() : null, id]);
+    // the terminal is set to print the slip by itself after an approval: customer copy, or both copies. A printing problem never undoes the payment.
+    if (out.approved && ['customer', 'both'].includes(String(cfg.autoSlip))) {
+      try {
+        const printerId = await resolvePrinter(branchId, 'receipt', Number(b.tillId) || null);
+        const c = printerId ? await loadSlip(id, branchId, b.lang) : null;
+        if (c && printerId) await printSlip(c, branchId, printerId, cfg.autoSlip === 'both' ? ['customer', 'merchant'] : ['customer']);
+      } catch (e: any) { console.warn('card slip auto-print failed:', String(e?.message || e).slice(0, 120)); }
+    }
   } catch (e: any) {
     await pool.execute("UPDATE card_payments SET status = 'error', message = ? WHERE id = ?", [String(e?.message || e).slice(0, 250), id]);
     const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [id]);
@@ -106,6 +119,35 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
   }
   const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [id]);
   res.json(dtoCp(cp));
+});
+
+// ── The credit slip of an approved card payment: print it (customer / merchant / both) or send it by SMS / WhatsApp ──
+router.post('/payments/:id(\\d+)/slip/print', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, c = await loadSlip(Number(req.params.id), b, req.body?.lang);
+  if (!c || c.status !== 'approved') return res.status(404).json({ code: 'NOT_FOUND' });
+  const printerId = Number(req.body?.printerId) || await resolvePrinter(b, 'receipt', Number(req.body?.tillId) || null);
+  if (!printerId) return res.status(400).json({ code: 'NO_PRINTER' });
+  const w = String(req.body?.copies || 'customer'), copies: Copy[] = w === 'both' ? ['customer', 'merchant'] : w === 'merchant' ? ['merchant'] : ['customer'];
+  try { await printSlip(c, b, printerId, copies); return res.json({ success: true }); }
+  catch (e: any) { return res.status(502).json({ code: 'PRINT_FAILED', message: String(e.message || e) }); }
+});
+router.post('/payments/:id(\\d+)/slip/send', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.user!.branchId, ch: Channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms', c = await loadSlip(Number(req.params.id), b, req.body?.lang);
+  if (!c || c.status !== 'approved') return res.status(404).json({ code: 'NOT_FOUND' });
+  const ph = normalizePhone(String(req.body?.phone || '')); if (!ph) return res.status(400).json({ code: 'BAD_PHONE' });
+  const s = await loadSettings(b), base = s.publicUrl || process.env.PUBLIC_URL || '';
+  let link = ''; if (base && c.token) link = `${base.replace(/\/+$/, '')}/s/${c.token}`;
+  const text = link ? `${c.business.name}\n₪${c.cp.amount.toFixed(2)}\n${link}` : slipText(c);
+  const r = await sendMessage(b, ch, ph.local, text, link);
+  return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
+});
+export const slipPublicRouter = Router();   // the page behind the link (no login: the 32-character random token is the key)
+slipPublicRouter.get('/:token([a-f0-9]{32})', async (req, res) => {
+  const [[row]]: any = await pool.execute("SELECT id, branch_id FROM card_payments WHERE slip_token = ? AND status = 'approved'", [req.params.token]);
+  const c = row ? await loadSlip(row.id, row.branch_id, req.query.lang) : null;
+  if (!c) return res.status(404).type('text/plain').send('Not found');
+  res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:" });
+  return res.type('html').send(slipHtml(c));
 });
 
 // POST /api/card-terminals/record — the cashier took the payment on a stand-alone terminal and enters the approval. Only last4 / approval / brand: never a full card number.

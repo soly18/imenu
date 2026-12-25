@@ -1,3 +1,4 @@
+import { sanitizeSlip } from '../services/cardSlip';
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { tokenOk, touchAgent } from '../services/cardAgent';
@@ -37,7 +38,8 @@ router.post('/result', async (req: Request, res: Response) => {
   const b = req.body || {}; const result = b.result && typeof b.result === 'object' ? b.result : {};
   // keep only what we need — never anything resembling a full card number
   const clean = { approved: !!result.approved, authResult: String(result.authResult || '').slice(0, 40), uid: String(result.uid || '').slice(0, 80), authCode: String(result.authCode || '').slice(0, 40),
-    last4: /^\d{4}$/.test(String(result.last4 || '')) ? String(result.last4) : '', brand: String(result.brand || '').slice(0, 30), message: String(result.message || '').slice(0, 250) };
+    last4: /^\d{4}$/.test(String(result.last4 || '')) ? String(result.last4) : '', brand: String(result.brand || '').slice(0, 30), message: String(result.message || '').slice(0, 250),
+    slip: sanitizeSlip({ ...(result.receipts || {}), extra: result.extra }) };
   const [u]: any = await pool.execute("UPDATE card_agent_jobs SET status = ?, result = ?, done_at = NOW() WHERE id = ? AND terminal_id = ? AND status = 'taken'",
     [b.ok === false ? 'failed' : 'done', JSON.stringify(clean), Number(b.jobId), t.row.id]);
   res.json({ success: !!u.affectedRows });

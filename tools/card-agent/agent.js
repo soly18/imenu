@@ -151,11 +151,22 @@ function rpc(dev, method, details, timeoutMs) {
     req.end(body);
   });
 }
+// The terminal's own receipt lines ("as defined by ABS"): [{name,value}]. A card number is cut to its last 4 digits here, before anything leaves this PC.
+function nvList(x) {
+  const arr = Array.isArray(x) ? x : x && typeof x === 'object' ? Object.entries(x).map(([name, value]) => ({ name, value })) : [];
+  return arr.slice(0, 60).map((r) => {
+    const name = String((r && r.name) ?? '').slice(0, 80); let value = String((r && r.value) ?? '').slice(0, 200);
+    if (/card.?n(o|um)|pan|מספר כרטיס/i.test(name) && !/name|שם/i.test(name)) { const d = value.replace(/\D/g, ''); if (d.length > 4) value = d.slice(-4); }
+    return { name, value };
+  }).filter((r) => r.name || r.value);
+}
 const ADY_BRANDS = { 0: 'PL', 1: 'Mastercard', 2: 'Visa', 3: 'Diners', 4: 'Amex', 5: 'Isracard', 6: 'JCB', 7: 'Discover', 8: 'Maestro' };
 function adyResult(d) {   // the full card number never leaves this function: only the last 4 digits go on
   const digits = String(d.card_number || '').replace(/\D/g, '');
   return { approved: Number(d.result_code) === 0, authResult: Number(d.result_code) === 0 ? 'AUTHORIZED' : 'DECLINED', uid: String(d.trans_TPE_id || ''), authCode: String(d.issuer_auth_num || d.acquirer_auth_num || d.auth_code_acquirer || ''),
-    last4: digits.length >= 4 ? digits.slice(-4) : '', brand: ADY_BRANDS[d.brand] || d.card_name || '', message: String(d.result_msg || '') };
+    last4: digits.length >= 4 ? digits.slice(-4) : '', brand: ADY_BRANDS[d.brand] || d.card_name || '', message: String(d.result_msg || ''),
+    receipts: { merchant: nvList(d.merchant_receipt), customer: nvList(d.customer_receipt) },
+    extra: { rrn: String(d.rrn || ''), merchantId: String(d.acquirer_merchantID || ''), fileNo: String(d.file_no || ''), software: String(d.end_software_version || ''), entryMode: d.pos_entry_mode ?? '', cardName: String(d.card_name || '') } };
 }
 const sleepMs = sleep;
 async function adySale(p) {
