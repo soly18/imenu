@@ -212,27 +212,34 @@ const PSDK_HANDLERS_NOTE = 'status';
 const HANDLERS = { sale: doSale, void: doVoid, setup: doSetup, lasttx: (p) => query(p, 'getLastTransaction'), eod: (p) => query(p, 'Deposit'), status: async (p) => { await connect(p.device); return { approved: true, message: 'Connected and logged in to the terminal' }; } };
 
 // ───────────────────────── talking to the server ─────────────────────────
-const H = { 'x-agent-key': cfg.agentKey, 'content-type': 'application/json' };
-async function api(method, url, body) {
-  const r = await fetch(cfg.server.replace(/\/$/, '') + url, { method, headers: H, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(40000) });
+// One agent can serve several terminals (PAX, Verifone, …): config "terminals": [{ "terminalId": 2, "agentKey": "…" }, …] (or the old single terminalId + agentKey).
+const TERMS = Array.isArray(cfg.terminals) && cfg.terminals.length ? cfg.terminals : [{ terminalId: cfg.terminalId, agentKey: cfg.agentKey }];
+async function api(method, url, body, key) {
+  const r = await fetch(cfg.server.replace(/\/$/, '') + url, { method, headers: { 'x-agent-key': key, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(40000) });
   if (r.status === 401) throw new Error('The server refused the agent key (create a new key in Back office → Card terminals)');
   return r.json();
 }
-(async () => {
-  log(`iMenu25 card agent started${MOCK ? ' (MOCK terminal)' : ''}; terminal #${cfg.terminalId}`);
-  if (!cfg.storageFile) cfg.storageFile = path.join(process.env.ProgramData || __dirname, 'iMenu25Card', 'psdk.store');
+let psdkLock = Promise.resolve();   // the Verifone bridge is one connection: Verifone jobs run one at a time, PAX jobs of other terminals are not held up by them
+async function serve(t) {
   let busy = false;
   for (;;) {
     try {
-      const { job } = await api('GET', `/api/card-agent/poll?terminalId=${cfg.terminalId}&wait=20`);
+      const { job } = await api('GET', `/api/card-agent/poll?terminalId=${t.terminalId}&wait=20`, null, t.agentKey);
       if (job && !busy) {
-        busy = true; log('job', job.id, job.kind);
+        busy = true; log('terminal', t.terminalId, 'job', job.id, job.kind);
         let out; let ok = true;
-        try { out = await ((job.payload.device && job.payload.device.driver === 'ady' ? ADY_HANDLERS : HANDLERS)[job.kind] || (async () => { throw new Error('Unknown job ' + job.kind); }))(job.payload); }
-        catch (e) { ok = false; out = { approved: false, message: String(e.message || e) }; ready = e.code === 'TIMEOUT' ? false : ready; }
-        log('job', job.id, ok ? (out.approved ? 'approved' : 'not approved: ' + [out.authResult, out.message].filter(Boolean).join(' - ')) : 'error: ' + out.message);
-        await api('POST', '/api/card-agent/result', { terminalId: cfg.terminalId, jobId: job.id, ok, result: out }); busy = false;
+        const ady = job.payload.device && job.payload.device.driver === 'ady';
+        const handler = (ady ? ADY_HANDLERS : HANDLERS)[job.kind] || (async () => { throw new Error('Unknown job ' + job.kind); });
+        const run = async () => { try { out = await handler(job.payload); } catch (e) { ok = false; out = { approved: false, message: String(e.message || e) }; ready = e.code === 'TIMEOUT' ? false : ready; } };
+        if (ady) await run(); else { const turn = psdkLock.then(run); psdkLock = turn.catch(() => {}); await turn; }
+        log('terminal', t.terminalId, 'job', job.id, ok ? (out.approved ? 'approved' : 'not approved: ' + [out.authResult, out.message].filter(Boolean).join(' - ')) : 'error: ' + out.message);
+        await api('POST', '/api/card-agent/result', { terminalId: t.terminalId, jobId: job.id, ok, result: out }, t.agentKey); busy = false;
       }
-    } catch (e) { log('server:', e.message); await sleep(5000); }
+    } catch (e) { busy = false; log('terminal', t.terminalId, 'server:', e.message); await sleep(5000); }
   }
+}
+(async () => {
+  log(`iMenu25 card agent started${MOCK ? ' (MOCK terminal)' : ''}; terminals ${TERMS.map((t) => '#' + t.terminalId).join(', ')}`);
+  if (!cfg.storageFile) cfg.storageFile = path.join(process.env.ProgramData || __dirname, 'iMenu25Card', 'psdk.store');
+  await Promise.all(TERMS.map(serve));
 })();
