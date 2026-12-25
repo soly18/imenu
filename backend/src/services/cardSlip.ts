@@ -147,6 +147,6 @@ export async function printOrderSlips(orderId: number, branchId: number, printer
 /** The link a customer gets for a slip: with FTP publishing on, the page goes to the website folder (like invoices do) and that address is used; otherwise the app's own /slip page. */
 export async function slipLink(c: { token: string | null } & SlipCtx, branchId: number, base: string): Promise<string> {
   if (!c.token) return '';
-  if ((await loadFtp(branchId)).ftpOn) { const up = await publishPage(branchId, `slip-${c.token}.html`, slipHtml(c)); return up.ok ? up.url! : ''; }
+  if ((await loadFtp(branchId)).ftpOn) { const up = await publishPage(branchId, `${c.token}.html`, slipHtml(c)); if (!up.ok) console.warn("slip publish failed:", up.response); return up.ok ? up.url! : ""; }
   return base ? `${base.replace(/\/+$/, '')}/slip/${c.token}` : '';
 }
