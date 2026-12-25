@@ -96,9 +96,9 @@ function glyphSvg(i: number, x: number, y: number, r: number): string {
 const SPOTS: [number, number][] = [[0.34, 0.3], [0.34, 0.72], [0.56, 0.5], [0.74, 0.22], [0.74, 0.78], [0.9, 0.5]];   // where toppings sit in a slice: (radius share, share across the wedge)
 
 /** Draws the lines (top to bottom) and returns 1-bit raster rows. */
-export function renderBon(lines: BonLine[], widthDots = 576): { width: number; height: number; bits: Buffer } {
+export function renderBon(lines: BonLine[], widthDots = 576, tight = false): { width: number; height: number; bits: Buffer } {
   const W = Math.max(256, Math.min(832, Math.round(widthDots / 8) * 8)), M = 12;
-  let y = 8; const parts: string[] = [];
+  let y = tight ? 2 : 8; const parts: string[] = [];
   for (const l of lines) {
     const size = l.size || 26, bold = l.bold ? 700 : 400, indent = l.indent || 0, pad = l.box ? 12 : 0;
     const numTail = !!l.tail && NUM.test(l.tail);                     // amounts / counts share one column, the decimal points line up
@@ -154,7 +154,7 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
     });
     y = top + h;
   }
-  const H = y + 16;
+  const H = y + (tight ? 2 : 16);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#fff"/>${parts.join('')}</svg>`;
   const img = new Resvg(svg, { font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: 'Noto Sans' }, fitTo: { mode: 'original' } }).render();
   const px = img.pixels, bytesPerRow = W / 8, bits = Buffer.alloc(bytesPerRow * H);
@@ -167,13 +167,14 @@ export function renderBon(lines: BonLine[], widthDots = 576): { width: number; h
 }
 
 /** ESC/POS: init, raster image in strips (GS v 0), feed and partial cut. */
-export function escposRaster(img: { width: number; height: number; bits: Buffer }): Buffer {
+export function escposRaster(img: { width: number; height: number; bits: Buffer }, tight = false): Buffer {
   const bpr = img.width / 8, out: Buffer[] = [Buffer.from([0x1b, 0x40])];
   for (let r = 0; r < img.height; r += 128) {
     const rows = Math.min(128, img.height - r);
     out.push(Buffer.from([0x1d, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, rows & 255, rows >> 8]), img.bits.subarray(r * bpr, (r + rows) * bpr));
   }
   // the cutter sits a few cm behind the print head: push the last lines past it (blank dots, then line feeds) before cutting
+  if (tight) { out.push(Buffer.from([0x1b, 0x64, 0x01, 0x1d, 0x56, 0x42, 0x00])); return Buffer.concat(out); }   // slips: no extra blank paper, the printer feeds only what its cutter needs
   out.push(Buffer.from([0x1d, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, 96, 0]), Buffer.alloc(bpr * 96));
   out.push(Buffer.from([0x1b, 0x64, 0x06, 0x1d, 0x56, 0x42, 0x03]));
   return Buffer.concat(out);

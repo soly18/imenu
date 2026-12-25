@@ -152,10 +152,23 @@ function rpc(dev, method, details, timeoutMs) {
   });
 }
 // The terminal's own receipt lines ("as defined by ABS"): [{name,value}]. A card number is cut to its last 4 digits here, before anything leaves this PC.
+const LABEL_KEYS = ['name', 'label', 'title', 'key', 'caption', 'description', 'desc', 'text', 'field', 'header', 'prompt'], VALUE_KEYS = ['value', 'val', 'data', 'content', 'text'];
+function oneLine(r) {   // whatever the terminal calls its fields: {name,value}, {label,value}, {key,value}, a single {"label":"value"}, or "label: value"
+  if (r == null) return null;
+  if (typeof r === 'string') { const i = r.indexOf(':'); return i > 0 ? { name: r.slice(0, i).trim(), value: r.slice(i + 1).trim() } : { name: '', value: r.trim() }; }
+  if (typeof r !== 'object') return { name: '', value: String(r) };
+  const str = (k) => (typeof r[k] === 'string' || typeof r[k] === 'number' ? String(r[k]) : undefined);
+  const vk = VALUE_KEYS.find((k) => str(k) !== undefined), value = vk ? str(vk) : '';
+  let name = LABEL_KEYS.filter((k) => k !== vk).map(str).find((v) => v !== undefined && v !== '') ?? '';
+  if (!name) { const others = Object.keys(r).filter((k) => k !== vk && (typeof r[k] === 'string' || typeof r[k] === 'number')); if (!vk && others.length === 1) return { name: others[0], value: String(r[others[0]]) }; if (others.length === 1 && vk) name = String(r[others[0]]); }
+  return { name, value };
+}
+let shapeLogged = false;
 function nvList(x) {
   const arr = Array.isArray(x) ? x : x && typeof x === 'object' ? Object.entries(x).map(([name, value]) => ({ name, value })) : [];
-  return arr.slice(0, 60).map((r) => {
-    const name = String((r && r.name) ?? '').slice(0, 80); let value = String((r && r.value) ?? '').slice(0, 200);
+  if (!shapeLogged && arr.length) { shapeLogged = true; log('receipt line fields from the terminal:', Object.keys(arr[0] && typeof arr[0] === 'object' ? arr[0] : { text: 1 }).join(', ')); }   // key names only, never values
+  return arr.slice(0, 60).map(oneLine).filter(Boolean).map((r) => {
+    const name = String(r.name ?? '').slice(0, 80); let value = String(r.value ?? '').slice(0, 200);
     if (/card.?n(o|um)|pan|מספר כרטיס/i.test(name) && !/name|שם/i.test(name)) { const d = value.replace(/\D/g, ''); if (d.length > 4) value = d.slice(-4); }
     return { name, value };
   }).filter((r) => r.name || r.value);

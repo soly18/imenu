@@ -13,10 +13,22 @@ export interface Slip { merchant: NV[]; customer: NV[]; extra?: Record<string, s
 
 const clipS = (v: any, n: number) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 const CARDNO = /card.?n(o|um)|pan|מספר כרטיס/i, NOTNO = /name|שם/i;
+const LABEL_KEYS = ['name', 'label', 'title', 'key', 'caption', 'description', 'desc', 'text', 'field', 'header', 'prompt'], VALUE_KEYS = ['value', 'val', 'data', 'content', 'text'];
+/** One receipt line, whatever the terminal calls its fields: {name,value}, {label,value}, {key,value}, a single {"label":"value"}, or a "label: value" string. */
+function oneLine(r: any): NV | null {
+  if (r == null) return null;
+  if (typeof r === 'string') { const i = r.indexOf(':'); return i > 0 ? { name: r.slice(0, i).trim(), value: r.slice(i + 1).trim() } : { name: '', value: r.trim() }; }
+  if (typeof r !== 'object') return { name: '', value: String(r) };
+  const str = (k: string) => (typeof r[k] === 'string' || typeof r[k] === 'number' ? String(r[k]) : undefined);
+  const vk = VALUE_KEYS.find((k) => str(k) !== undefined), value = vk ? str(vk)! : '';
+  let name = LABEL_KEYS.filter((k) => k !== vk).map(str).find((v) => v !== undefined && v !== '') ?? '';
+  if (!name) { const others = Object.keys(r).filter((k) => k !== vk && (typeof r[k] === 'string' || typeof r[k] === 'number')); if (!vk && others.length === 1) return { name: others[0], value: String(r[others[0]]) }; if (others.length === 1 && vk) name = String(r[others[0]]); }
+  return { name, value };
+}
 function nvList(x: any): NV[] {
   const arr = Array.isArray(x) ? x : x && typeof x === 'object' ? Object.entries(x).map(([name, value]) => ({ name, value })) : [];
-  return arr.slice(0, 60).map((r: any) => {
-    const name = clipS(r?.name, 80); let value = clipS(r?.value, 200);
+  return arr.slice(0, 60).map(oneLine).filter((r): r is NV => !!r).map((r) => {
+    const name = clipS(r.name, 80); let value = clipS(r.value, 200);
     if (CARDNO.test(name) && !NOTNO.test(name)) { const d = value.replace(/\D/g, ''); if (d.length > 4) value = d.slice(-4); }
     return { name, value };
   }).filter((r) => r.name || r.value);
@@ -68,22 +80,21 @@ const plain = (v: string) => (/^[-+]?[\d,]*\.?\d*$/.test(v) && /\d/.test(v) ? v 
 
 export function slipLines(c: SlipCtx, copy: Copy): BonLine[] {
   const L = T[c.lang], rtl = c.lang === 'he' || c.lang === 'ar', al: 'end' | 'start' = rtl ? 'end' : 'start', out: BonLine[] = [];
-  out.push({ text: c.business.name, size: 34, bold: true, align: 'center', gapBefore: 0 });
+  out.push({ text: c.business.name, size: 28, bold: true, align: 'center', gapBefore: 0 });
   const meta = [c.business.taxId && `${c.business.taxId}`, c.business.address, c.business.phone].filter(Boolean).join(' · ');
-  if (meta) out.push({ text: meta, size: 22, align: 'center', gapBefore: 2 });
-  out.push({ text: L.title, size: 28, bold: true, align: 'center', invert: true, gapBefore: 10 });
-  out.push({ text: copy === 'merchant' ? L.merchant : L.customer, size: 26, bold: true, align: 'center', gapBefore: 4 });
-  if (c.cp.is_test) out.push({ text: L.test, size: 24, bold: true, align: 'center', box: true, gapBefore: 4 });
-  out.push({ text: '', rule: true, gapBefore: 6 });
+  if (meta) out.push({ text: meta, size: 18, align: 'center', gapBefore: 0 });
+  out.push({ text: L.title, size: 22, bold: true, align: 'center', invert: true, gapBefore: 4 });
+  out.push({ text: copy === 'merchant' ? L.merchant : L.customer, size: 20, bold: true, align: 'center', gapBefore: 1 });
+  if (c.cp.is_test) out.push({ text: L.test, size: 20, bold: true, align: 'center', box: true, gapBefore: 2 });
+  out.push({ text: '', rule: true, gapBefore: 2 });
   for (const r of slipRows(c, copy)) {
-    if (!r.name) out.push({ text: r.value, size: 24, align: al, gapBefore: 2 });
-    else out.push({ text: r.name, size: 24, align: al, tail: plain(r.value), gapBefore: 4 });
+    if (!r.name) out.push({ text: r.value, size: 20, align: al, gapBefore: 0 });
+    else out.push({ text: r.name, size: 20, align: al, tail: plain(r.value), gapBefore: 0 });
   }
   if (copy === 'merchant') {
-    out.push({ text: L.sign, size: 22, align: al, gapBefore: 30 }); out.push({ text: '', rule: true, gapBefore: 22 });
-    out.push({ text: L.phone, size: 22, align: al, gapBefore: 16 }); out.push({ text: '', rule: true, gapBefore: 22 });
+    out.push({ text: L.sign, size: 18, align: al, gapBefore: 14 }); out.push({ text: '', rule: true, gapBefore: 14 });
+    out.push({ text: L.phone, size: 18, align: al, gapBefore: 6 }); out.push({ text: '', rule: true, gapBefore: 14 });
   }
-  out.push({ text: ' ', size: 10, gapBefore: 14 });
   return out;
 }
 
@@ -116,5 +127,5 @@ export async function loadSlip(cardPaymentId: number, branchId: number, langIn?:
 export async function printSlip(c: SlipCtx, branchId: number, printerId: number, copies: Copy[]): Promise<void> {
   const [[p]]: any = await pool.execute("SELECT address, paper_dots FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network' AND is_active = 1", [printerId, branchId]);
   if (!p?.address) throw new Error('Choose a network printer');
-  for (const copy of copies) await sendToPrinter(p.address, escposRaster(renderBon(slipLines(c, copy), p.paper_dots || 576)));
+  for (const copy of copies) await sendToPrinter(p.address, escposRaster(renderBon(slipLines(c, copy), p.paper_dots || 576, true), true));
 }
