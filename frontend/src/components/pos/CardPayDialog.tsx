@@ -27,7 +27,7 @@ function SlipActions({ id }: { id: number }) {
         <button type="button" disabled={busy} className={chip(sms)} onClick={() => setSms(!sms)}>📱 {t('card.slipSms')}</button>
       </div>
       {sms && <div className="flex gap-2 items-end">
-        <div className="flex-1"><div className="text-xs mb-1">{t('card.slipPhone')}</div><NumInput integer inputMode="tel" maxLength={15} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 15))} /></div>
+        <div className="flex-1"><div className="text-xs mb-1">{t('card.slipPhone')}</div><NumInput phone maxLength={15} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
         <button type="button" disabled={busy || phone.length < 9} className="min-h-[52px] px-5 rounded-xl bg-brand-600 text-white font-bold disabled:opacity-40" onClick={() => go(() => cardApi.slipSend(id, phone, lang), t('card.slipSent'))}>{t('card.slipSend')}</button></div>}
       {msg && <div className="text-sm">{msg}</div>}
     </div>
@@ -107,25 +107,25 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
             {res.approved && res.isTest && <div className="text-xs mt-1 opacity-80">{t('card.simNote')}</div>}
             {!res.approved && <div className="text-sm mt-1">{res.code === 'NOT_INTEGRATED' ? t('card.notIntegrated') : res.message}</div>}
           </div>
-          {res.approved && res.hasSlip && res.id > 0 && <SlipActions id={res.id} />}
-          {res.approved ? <button type="button" className="w-full min-h-[56px] rounded-xl bg-green-600 text-white font-bold text-lg" onClick={() => onApproved(res)}>{t('card.confirm')}</button>
+          {res.approved ? <button type="button" className="sticky top-0 z-10 w-full min-h-[56px] rounded-xl bg-green-600 text-white font-bold text-lg" onClick={() => onApproved(res)}>{t('card.confirm')}</button>
             : <div className="grid gap-2">
               {term && res.code !== 'NOT_INTEGRATED' && <button type="button" className={chip(false)} onClick={() => (wasKeyed ? setPhase('keyed') : run(term))}>🔄 {t('card.tryAgain')}</button>}
               {terminals.length > 1 && <button type="button" className={chip(false)} onClick={() => setPhase('pick')}>💳 {t('card.chooseTerminal')}</button>}
               {keyTerms.length > 0 && <button type="button" className={chip(false)} onClick={() => { setTerm(keyTerms[0]); setPhase('keyed'); }}>⌨️ {t('card.keyed')}</button>}
               <button type="button" className={chip(false)} onClick={() => setPhase('manual')}>{t('card.manual')}</button>
               <button type="button" className="min-h-[48px] rounded-xl bg-gray-100 dark:bg-gray-700 font-semibold" onClick={onCancel}>{t('common.cancel')}</button></div>}
+          {res.approved && res.hasSlip && res.id > 0 && <SlipActions id={res.id} />}
         </div>}
 
         {phase === 'keyed' && <div className="space-y-3">
           <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-xl p-2">{t('card.keyedWarn')}</p>
-          <div><div className="text-sm font-semibold mb-1">{t('card.cardNumber')}</div><NumInput integer inputMode="numeric" maxLength={19} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl tracking-wider text-center" value={kNum} onChange={(e) => setKNum(e.target.value.replace(/\D/g, '').slice(0, 19))} /></div>
+          <div><div className="text-sm font-semibold mb-1">{t('card.cardNumber')}</div><NumInput code maxLength={19} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl tracking-wider text-center" value={kNum} onChange={(e) => setKNum(e.target.value.replace(/\D/g, '').slice(0, 19))} /></div>
           <div className="grid grid-cols-2 gap-2">
-            <div><div className="text-sm font-semibold mb-1">{t('card.expiry')}</div><NumInput integer inputMode="numeric" maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kExp} onChange={(e) => setKExp(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
-            <div><div className="text-sm font-semibold mb-1">{t('card.cvv')}</div><NumInput integer inputMode="numeric" maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kCvv} onChange={(e) => setKCvv(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
+            <div><div className="text-sm font-semibold mb-1">{t('card.expiry')}</div><NumInput code maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kExp} onChange={(e) => setKExp(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
+            <div><div className="text-sm font-semibold mb-1">{t('card.cvv')}</div><NumInput code maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kCvv} onChange={(e) => setKCvv(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <div><div className="text-sm font-semibold mb-1">{t('card.holderId')}</div><NumInput integer inputMode="numeric" className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kId} onChange={(e) => setKId(e.target.value.replace(/\D/g, '').slice(0, 12))} /></div>
+            <div><div className="text-sm font-semibold mb-1">{t('card.holderId')}</div><NumInput code className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kId} onChange={(e) => setKId(e.target.value.replace(/\D/g, '').slice(0, 12))} /></div>
             <div><div className="text-sm font-semibold mb-1">{t('card.phone')}</div><NumInput phone className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kPhone} onChange={(e) => setKPhone(e.target.value.slice(0, 20))} /></div>
           </div>
           <div><div className="text-sm font-semibold mb-1">{t('card.installments')}</div><div className="flex flex-wrap gap-2">{[1, 2, 3, 6, 12].map((n) => <button key={n} type="button" className={chip(kInst === n)} onClick={() => setKInst(n)}>{n}</button>)}</div></div>
@@ -135,8 +135,8 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
 
         {phase === 'manual' && <div className="space-y-3">
           <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-xl p-2">{t('card.manualHelp')}</p>
-          <div><div className="text-sm font-semibold mb-1">{t('card.last4')}</div><NumInput code={false} integer inputMode="numeric" maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl tracking-widest text-center" value={last4} onChange={(e) => setLast4(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
-          <div><div className="text-sm font-semibold mb-1">{t('card.authCode')}</div><NumInput integer inputMode="numeric" className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={auth} onChange={(e) => setAuth(e.target.value.replace(/\D/g, '').slice(0, 12))} /></div>
+          <div><div className="text-sm font-semibold mb-1">{t('card.last4')}</div><NumInput code maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl tracking-widest text-center" value={last4} onChange={(e) => setLast4(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
+          <div><div className="text-sm font-semibold mb-1">{t('card.authCode')}</div><NumInput code className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={auth} onChange={(e) => setAuth(e.target.value.replace(/\D/g, '').slice(0, 12))} /></div>
           <div><div className="text-sm font-semibold mb-1">{t('card.brand')}</div><div className="flex flex-wrap gap-2">{[...BRANDS, t('card.other')].map((b) => <button key={b} type="button" className={chip(brand === b)} onClick={() => setBrand(brand === b ? '' : b)}>{b}</button>)}</div></div>
           <div><div className="text-sm font-semibold mb-1">{t('card.installments')}</div><div className="flex flex-wrap gap-2">{[1, 2, 3, 6, 12].map((n) => <button key={n} type="button" className={chip(inst === n)} onClick={() => setInst(n)}>{n}</button>)}</div></div>
           <div className="flex gap-2"><button type="button" disabled={!okManual || busy} className="flex-1 min-h-[56px] rounded-xl bg-green-600 text-white font-bold disabled:opacity-40" onClick={submitManual}>{t('card.confirm')}</button>

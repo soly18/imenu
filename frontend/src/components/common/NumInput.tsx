@@ -57,7 +57,7 @@ export function NumPad({ initial, integer, code, phone, title, onOk, onCancel }:
       if (k === 'C') return '';
       if (k === '.') return integer || base.includes('.') ? base : (base || '0') + '.';
       if (phone) return /^\d$/.test(k) || (k === '+' && base === '') ? (base.length < 16 ? base + k : base) : base;          // a phone number: digits, '+' only first
-      if (code) return k === '#' || /^\d$/.test(k) ? (base.length < 12 ? base + k : base) : base;          // a code keeps every digit, zeros first
+      if (code) return k === '#' || /^\d$/.test(k) ? (base.length < 20 ? base + k : base) : base;          // a code keeps every digit, zeros first
       const next = (base === '0' ? '' : base) + k;
       if (next.replace('.', '').length > 9) return base;
       if (next.includes('.') && next.split('.')[1].length > 2) return base;
