@@ -219,7 +219,7 @@ async function api(method, url, body) {
         let out; let ok = true;
         try { out = await ((job.payload.device && job.payload.device.driver === 'ady' ? ADY_HANDLERS : HANDLERS)[job.kind] || (async () => { throw new Error('Unknown job ' + job.kind); }))(job.payload); }
         catch (e) { ok = false; out = { approved: false, message: String(e.message || e) }; ready = e.code === 'TIMEOUT' ? false : ready; }
-        log('job', job.id, ok ? (out.approved ? 'approved' : 'not approved: ' + (out.authResult || out.message)) : 'error: ' + out.message);
+        log('job', job.id, ok ? (out.approved ? 'approved' : 'not approved: ' + [out.authResult, out.message].filter(Boolean).join(' - ')) : 'error: ' + out.message);
         await api('POST', '/api/card-agent/result', { terminalId: cfg.terminalId, jobId: job.id, ok, result: out }); busy = false;
       }
     } catch (e) { log('server:', e.message); await sleep(5000); }
