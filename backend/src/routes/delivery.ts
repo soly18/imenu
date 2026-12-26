@@ -1,0 +1,122 @@
+import { Router, Response } from 'express';
+import { pool } from '../db/connection';
+import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
+import { recalcOrderTotals } from './orders';
+import { vatRateAt } from '../services/vat';
+
+const router = Router();
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const digits = (v: any) => String(v ?? '').replace(/\D/g, '');
+const KINDS = ['delivery', 'takeaway'], PAY_MODES = ['prepaid', 'card_now', 'at_door'], STATUSES = ['new', 'accepted', 'ready', 'out', 'delivered', 'cancelled'];
+const FEE_NAME = 'Delivery';
+
+// ── zones ──
+router.get('/zones', authenticate, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute('SELECT id, name, fee, min_order AS minOrder, eta_minutes AS etaMinutes, is_active AS isActive, sort_order AS sortOrder FROM delivery_zones WHERE branch_id = ? ORDER BY sort_order, id', [req.user!.branchId]);
+  res.json(rows.map((r: any) => ({ ...r, fee: Number(r.fee), minOrder: Number(r.minOrder), isActive: !!r.isActive })));
+});
+router.put('/zones/:id(\\d+|new)', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const b = req.body || {}, name = String(b.name || '').trim().slice(0, 80);
+  if (!name) return res.status(400).json({ code: 'BAD_REQUEST' });
+  const vals = [name, Math.max(0, round2(Number(b.fee) || 0)), Math.max(0, round2(Number(b.minOrder) || 0)), Math.max(0, Math.min(600, Math.round(Number(b.etaMinutes) || 45))), b.isActive === false ? 0 : 1, Math.round(Number(b.sortOrder) || 0)];
+  if (req.params.id === 'new') { const [r]: any = await pool.execute('INSERT INTO delivery_zones (branch_id, name, fee, min_order, eta_minutes, is_active, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)', [req.user!.branchId, ...vals]); return res.status(201).json({ id: r.insertId }); }
+  await pool.execute('UPDATE delivery_zones SET name = ?, fee = ?, min_order = ?, eta_minutes = ?, is_active = ?, sort_order = ? WHERE id = ? AND branch_id = ?', [...vals, Number(req.params.id), req.user!.branchId]);
+  res.json({ success: true });
+});
+router.delete('/zones/:id(\\d+)', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  await pool.execute('UPDATE delivery_zones SET is_active = 0 WHERE id = ? AND branch_id = ?', [Number(req.params.id), req.user!.branchId]);   // kept for the history of old orders
+  res.json({ success: true });
+});
+
+// ── couriers ──
+router.get('/couriers', authenticate, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute('SELECT id, name, phone, is_active AS isActive FROM couriers WHERE branch_id = ? ORDER BY name', [req.user!.branchId]);
+  res.json(rows.map((r: any) => ({ ...r, isActive: !!r.isActive })));
+});
+router.put('/couriers/:id(\\d+|new)', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const b = req.body || {}, name = String(b.name || '').trim().slice(0, 80), phone = digits(b.phone).slice(0, 20) || null;
+  if (!name) return res.status(400).json({ code: 'BAD_REQUEST' });
+  if (req.params.id === 'new') { const [r]: any = await pool.execute('INSERT INTO couriers (branch_id, name, phone, is_active) VALUES (?, ?, ?, ?)', [req.user!.branchId, name, phone, b.isActive === false ? 0 : 1]); return res.status(201).json({ id: r.insertId }); }
+  await pool.execute('UPDATE couriers SET name = ?, phone = ?, is_active = ? WHERE id = ? AND branch_id = ?', [name, phone, b.isActive === false ? 0 : 1, Number(req.params.id), req.user!.branchId]);
+  res.json({ success: true });
+});
+
+// ── the caller's phone book: the last address(es) used by this phone number ──
+router.get('/lookup', authenticate, async (req: AuthRequest, res: Response) => {
+  const ph = digits(req.query.phone);
+  if (ph.length < 5) return res.json({ contact: null, addresses: [] });
+  const [rows]: any = await pool.execute(
+    `SELECT contact_name AS name, phone, address, city, floor_notes AS floorNotes, zone_id AS zoneId, MAX(created_at) AS last, COUNT(*) AS orders
+       FROM order_delivery WHERE branch_id = ? AND phone LIKE ? AND kind = 'delivery' AND address IS NOT NULL AND address <> '' GROUP BY contact_name, phone, address, city, floor_notes, zone_id ORDER BY last DESC LIMIT 5`, [req.user!.branchId, `%${ph}`]);
+  const [[nm]]: any = await pool.execute("SELECT contact_name AS name FROM order_delivery WHERE branch_id = ? AND phone LIKE ? AND contact_name IS NOT NULL AND contact_name <> '' ORDER BY created_at DESC LIMIT 1", [req.user!.branchId, `%${ph}`]);
+  res.json({ contact: nm?.name ? { name: nm.name } : null, addresses: rows.map((r: any) => ({ ...r, orders: Number(r.orders) })) });
+});
+
+// ── the delivery data of an order (create or change) ──
+router.put('/orders/:id(\\d+)', authenticate, async (req: AuthRequest, res: Response) => {
+  const b = req.body || {}, branchId = req.user!.branchId, id = Number(req.params.id);
+  const [[o]]: any = await pool.execute("SELECT id, status FROM orders WHERE id = ? AND branch_id = ?", [id, branchId]);
+  if (!o || !['open', 'sent'].includes(o.status)) return res.status(409).json({ code: 'ORDER_CLOSED' });
+  const kind = KINDS.includes(b.kind) ? b.kind : 'delivery', payMode = PAY_MODES.includes(b.payMode) ? b.payMode : 'at_door';
+  const phone = digits(b.phone).slice(0, 20) || null, name = String(b.contactName || '').trim().slice(0, 100) || null;
+  const address = String(b.address || '').trim().slice(0, 200) || null, city = String(b.city || '').trim().slice(0, 80) || null, floor = String(b.floorNotes || '').trim().slice(0, 200) || null;
+  if (kind === 'delivery' && !address) return res.status(400).json({ code: 'ADDRESS_REQUIRED' });
+  if (!phone && !name) return res.status(400).json({ code: 'CONTACT_REQUIRED' });
+  let zoneId: number | null = null, fee = 0;
+  if (kind === 'delivery') {
+    if (Number(b.zoneId) > 0) { const [[z]]: any = await pool.execute('SELECT id, fee FROM delivery_zones WHERE id = ? AND branch_id = ?', [Number(b.zoneId), branchId]); if (z) { zoneId = z.id; fee = Number(z.fee); } }
+    if (b.fee !== undefined && b.fee !== null && b.fee !== '' && Number.isFinite(Number(b.fee))) fee = Math.max(0, round2(Number(b.fee)));   // the cashier may change the fee of this order
+  }
+  const promised = b.promisedAt ? new Date(b.promisedAt) : null;
+  const promisedAt = promised && !isNaN(promised.getTime()) ? promised : null;
+  const courierId = Number(b.courierId) > 0 ? Number(b.courierId) : null;
+  const [[cur]]: any = await pool.execute('SELECT fee_item_id AS feeItemId FROM order_delivery WHERE order_id = ?', [id]);
+  await pool.execute(
+    `INSERT INTO order_delivery (order_id, branch_id, kind, source, contact_name, phone, address, city, floor_notes, zone_id, fee, promised_at, courier_id, pay_mode)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE kind = VALUES(kind), contact_name = VALUES(contact_name), phone = VALUES(phone), address = VALUES(address), city = VALUES(city), floor_notes = VALUES(floor_notes),
+       zone_id = VALUES(zone_id), fee = VALUES(fee), promised_at = VALUES(promised_at), courier_id = VALUES(courier_id), pay_mode = VALUES(pay_mode)`,
+    [id, branchId, kind, String(b.source || 'phone').slice(0, 30), name, phone, address, city, floor, zoneId, fee, promisedAt, courierId, payMode]);
+  await pool.execute("UPDATE orders SET order_type = ? WHERE id = ?", [kind, id]);
+  // the delivery fee is a line of the order (it is part of what the customer pays and of the invoice)
+  let feeItemId: number | null = cur?.feeItemId ?? null;
+  if (feeItemId) { const [[ex]]: any = await pool.execute('SELECT id FROM order_items WHERE id = ? AND order_id = ? AND menu_item_id IS NULL', [feeItemId, id]); if (!ex) feeItemId = null; }
+  if (fee > 0) {
+    const vr = { v: await vatRateAt(branchId) };
+    if (feeItemId) await pool.execute('UPDATE order_items SET unit_price = ?, total_price = ? WHERE id = ?', [fee, fee, feeItemId]);
+    else { const [r]: any = await pool.execute(`INSERT INTO order_items (order_id, menu_item_id, name_primary, quantity, unit_price, total_price, vat_rate, sent_to_kitchen) VALUES (?, NULL, ?, 1, ?, ?, ?, 1)`, [id, FEE_NAME, fee, fee, Number(vr?.v) || 0]); feeItemId = r.insertId; }
+  } else if (feeItemId) { await pool.execute('DELETE FROM order_items WHERE id = ?', [feeItemId]); feeItemId = null; }
+  await pool.execute('UPDATE order_delivery SET fee_item_id = ? WHERE order_id = ?', [feeItemId, id]);
+  await recalcOrderTotals(id);
+  res.json({ success: true, fee });
+});
+
+const SEL = `SELECT d.order_id AS orderId, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNo, d.kind, d.source, d.external_id AS externalId, d.contact_name AS contactName, d.phone, d.address, d.city, d.floor_notes AS floorNotes,
+  d.zone_id AS zoneId, z.name AS zoneName, d.fee, d.promised_at AS promisedAt, d.courier_id AS courierId, c.name AS courierName, d.courier_kind AS courierKind, d.pay_mode AS payMode, d.status, d.created_at AS createdAt,
+  o.total, o.status AS orderStatus,
+  (SELECT COALESCE(SUM(p.amount + p.tip), 0) FROM payments p WHERE p.order_id = o.id) AS paid
+  FROM order_delivery d JOIN orders o ON o.id = d.order_id LEFT JOIN delivery_zones z ON z.id = d.zone_id LEFT JOIN couriers c ON c.id = d.courier_id`;
+const dto = (r: any) => ({ ...r, fee: Number(r.fee), total: Number(r.total), paid: Number(r.paid) });
+
+// the board: everything not finished + what was finished today
+router.get('/board', authenticate, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute(`${SEL} WHERE d.branch_id = ? AND (d.status NOT IN ('delivered','cancelled') OR d.created_at > NOW() - INTERVAL 18 HOUR) ORDER BY COALESCE(d.promised_at, d.created_at)`, [req.user!.branchId]);
+  res.json(rows.map(dto));
+});
+router.get('/orders/:id(\\d+)', authenticate, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute(`${SEL} WHERE d.branch_id = ? AND d.order_id = ?`, [req.user!.branchId, Number(req.params.id)]);
+  res.json(rows.length ? dto(rows[0]) : null);
+});
+
+// status: new → accepted → ready → out → delivered (or cancelled). The courier may be set at the same time.
+router.post('/orders/:id(\\d+)/status', authenticate, async (req: AuthRequest, res: Response) => {
+  const st = String(req.body?.status || ''), id = Number(req.params.id), branchId = req.user!.branchId;
+  if (!STATUSES.includes(st)) return res.status(400).json({ code: 'BAD_STATUS' });
+  const [[d]]: any = await pool.execute('SELECT order_id FROM order_delivery WHERE order_id = ? AND branch_id = ?', [id, branchId]);
+  if (!d) return res.status(404).json({ code: 'NOT_FOUND' });
+  if (Number(req.body?.courierId) > 0) { const [[c]]: any = await pool.execute('SELECT id FROM couriers WHERE id = ? AND branch_id = ? AND is_active = 1', [Number(req.body.courierId), branchId]); if (!c) return res.status(400).json({ code: 'BAD_COURIER' }); await pool.execute('UPDATE order_delivery SET courier_id = ? WHERE order_id = ?', [c.id, id]); }
+  await pool.execute(`UPDATE order_delivery SET status = ?, out_at = IF(? = 'out', NOW(), out_at), delivered_at = IF(? = 'delivered', NOW(), delivered_at) WHERE order_id = ?`, [st, st, st, id]);
+  res.json({ success: true });
+});
+
+export default router;

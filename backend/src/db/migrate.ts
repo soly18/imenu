@@ -616,6 +616,27 @@ async function upgrades(conn: any) {
     created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
     KEY ix_dm_doc (document_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  // Delivery / take-away: zones with a fee, couriers, the delivery data of an order, and the phone book of callers (their addresses come from earlier orders).
+  await conn.execute(`CREATE TABLE IF NOT EXISTS delivery_zones (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, name VARCHAR(80) NOT NULL, fee DECIMAL(8,2) NOT NULL DEFAULT 0, min_order DECIMAL(8,2) NOT NULL DEFAULT 0,
+    eta_minutes INT NOT NULL DEFAULT 45, is_active TINYINT(1) NOT NULL DEFAULT 1, sort_order INT NOT NULL DEFAULT 0, KEY ix_dz_branch (branch_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS couriers (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, name VARCHAR(80) NOT NULL, phone VARCHAR(30) NULL, is_active TINYINT(1) NOT NULL DEFAULT 1, KEY ix_co_branch (branch_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS order_delivery (
+    order_id INT NOT NULL PRIMARY KEY, branch_id INT NOT NULL,
+    kind VARCHAR(10) NOT NULL DEFAULT 'delivery',                    -- delivery | takeaway
+    source VARCHAR(30) NOT NULL DEFAULT 'phone',                     -- phone | counter | wolt | 10bis | mishloha | site:<name> ...
+    external_id VARCHAR(80) NULL,                                    -- the platform's own order number
+    contact_name VARCHAR(100) NULL, phone VARCHAR(30) NULL, address VARCHAR(200) NULL, city VARCHAR(80) NULL, floor_notes VARCHAR(200) NULL,
+    zone_id INT NULL, fee DECIMAL(8,2) NOT NULL DEFAULT 0, fee_item_id INT NULL,
+    promised_at DATETIME NULL, courier_id INT NULL, courier_kind VARCHAR(10) NOT NULL DEFAULT 'own',   -- own | platform
+    pay_mode VARCHAR(20) NOT NULL DEFAULT 'at_door',                 -- prepaid | card_now | at_door (cash or card when the courier arrives)
+    status VARCHAR(12) NOT NULL DEFAULT 'new',                       -- new | accepted | ready | out | delivered | cancelled
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP, out_at DATETIME NULL, delivered_at DATETIME NULL,
+    KEY ix_od_branch (branch_id, status), KEY ix_od_phone (branch_id, phone), UNIQUE KEY ux_od_ext (branch_id, source, external_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   // Card (credit) payment terminals — PAX / Verifone / … — and every card payment made through them. Never stores a card number or CVV: only last4, brand, approval data.
   await conn.execute(`CREATE TABLE IF NOT EXISTS card_terminals (
     id          INT AUTO_INCREMENT PRIMARY KEY,
