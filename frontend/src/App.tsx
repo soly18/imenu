@@ -16,6 +16,7 @@ import AdminPage from '@/pages/AdminPage';
 import MigrationPage from '@/pages/MigrationPage';
 import OrdersPage from '@/pages/OrdersPage';
 import SearchPage from '@/pages/SearchPage';
+import DeliveryPage from '@/pages/DeliveryPage';
 import CustomersPage from '@/pages/CustomersPage';
 import SimulatorPage from '@/pages/SimulatorPage';
 import KitchenPage from '@/pages/KitchenPage';
@@ -65,6 +66,7 @@ export default function App() {
                     <Route path="/tables/order" element={<ProtectedRoute feature="tables"><PosPage mode="table" /></ProtectedRoute>} />
                     <Route path="/tables"     element={<ProtectedRoute feature="tables"><TablesPage /></ProtectedRoute>} />
                     <Route path="/orders"     element={<ProtectedRoute feature="orders"><OrdersPage /></ProtectedRoute>} />
+                    <Route path="/delivery"  element={<ProtectedRoute feature="orders"><DeliveryPage /></ProtectedRoute>} />
                     <Route path="/customers" element={<ProtectedRoute feature="orders"><CustomersPage /></ProtectedRoute>} />
                     <Route path="/search"     element={<ProtectedRoute feature="orders"><SearchPage /></ProtectedRoute>} />
                     <Route path="/reports"    element={

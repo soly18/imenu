@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import { deliveryApi, type DeliveryInfo, type DeliveryStatus } from '@/api';
+
+const chip = (on: boolean) => `min-h-[44px] px-4 rounded-xl border-2 font-semibold text-sm ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`;
+const COLS: DeliveryStatus[] = ['new', 'accepted', 'ready', 'out', 'delivered'];
+const NEXT: Partial<Record<DeliveryStatus, DeliveryStatus>> = { new: 'accepted', accepted: 'ready', ready: 'out', out: 'delivered' };
+
+/** The delivery / take-away board: every order of the day by stage; one tap moves it on. Own couriers are picked with buttons. */
+export default function DeliveryPage() {
+  const { t } = useTranslation();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<'all' | 'delivery' | 'takeaway'>('all');
+  const [courier, setCourier] = useState<number | null>(null);   // picking a courier for this order (ready → out)
+  const board = useQuery({ queryKey: ['delivery-board'], queryFn: deliveryApi.board, refetchInterval: 10_000 });
+  const couriers = useQuery({ queryKey: ['delivery-couriers'], queryFn: deliveryApi.couriers });
+  const move = useMutation({
+    mutationFn: (a: { id: number; status: DeliveryStatus; courierId?: number }) => deliveryApi.setStatus(a.id, a.status, a.courierId),
+    onSuccess: () => { setCourier(null); qc.invalidateQueries({ queryKey: ['delivery-board'] }); },
+    onError: () => toast.error(t('common.error')),
+  });
+  const rows = (board.data ?? []).filter((d) => kind === 'all' || d.kind === kind);
+  const late = (d: DeliveryInfo) => !!d.promisedAt && !['delivered', 'cancelled'].includes(d.status) && new Date(d.promisedAt).getTime() < Date.now();
+  const hhmm = (s: string | null) => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('delivery.asap');
+
+  const card = (d: DeliveryInfo) => {
+    const next = NEXT[d.status], open = d.orderStatus === 'open' || d.orderStatus === 'sent', due = Math.max(0, Math.round((d.total - d.paid) * 100) / 100);
+    const needsCourier = d.status === 'ready' && d.kind === 'delivery' && d.courierKind === 'own' && (couriers.data ?? []).some((c) => c.isActive);
+    return (
+      <div key={d.orderId} className={`rounded-2xl border-2 p-3 space-y-2 bg-white dark:bg-gray-800 ${late(d) ? 'border-red-400' : 'border-gray-200 dark:border-gray-700'}`}>
+        <div className="flex justify-between font-bold text-gray-900 dark:text-gray-100"><span>{d.kind === 'delivery' ? '🛵' : '🥡'} #{d.orderNo}{d.source !== 'phone' && d.source !== 'counter' ? ` · ${d.source}` : ''}</span><span className={late(d) ? 'text-red-600' : ''}>{hhmm(d.promisedAt)}</span></div>
+        <div className="text-sm text-gray-700 dark:text-gray-200">{d.contactName || ''} {d.phone ? <span dir="ltr">· {d.phone}</span> : null}</div>
+        {d.kind === 'delivery' && <div className="text-sm text-gray-600 dark:text-gray-300">📍 {d.address}{d.city ? `, ${d.city}` : ''}{d.floorNotes ? ` · ${d.floorNotes}` : ''}</div>}
+        <div className="flex justify-between text-sm"><span>{d.courierName ? `🏍 ${d.courierName}` : ''}</span>
+          <span className={due > 0 ? 'font-bold text-amber-700 dark:text-amber-300' : 'font-bold text-green-700 dark:text-green-300'} dir="ltr">{due > 0 ? `${t(`delivery.pay.${d.payMode}`)} ₪${due.toFixed(2)}` : `✓ ₪${d.total.toFixed(2)}`}</span></div>
+        {courier === d.orderId && needsCourier ? <div className="flex flex-wrap gap-2">{(couriers.data ?? []).filter((c) => c.isActive).map((c) => <button key={c.id} type="button" className={chip(false)} onClick={() => move.mutate({ id: d.orderId, status: 'out', courierId: c.id })}>🏍 {c.name}</button>)}</div>
+          : <div className="flex flex-wrap gap-2">
+            {next && <button type="button" disabled={move.isPending} className="flex-1 min-h-[48px] rounded-xl bg-brand-600 text-white font-bold disabled:opacity-40" onClick={() => (needsCourier && !d.courierId ? setCourier(d.orderId) : move.mutate({ id: d.orderId, status: next }))}>{t(`delivery.to.${next}`)}</button>}
+            {open && due > 0 && ['out', 'delivered', 'ready'].includes(d.status) && <button type="button" className={chip(false)} onClick={() => nav(`/pos?order=${d.orderId}`)}>💳 {t('delivery.collect')}</button>}
+            {open && d.status !== 'delivered' && <button type="button" className={chip(false)} onClick={() => nav(`/pos?order=${d.orderId}`)}>✏️</button>}
+            {!['delivered', 'cancelled'].includes(d.status) && <button type="button" className={chip(false)} onClick={() => { if (window.confirm(t('delivery.cancelAsk'))) move.mutate({ id: d.orderId, status: 'cancelled' }); }}>✖</button>}
+          </div>}
+      </div>
+    );
+  };
+
+  return (
+    <div className="p-3 md:p-5 space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 me-auto">🛵 {t('delivery.board')}</h1>
+        {(['all', 'delivery', 'takeaway'] as const).map((k) => <button key={k} type="button" className={chip(kind === k)} onClick={() => setKind(k)}>{t(`delivery.kind.${k}`)}</button>)}
+        <button type="button" className="min-h-[44px] px-5 rounded-xl bg-brand-600 text-white font-bold" onClick={() => nav('/pos')}>＋ {t('delivery.newOrder')}</button>
+      </div>
+      <div className="grid gap-3 md:grid-cols-5">
+        {COLS.map((c) => { const list = rows.filter((d) => d.status === c); return (
+          <div key={c} className="space-y-2 min-w-0">
+            <div className="font-bold text-gray-700 dark:text-gray-200 px-1">{t(`delivery.col.${c}`)} <span className="text-gray-400">({list.length})</span></div>
+            {list.map(card)}
+          </div>); })}
+      </div>
+    </div>
+  );
+}

@@ -16,7 +16,8 @@
     "search": "חיפוש",
     "more": "עוד",
     "menu": "תפריט",
-    "customers": "לקוחות"
+    "customers": "לקוחות",
+    "delivery": "משלוחים"
   },
   "auth": {
     "enterPin": "הכנס PIN",
@@ -94,7 +95,8 @@
     "comingSoon": "בקרוב",
     "options": "אפשרויות",
     "documents": "מסמכים",
-    "cardTerminals": "מסופי אשראי"
+    "cardTerminals": "מסופי אשראי",
+    "delivery": "משלוחים"
   },
   "common": {
     "save": "שמור",
@@ -1841,5 +1843,60 @@
     "slipPrinted": "הודפס ✓",
     "slipFail": "הפעולה נכשלה",
     "askSms": "אחרי תשלום, להציע שליחת החשבונית ב-SMS (כבוי: סוגרים את ההזמנה ורק מדפיסים)"
+  },
+  "delivery": {
+    "title": "טייק אווי / משלוח",
+    "board": "לוח משלוחים",
+    "delivery": "משלוח",
+    "takeaway": "טייק אווי",
+    "phone": "טלפון",
+    "name": "שם",
+    "address": "כתובת",
+    "city": "עיר",
+    "floor": "קומה / הערות",
+    "zone": "אזור",
+    "fee": "דמי משלוח",
+    "when": "יסופק בעוד",
+    "pickup": "מוכן בעוד",
+    "asap": "בהקדם",
+    "min": "דק׳",
+    "payHow": "איך משלמים?",
+    "pay": {
+      "at_door": "בדלת",
+      "card_now": "אשראי עכשיו",
+      "prepaid": "שולם מראש"
+    },
+    "courier": "שליח",
+    "noCourier": "עדיין לא",
+    "knownAddresses": "כתובות של הטלפון הזה",
+    "needAddress": "חובה כתובת",
+    "collect": "גביה",
+    "cancelAsk": "לבטל את ההזמנה?",
+    "newOrder": "הזמנה חדשה",
+    "kind": {
+      "all": "הכול",
+      "delivery": "משלוחים",
+      "takeaway": "טייק אווי"
+    },
+    "col": {
+      "new": "חדש",
+      "accepted": "בהכנה",
+      "ready": "מוכן",
+      "out": "בדרך",
+      "delivered": "הסתיים"
+    },
+    "to": {
+      "accepted": "אשר",
+      "ready": "מוכן",
+      "out": "יצא למשלוח",
+      "delivered": "נמסר / נלקח"
+    },
+    "zones": "אזורי משלוח",
+    "couriers": "שליחים",
+    "addZone": "הוסף אזור",
+    "addCourier": "הוסף שליח",
+    "zoneName": "שם האזור",
+    "minOrder": "מינימום הזמנה",
+    "active": "פעיל"
   }
 }

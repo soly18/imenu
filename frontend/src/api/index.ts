@@ -405,3 +405,26 @@ export const cardApi = {
   slipSend: (id: number, phone: string, lang: string) => api.post<{ success: boolean; response?: string }>(`/card-terminals/payments/${id}/slip/send`, { phone, channel: 'sms', lang }).then((r) => r.data),
   record: (b: { orderId: number; amount: number; tip: number; last4: string; authCode: string; brand: string; installments: number; terminalId?: number | null }) => api.post<CardResult>('/card-terminals/record', b).then((r) => r.data),
 };
+
+// ── Delivery / take-away ──
+export interface DeliveryZone { id: number; name: string; fee: number; minOrder: number; etaMinutes: number; isActive: boolean; sortOrder: number }
+export interface Courier { id: number; name: string; phone: string | null; isActive: boolean }
+export type DeliveryStatus = 'new' | 'accepted' | 'ready' | 'out' | 'delivered' | 'cancelled';
+export interface DeliveryInfo {
+  orderId: number; orderNo: string; kind: 'delivery' | 'takeaway'; source: string; externalId: string | null; contactName: string | null; phone: string | null; address: string | null; city: string | null; floorNotes: string | null;
+  zoneId: number | null; zoneName: string | null; fee: number; promisedAt: string | null; courierId: number | null; courierName: string | null; courierKind: 'own' | 'platform'; payMode: 'prepaid' | 'card_now' | 'at_door';
+  status: DeliveryStatus; createdAt: string; total: number; paid: number; orderStatus: string;
+}
+export interface DeliveryInput { kind: 'delivery' | 'takeaway'; contactName: string; phone: string; address: string; city: string; floorNotes: string; zoneId: number | null; fee: number | null; promisedAt: string | null; courierId: number | null; payMode: 'prepaid' | 'card_now' | 'at_door' }
+export const deliveryApi = {
+  zones: () => api.get<DeliveryZone[]>('/delivery/zones').then(r => r.data),
+  saveZone: (id: number | 'new', b: Partial<DeliveryZone>) => api.put(`/delivery/zones/${id}`, b).then(r => r.data),
+  delZone: (id: number) => api.delete(`/delivery/zones/${id}`).then(r => r.data),
+  couriers: () => api.get<Courier[]>('/delivery/couriers').then(r => r.data),
+  saveCourier: (id: number | 'new', b: Partial<Courier>) => api.put(`/delivery/couriers/${id}`, b).then(r => r.data),
+  lookup: (phone: string) => api.get<{ contact: { name: string } | null; addresses: { name: string | null; address: string; city: string | null; floorNotes: string | null; zoneId: number | null; orders: number }[] }>('/delivery/lookup', { params: { phone } }).then(r => r.data),
+  save: (orderId: number, b: DeliveryInput) => api.put<{ success: boolean; fee: number }>(`/delivery/orders/${orderId}`, b).then(r => r.data),
+  order: (orderId: number) => api.get<DeliveryInfo | null>(`/delivery/orders/${orderId}`).then(r => r.data),
+  board: () => api.get<DeliveryInfo[]>('/delivery/board').then(r => r.data),
+  setStatus: (orderId: number, status: DeliveryStatus, courierId?: number) => api.post(`/delivery/orders/${orderId}/status`, { status, courierId }).then(r => r.data),
+};

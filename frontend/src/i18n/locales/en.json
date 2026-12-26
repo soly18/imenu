@@ -16,7 +16,8 @@
     "search": "Search",
     "more": "More",
     "menu": "Menu",
-    "customers": "Customers"
+    "customers": "Customers",
+    "delivery": "Delivery"
   },
   "auth": {
     "enterPin": "Enter PIN",
@@ -94,7 +95,8 @@
     "comingSoon": "Coming soon",
     "options": "Options",
     "documents": "Documents",
-    "cardTerminals": "Card terminals"
+    "cardTerminals": "Card terminals",
+    "delivery": "Delivery"
   },
   "common": {
     "save": "Save",
@@ -1841,5 +1843,60 @@
     "slipPrinted": "Printed ✓",
     "slipFail": "Could not do it",
     "askSms": "After a payment, offer to send the invoice by SMS (off: close the order, print only)"
+  },
+  "delivery": {
+    "title": "Take-away / delivery",
+    "board": "Delivery board",
+    "delivery": "Delivery",
+    "takeaway": "Take-away",
+    "phone": "Phone",
+    "name": "Name",
+    "address": "Address",
+    "city": "City",
+    "floor": "Floor / notes",
+    "zone": "Zone",
+    "fee": "Delivery fee",
+    "when": "Promised in",
+    "pickup": "Ready in",
+    "asap": "As soon as possible",
+    "min": "min",
+    "payHow": "How is it paid?",
+    "pay": {
+      "at_door": "At the door",
+      "card_now": "Card now",
+      "prepaid": "Already paid"
+    },
+    "courier": "Courier",
+    "noCourier": "Not yet",
+    "knownAddresses": "Addresses of this phone",
+    "needAddress": "An address is needed",
+    "collect": "Collect",
+    "cancelAsk": "Cancel this order?",
+    "newOrder": "New order",
+    "kind": {
+      "all": "All",
+      "delivery": "Delivery",
+      "takeaway": "Take-away"
+    },
+    "col": {
+      "new": "New",
+      "accepted": "Preparing",
+      "ready": "Ready",
+      "out": "On the way",
+      "delivered": "Done"
+    },
+    "to": {
+      "accepted": "Accept",
+      "ready": "Ready",
+      "out": "Out for delivery",
+      "delivered": "Delivered / picked up"
+    },
+    "zones": "Delivery zones",
+    "couriers": "Couriers",
+    "addZone": "Add zone",
+    "addCourier": "Add courier",
+    "zoneName": "Zone name",
+    "minOrder": "Minimum order",
+    "active": "Active"
   }
 }

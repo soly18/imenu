@@ -16,7 +16,8 @@
     "search": "بحث",
     "more": "المزيد",
     "menu": "القائمة",
-    "customers": "الزبائن"
+    "customers": "الزبائن",
+    "delivery": "التوصيل"
   },
   "auth": {
     "enterPin": "أدخل الرمز السري",
@@ -94,7 +95,8 @@
     "comingSoon": "قريباً",
     "options": "الخيارات",
     "documents": "المستندات",
-    "cardTerminals": "أجهزة البطاقات"
+    "cardTerminals": "أجهزة البطاقات",
+    "delivery": "التوصيل"
   },
   "common": {
     "save": "حفظ",
@@ -1841,5 +1843,60 @@
     "slipPrinted": "تمت الطباعة ✓",
     "slipFail": "تعذّر التنفيذ",
     "askSms": "بعد الدفع، اعرض إرسال الفاتورة برسالة SMS (مغلق: يُغلق الطلب وتُطبع فقط)"
+  },
+  "delivery": {
+    "title": "سفري / توصيل",
+    "board": "لوحة التوصيل",
+    "delivery": "توصيل",
+    "takeaway": "سفري",
+    "phone": "الهاتف",
+    "name": "الاسم",
+    "address": "العنوان",
+    "city": "المدينة",
+    "floor": "الطابق / ملاحظات",
+    "zone": "المنطقة",
+    "fee": "رسوم التوصيل",
+    "when": "التسليم خلال",
+    "pickup": "جاهز خلال",
+    "asap": "بأسرع وقت",
+    "min": "د",
+    "payHow": "كيف يتم الدفع؟",
+    "pay": {
+      "at_door": "عند الباب",
+      "card_now": "بطاقة الآن",
+      "prepaid": "مدفوع مسبقاً"
+    },
+    "courier": "السائق",
+    "noCourier": "لم يحدد",
+    "knownAddresses": "عناوين هذا الهاتف",
+    "needAddress": "العنوان مطلوب",
+    "collect": "تحصيل",
+    "cancelAsk": "إلغاء الطلب؟",
+    "newOrder": "طلب جديد",
+    "kind": {
+      "all": "الكل",
+      "delivery": "توصيل",
+      "takeaway": "سفري"
+    },
+    "col": {
+      "new": "جديد",
+      "accepted": "قيد التحضير",
+      "ready": "جاهز",
+      "out": "في الطريق",
+      "delivered": "تم"
+    },
+    "to": {
+      "accepted": "قبول",
+      "ready": "جاهز",
+      "out": "خرج للتوصيل",
+      "delivered": "تم التسليم"
+    },
+    "zones": "مناطق التوصيل",
+    "couriers": "السائقون",
+    "addZone": "إضافة منطقة",
+    "addCourier": "إضافة سائق",
+    "zoneName": "اسم المنطقة",
+    "minOrder": "الحد الأدنى للطلب",
+    "active": "نشط"
   }
 }

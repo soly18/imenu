@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { SlidersHorizontal, Search as SearchIcon, X as XIcon, ChevronDown } from 'lucide-react';
 import DocumentsModal from '@/components/pos/DocumentsModal';
+import DeliveryDialog from '@/components/pos/DeliveryDialog';
 import type { AutoDoc } from '@/api';
 import { cardPrefs } from '@/utils/cardPrefs';
+import { deliveryApi, type DeliveryInput } from '@/api';
 import { menuApi, ordersApi, settingsApi, deviceTerminal, printPreviewApi, customersApi } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
@@ -264,6 +266,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   const [showPay, setShowPay] = useState(false);
   const [showDiscount, setShowDiscount] = useState(false);
   const [showGeneral, setShowGeneral] = useState(false);
+  const [showDelivery, setShowDelivery] = useState(false);
   const [discountLine, setDiscountLine] = useState<any | null>(null);
   const [cartOpen, setCartOpen] = useState(false);   // phones: the order is a full-screen sheet
   // widening the window past the phone layout closes the sheet, so it cannot come back over the menu when the window is narrowed again
@@ -441,6 +444,16 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
     }
   };
 
+  const { data: dlv } = useQuery({ queryKey: ['order-delivery', orderId], queryFn: () => deliveryApi.order(orderId!), enabled: !!orderId });
+  /** Saves the take-away / delivery details; opens the order first when nothing was ordered yet. */
+  const saveDelivery = async (b: DeliveryInput) => {
+    let id = orderId;
+    if (!id) { const res = await ordersApi.create({ orderType: b.kind, guestCount: 1 }); id = res.id as number; setOrderId(id); }
+    await deliveryApi.save(id, b);
+    await refresh(id);
+    qc.invalidateQueries({ queryKey: ['order-delivery', id] }); qc.invalidateQueries({ queryKey: ['delivery-board'] });
+  };
+
   const addGeneral = async (d: { amount: number; note: string; vat: boolean }) => {
     try {
       let currentOrderId = orderId;
@@ -496,7 +509,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
 
   // A barcode reader types the digits very fast and ends with Enter. When no field has the focus and no window is open, that is a scan.
   const busyRef = useMemo(() => ({ v: false }), []);
-  busyRef.v = !!(picking || weighing || showPay || showGeneral || discountLine || editing || docsFor);
+  busyRef.v = !!(picking || weighing || showPay || showGeneral || showDelivery || discountLine || editing || docsFor);
   useEffect(() => {
     let buf = '', last = 0, fast = true;
     const on = (e: KeyboardEvent) => {
@@ -758,6 +771,10 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
               className="pos-btn bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 h-11 disabled:opacity-40">
               🏷️ {t('pos.discount')}
             </button>
+            <button title={t('delivery.title')} onClick={() => setShowDelivery(true)}
+              className={`pos-btn col-span-2 h-11 ${dlv ? 'bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100'}`}>
+              {dlv ? `${dlv.kind === 'delivery' ? '🛵' : '🥡'} ${dlv.contactName || dlv.phone || ''}${dlv.kind === 'delivery' && dlv.address ? ` · ${dlv.address}` : ''}` : `🛵 ${t('delivery.title')}`}
+            </button>
             <button title={t('hints.general')} onClick={() => setShowGeneral(true)}
               className="pos-btn bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 h-11">
               ➕ {t('pos.generalBtn')}
@@ -792,6 +809,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
         </div>
       </div>
 
+      {showDelivery && <DeliveryDialog orderId={orderId} onSave={saveDelivery} onClose={() => setShowDelivery(false)} />}
       {showGeneral && <GeneralItemModal onClose={() => setShowGeneral(false)} onAdd={addGeneral} />}
 
       {showDiscount && orderId && (
