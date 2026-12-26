@@ -47,7 +47,7 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
 
   const run = async (x: CardTerminal, keyed?: { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; phone?: string }, installments?: number) => {
     setTerm(x); setPhase('wait'); setRes(null); if (!keyed) setWasKeyed(false);
-    try { setRes(await cardApi.charge({ terminalId: x.id, orderId, amount, tip, installments, keyed, tillId: deviceTerminal.get(), lang: i18n.language.slice(0, 2) })); }
+    try { const r = await cardApi.charge({ terminalId: x.id, orderId, amount, tip, installments, keyed, tillId: deviceTerminal.get(), lang: i18n.language.slice(0, 2) }); if (r.approved) { onApproved(r); return; } setRes(r); }
     catch (e: any) { const d = e?.response?.data; setRes(d?.status ? d : { id: 0, status: 'error', approved: false, amount: total, authCode: null, last4: null, brand: null, installments: 1, message: d?.message || t('card.error'), isTest: false, code: d?.code }); }
     setPhase('result');
   };

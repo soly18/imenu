@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import NumInput from '@/components/common/NumInput';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -25,10 +25,18 @@ export default function DocumentsModal({ orderId, orderNo, auto, reopen, onClose
   });
   const send = useMutation({
     mutationFn: ({ id, ch }: { id: number; ch: 'sms' | 'whatsapp' }) => documentsApi.send(id, ch, phone),
-    onSuccess: (_r, v) => { setSentTo((p) => [...p, v.ch]); qc.invalidateQueries({ queryKey: ['order-docs', orderId] }); toast.success(t('docs.sent')); },
+    onSuccess: (_r, v) => { setSentTo((p) => [...p, v.ch]); qc.invalidateQueries({ queryKey: ['order-docs', orderId] }); toast.success(t('docs.sent')); if (autoSent.current) onClose(); },
     onError: (e: any) => toast.error(e?.response?.data?.code === 'BAD_PHONE' ? t('docs.badPhone') : `${t('docs.sendFailed')}${e?.response?.data?.response ? ': ' + String(e.response.data.response).slice(0, 120) : ''}`),
   });
   const main = docs.find((d) => d.type === 'invoice_receipt') ?? docs[0];
+  // straight after a payment, when the customer's phone is already known (a customer on the order): send the SMS by itself and close — no questions
+  const autoSent = useRef(false);
+  useEffect(() => {
+    if (reopen || autoSent.current || !main) return;
+    const ph = String(docs.find((x) => x.customerPhone)?.customerPhone || '').replace(/\D/g, '');
+    if (ph.length < 9) return;
+    autoSent.current = true; send.mutate({ id: main.id, ch: 'sms' });
+  }, [docs]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="fixed inset-0 z-[60] bg-black/50 flex items-end md:items-center justify-center p-4" onClick={onClose}>

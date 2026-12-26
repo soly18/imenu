@@ -1839,6 +1839,7 @@
     "slipSend": "Send",
     "slipSent": "Sent ✓",
     "slipPrinted": "Printed ✓",
-    "slipFail": "Could not do it"
+    "slipFail": "Could not do it",
+    "askSms": "After a payment, offer to send the invoice by SMS (off: close the order, print only)"
   }
 }

@@ -50,6 +50,7 @@ export default function CardTerminalsEditor() {
           {terminals.filter((x) => x.isActive).map((x) => <button key={x.id} type="button" className={chip(prefs.defaultId === x.id)} onClick={() => setP({ ...prefs, defaultId: x.id })}>💳 {x.name}</button>)}
         </div>
         <label className="flex items-center gap-3 min-h-[48px] font-semibold text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-6 h-6" checked={prefs.askWhenMany} onChange={(e) => setP({ ...prefs, askWhenMany: e.target.checked })} /> {t('card.askWhich')}</label>
+        <label className="flex items-center gap-3 min-h-[48px] font-semibold text-gray-800 dark:text-gray-100"><input type="checkbox" className="w-6 h-6" checked={prefs.askSms} onChange={(e) => setP({ ...prefs, askSms: e.target.checked })} /> {t('card.askSms')}</label>
       </section>
 
       {/* the branch's terminals */}

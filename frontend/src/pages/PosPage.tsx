@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { SlidersHorizontal, Search as SearchIcon, X as XIcon, ChevronDown } from 'lucide-react';
 import DocumentsModal from '@/components/pos/DocumentsModal';
 import type { AutoDoc } from '@/api';
+import { cardPrefs } from '@/utils/cardPrefs';
 import { menuApi, ordersApi, settingsApi, deviceTerminal, printPreviewApi, customersApi } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
@@ -363,6 +364,12 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   const leave = useRef<number | null>(null);          // table mode: the zone to go back to once the bill is paid
   const [docsFor, setDocsFor] = useState<{ id: number; no?: string; auto: AutoDoc[] } | null>(null);
   const [creditAsk, setCreditAsk] = useState<{ payments: any[]; balance: number; limit: number; pin: boolean } | null>(null);
+  /** After the payment screens: back to the Z report / the table map when the order was opened from there. */
+  const finishAfterPay = () => {
+    setDocsFor(null);
+    if (zBack.current) { zBack.current = false; try { sessionStorage.removeItem('zReturn'); } catch { /* ignore */ } navigate('/reports?run=z'); return; }
+    if (mode === 'table' && leave.current) { const pl = leave.current; leave.current = null; navigate(`/tables?plan=${pl}`); }
+  };
   const payMutation = useMutation({
     mutationFn: (a: { payments: any[]; extra?: { overrideCredit?: boolean; managerPin?: string } }) => ordersApi.pay(orderId!, a.payments, i18n.language.slice(0, 2), deviceTerminal.get(), a.extra),
     onError: (e: any, a) => {
@@ -375,10 +382,12 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
       setCreditAsk(null);
       if (mode === 'table' && info?.planId) leave.current = info.planId;
       try { zBack.current = sessionStorage.getItem('zReturn') === '1'; } catch { zBack.current = false; }
-      setDocsFor({ id: orderId!, no: info?.orderNumber?.slice(-5), auto: r.documents || [] });
+      const askSms = cardPrefs.get().askSms;      // this device: offer the SMS (and send at once when the customer's phone is known) — or just print and close
+      if (askSms) setDocsFor({ id: orderId!, no: info?.orderNumber?.slice(-5), auto: r.documents || [] });
       clearOrder();
       setShowPay(false);
       qc.invalidateQueries({ queryKey: ['open-orders'] });
+      if (!askSms) finishAfterPay();
     },
   });
 
@@ -794,7 +803,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
           onClose={() => setDiscountLine(null)} onDone={() => refresh(orderId)} />
       )}
 
-      {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} auto={docsFor.auto} onClose={() => { setDocsFor(null); if (zBack.current) { zBack.current = false; try { sessionStorage.removeItem('zReturn'); } catch { /* ignore */ } navigate('/reports?run=z'); return; } if (mode === 'table' && leave.current) { const pl = leave.current; leave.current = null; navigate(`/tables?plan=${pl}`); } }} />}
+      {docsFor && <DocumentsModal orderId={docsFor.id} orderNo={docsFor.no} auto={docsFor.auto} onClose={finishAfterPay} />}
 
       {creditAsk && <CreditAsk ask={creditAsk} isManager={['admin', 'manager'].includes(employee?.role || '')} busy={payMutation.isPending}
         onCancel={() => setCreditAsk(null)} onApprove={(extra) => payMutation.mutate({ payments: creditAsk.payments, extra })} />}
