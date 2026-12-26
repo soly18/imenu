@@ -11,7 +11,7 @@ const chip = (on: boolean) => `min-h-[48px] px-4 rounded-xl border-2 font-semibo
 /** After an approval: the credit slip, printed (customer copy / both copies) or sent by SMS. Touch friendly: on-screen keypad for the phone, no typing. */
 function SlipActions({ id }: { id: number }) {
   const { t, i18n } = useTranslation();
-  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [sms, setSms] = useState(false); const [phone, setPhone] = useState('');
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const lang = i18n.language.slice(0, 2);
   const go = async (f: () => Promise<{ success: boolean; response?: string }>, ok: string) => {
     setBusy(true); setMsg('');
@@ -24,11 +24,7 @@ function SlipActions({ id }: { id: number }) {
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy} className={chip(false)} onClick={() => go(() => cardApi.slipPrint(id, 'customer', lang), t('card.slipPrinted'))}>🖨 {t('card.slipPrint')}</button>
         <button type="button" disabled={busy} className={chip(false)} onClick={() => go(() => cardApi.slipPrint(id, 'both', lang), t('card.slipPrinted'))}>🖨 {t('card.slipBoth')}</button>
-        <button type="button" disabled={busy} className={chip(sms)} onClick={() => setSms(!sms)}>📱 {t('card.slipSms')}</button>
       </div>
-      {sms && <div className="flex gap-2 items-end">
-        <div className="flex-1"><div className="text-xs mb-1">{t('card.slipPhone')}</div><NumInput phone maxLength={15} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
-        <button type="button" disabled={busy || phone.length < 9} className="min-h-[52px] px-5 rounded-xl bg-brand-600 text-white font-bold disabled:opacity-40" onClick={() => go(() => cardApi.slipSend(id, phone, lang), t('card.slipSent'))}>{t('card.slipSend')}</button></div>}
       {msg && <div className="text-sm">{msg}</div>}
     </div>
   );

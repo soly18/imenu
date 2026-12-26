@@ -4,7 +4,7 @@ import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { resolvePrinter, DOC_TYPES, REPORT_TYPES, PRINTABLE_TYPES, DocType, NEEDS_PAID, NEEDS_CUSTOMER, issueDocument, printDocument, docHtml, docName, docSummary, langOf, money, MARK } from '../services/documents';
 import { loadFtp, publishPage } from '../services/ftpPublish';
 import { payTokenOrder } from '../services/documents';
-import { orderSlips, printOrderSlips, loadSlip, slipLink } from '../services/cardSlip';
+import { orderSlipsHtml, printOrderSlips } from '../services/cardSlip';
 import { loadSettings, loadMail, sendEmail, sendMessage, normalizePhone, DEFAULT_SMS_BODY, DEFAULT_BASE_URL, DEFAULT_WA_PATH, DEFAULT_WA_BODY, Channel } from '../services/messaging';
 
 const router = Router();
@@ -188,16 +188,13 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
   if ((await loadFtp(b)).ftpOn) {
     // the original keeps its link for good; a copy gets a link of its own, so a later copy never changes what the customer already holds
     const file = claimed ? d.token : require('crypto').randomBytes(16).toString('hex');
-    const up = await publishPage(b, `${file}.html`, docHtml(snap, mark));
+    const up = await publishPage(b, `${file}.html`, docHtml(snap, mark, await orderSlipsHtml(Number(d.orderId), b, d.lang)));
     if (!up.ok) { await giveBack(); return res.status(502).json({ success: false, response: `FTP: ${up.response}` }); }
     link = up.url!;
   } else if (base) link = `${base.replace(/\/+$/, '')}/d/${d.token}`;
   const markName = MARK[langOf(d.lang)][mark];
   const text = link ? `${snap.business.name}\n${docName(langOf(d.lang), d.doc_type)} ${d.seq} · ₪${money(Number(d.total))} · ${markName}\n${link}` : `${docSummary(snap)}\n${markName}`;
-  // the credit slip(s) of the same order travel with it
-  let slipLinks = '';
-  if (link && d.orderId) { try { for (const x of await orderSlips(Number(d.orderId), b)) { const c = await loadSlip(x.id, b, d.lang); const l = c ? await slipLink(c, b, base) : ''; if (l) slipLinks += `\n${l}`; } } catch { /* the document still goes */ } }
-  const r = await sendMessage(b, ch, ph.local, text + slipLinks, link);
+  const r = await sendMessage(b, ch, ph.local, text, link);
   if (!r.ok) await giveBack();
   await pool.execute('INSERT INTO document_messages (document_id, channel, phone, status, response) VALUES (?,?,?,?,?)', [d.id, ch, ph.local, r.ok ? 'sent' : 'failed', r.response.slice(0, 500)]);
   if (r.ok) await pool.execute('UPDATE documents SET customer_phone = COALESCE(customer_phone, ?) WHERE id = ?', [ph.local, d.id]);
@@ -206,10 +203,10 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
 
 // The public page behind the link (no login: the 32-character random token is the key)
 publicRouter.get('/:token([a-f0-9]{32})', async (req: Request, res: Response) => {
-  const [[d]]: any = await pool.execute('SELECT snapshot FROM documents WHERE token = ?', [req.params.token]);
+  const [[d]]: any = await pool.execute('SELECT snapshot, order_id AS orderId, branch_id AS bid, lang FROM documents WHERE token = ?', [req.params.token]);
   if (!d) return res.status(404).type('text/plain').send('Not found');
   res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:" });
-  return res.type('html').send(docHtml(JSON.parse(d.snapshot)));
+  return res.type('html').send(docHtml(JSON.parse(d.snapshot), undefined, d.orderId ? await orderSlipsHtml(Number(d.orderId), Number(d.bid), d.lang) : ''));
 });
 
 export default router;

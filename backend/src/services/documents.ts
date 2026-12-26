@@ -200,7 +200,7 @@ export function docLines(s: any, mark?: PrintMark): BonLine[] {
 const e = (s: any) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /** The same document as a web page (the link sent by SMS / WhatsApp; the browser can print it or save it as PDF). */
-export function docHtml(s: any, mark?: PrintMark): string {
+export function docHtml(s: any, mark?: PrintMark, extra = ''): string {
   const lang: Lang = langOf(s.lang), T = L[lang], rtl = lang === 'he' || lang === 'ar', type: DocType = s.type;
   const priced = true, hasItems = type !== 'receipt';
   const rows = hasItems ? s.items.map((it: any) => it.header ? `<tr><td colspan="${priced ? 3 : 2}"><b>${e(it.header)}</b></td></tr>` : `<tr><td>${e(it.name)}${priced && it.kg ? `<div class="o">× ${money(it.unit)} / ${e(T.kg)}</div>` : ''}${it.options.map((o: string) => `<div class="o">+ ${e(o)}</div>`).join('')}${priced && it.discount > 0 ? `<div class="o">${e(T.discount + bracket('', pctText(it.discount, it.total)))} -${money(it.discount)}</div>` : ''}</td><td class="n">${it.tare ? '' : it.kg ? `${Number(it.qty).toFixed(3)} ${T.kg}` : it.qty}</td>${priced ? `<td class="n">${money(it.total)}</td>` : ''}</tr>`).join('') : '';
@@ -220,7 +220,7 @@ export function docHtml(s: any, mark?: PrintMark): string {
 ${mark ? `<div style="text-align:center;font-weight:700;font-size:20px;margin:10px auto;padding:4px 18px;width:fit-content;${mark === 'original' ? 'border:2px solid #111;border-radius:6px' : 'color:#555'}">${e(MARK[lang][mark])}</div>` : ''}<div class="m">${e(T.date)}: ${e(dateText(s.issuedAt, lang))}<br>${s.refs ? `${e(T.forDocs)}: ${e(s.refs)}` : `${e(T.order)} ${e(s.order.number)}${s.order.table ? ` · ${e(T.table)} ${e(s.order.table)}` : ''}`}${s.customer.name ? `<br><b>${e(T.customer)}: ${e(s.customer.name)}${s.customer.taxId ? ` · ${e(T.taxId)} ${e(s.customer.taxId)}` : ''}</b>` : ''}</div>
 <table>${hasItems ? `<tr><td></td><td class="n">${e(T.qty)}</td>${priced ? '<td></td>' : ''}</tr>` : ''}${rows}${sums}</table>
 ${s.allocationNumber ? `<div class="m">${e(T.alloc)}: ${e(s.allocationNumber)}</div>` : ''}${s.business.footer ? `<div class="c" style="margin-top:14px">${e(s.business.footer)}</div>` : ''}
-<button onclick="print()">🖨</button></div></body></html>`;
+<button onclick="print()">🖨</button></div>${extra}</body></html>`;
 }
 
 /**

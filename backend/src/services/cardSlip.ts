@@ -150,3 +150,16 @@ export async function slipLink(c: { token: string | null } & SlipCtx, branchId: 
   if ((await loadFtp(branchId)).ftpOn) { const up = await publishPage(branchId, `${c.token}.html`, slipHtml(c)); if (!up.ok) console.warn("slip publish failed:", up.response); return up.ok ? up.url! : ""; }
   return base ? `${base.replace(/\/+$/, '')}/slip/${c.token}` : '';
 }
+
+/** The slip as a block that can sit under an invoice on the same page (its own scoped style). */
+export function slipBlock(c: SlipCtx, copy: Copy = 'customer'): string {
+  const L = T[c.lang], rows = slipRows(c, copy).map((r) => r.name ? `<tr><td>${e(r.name)}</td><td class="slv">${e(r.value)}</td></tr>` : `<tr><td colspan="2">${e(r.value)}</td></tr>`).join('');
+  return `<style>.sl{max-width:460px;margin:18px auto;background:#fff;border-radius:14px;padding:22px;box-shadow:0 1px 6px #0002;color:#111;font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif}.sl h2{margin:0;font-size:20px;text-align:center}.sl .slc{text-align:center;color:#555;font-size:13px;margin-top:4px}.sl .slt{background:#111;color:#fff;text-align:center;font-weight:700;padding:8px;border-radius:8px;margin:14px 0 6px}.sl table{width:100%;border-collapse:collapse}.sl td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top;font-size:15px}.sl td.slv{text-align:end;direction:ltr;word-break:break-all}@media print{.sl{box-shadow:none;break-before:page}}</style>
+<div class="sl" dir="${c.lang === 'he' || c.lang === 'ar' ? 'rtl' : 'ltr'}"><h2>${e(c.business.name)}</h2><div class="slc">${e([c.business.taxId, c.business.address, c.business.phone].filter(Boolean).join(' · '))}</div><div class="slt">${e(L.title)}</div><table>${rows}</table></div>`;
+}
+/** All credit slips of an order as page blocks (empty when the order was not paid by card). */
+export async function orderSlipsHtml(orderId: number, branchId: number, lang?: any): Promise<string> {
+  let out = '';
+  try { for (const r of await orderSlips(orderId, branchId)) { const c = await loadSlip(r.id, branchId, lang); if (c) out += slipBlock(c); } } catch (err: any) { console.warn('order slips page failed:', String(err?.message || err).slice(0, 120)); }
+  return out;
+}
