@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { documentsApi, deviceTerminal, type AutoDoc } from '@/api';
 
+const autoSentDocs = new Set<number>();   // survives a re-mount of the modal: one automatic SMS per document
 const inp = 'w-full min-h-[52px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 text-lg';
 
 /** Shown after a payment: the invoice-receipt has already been issued and printed on this device's printer; here the customer may also get it by SMS / WhatsApp (phone needed). */
@@ -35,7 +36,8 @@ export default function DocumentsModal({ orderId, orderNo, auto, reopen, onClose
     if (reopen || autoSent.current || !main) return;
     const ph = String(docs.find((x) => x.customerPhone)?.customerPhone || '').replace(/\D/g, '');
     if (ph.length < 9) return;
-    autoSent.current = true; send.mutate({ id: main.id, ch: 'sms' });
+    if (autoSentDocs.has(main.id)) { autoSent.current = true; return; }
+    autoSentDocs.add(main.id); autoSent.current = true; send.mutate({ id: main.id, ch: 'sms' });
   }, [docs]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

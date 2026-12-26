@@ -180,6 +180,9 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
   const snap = JSON.parse(d.snapshot);
   // With FTP publishing on, the app is not the one serving pages: the document page goes to the website folder and that link is sent.
   if ((ch === 'sms' && !s.smsOn) || (ch === 'whatsapp' && !s.waOn)) return res.status(502).json({ success: false, response: `${ch === 'sms' ? 'sms' : 'whatsapp'} sending is switched off (Back Office → Documents → Messaging)` });
+  // the same document to the same phone by the same channel within a minute is a double tap / double call: answer as sent, send nothing
+  const [[dup]]: any = await pool.execute("SELECT id FROM document_messages WHERE document_id = ? AND channel = ? AND phone = ? AND status = 'sent' AND created_at > NOW() - INTERVAL 60 SECOND LIMIT 1", [d.id, ch, ph.local]);
+  if (dup) return res.json({ success: true, response: 'already sent a moment ago' });
   // The same rule as on paper: the first time a document leaves the system (printed OR sent) it is the ORIGINAL, every time after that a COPY.
   const [claim]: any = await pool.execute('UPDATE documents SET original_printed_at = NOW() WHERE id = ? AND original_printed_at IS NULL', [d.id]);
   const claimed = claim.affectedRows === 1, mark = claimed ? 'original' : 'copy';
