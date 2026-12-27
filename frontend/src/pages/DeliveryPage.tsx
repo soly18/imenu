@@ -18,6 +18,11 @@ export default function DeliveryPage() {
   const [kind, setKind] = useState<'all' | 'delivery' | 'takeaway'>('all');
   const [src, setSrc] = useState('all');
   const [more, setMore] = useState<number | null>(null);
+  const [view, setViewS] = useState<'columns' | 'boxes' | 'rows'>(() => { try { const v = localStorage.getItem('deliveryView'); return v === 'boxes' || v === 'rows' ? v : 'columns'; } catch { return 'columns'; } });
+  const setView = (v: 'columns' | 'boxes' | 'rows') => { setViewS(v); try { localStorage.setItem('deliveryView', v); } catch { /* ignore */ } };
+  const [stat, setStat] = useState<'all' | DeliveryStatus>('all');
+  const [srcOpen, setSrcOpen] = useState(false);
+  const srcList = useQuery({ queryKey: ['delivery-sources'], queryFn: deliveryApi.sources, retry: false });
   const [courier, setCourier] = useState<number | null>(null);   // picking a courier for this order (ready → out)
   const board = useQuery({ queryKey: ['delivery-board'], queryFn: deliveryApi.board, refetchInterval: 10_000 });
   const couriers = useQuery({ queryKey: ['delivery-couriers'], queryFn: deliveryApi.couriers });
@@ -32,17 +37,18 @@ export default function DeliveryPage() {
     if (seen.current && ids.some((i) => !seen.current!.has(i))) { try { const c = new AudioContext(), o = c.createOscillator(); o.connect(c.destination); o.frequency.value = 880; o.start(); o.stop(c.currentTime + 0.4); } catch { /* sound blocked */ } }
     seen.current = new Set(ids);
   }, [board.data]);
-  const rows = (board.data ?? []).filter((d) => (kind === 'all' || d.kind === kind) && (src === 'all' || d.source === src));
-  const present = Array.from(new Set((board.data ?? []).map((d) => d.source)));
+  const rows = (board.data ?? []).filter((d) => (kind === 'all' || d.kind === kind) && (src === 'all' || d.source === src) && (view === 'columns' || stat === 'all' || d.status === stat));
+  const present = Array.from(new Set(['phone', 'counter', ...(srcList.data ?? []).filter((x) => x.enabled).map((x) => x.code), ...(board.data ?? []).map((d) => d.source)]));
   const late = (d: DeliveryInfo) => !!d.promisedAt && !['delivered', 'cancelled'].includes(d.status) && new Date(d.promisedAt).getTime() < Date.now();
   const hhmm = (s: string | null) => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('delivery.asap');
 
-  const card = (d: DeliveryInfo) => {
+  const card = (d: DeliveryInfo, row = false) => {
     const next = d.kind === 'takeaway' && d.status === 'ready' ? 'delivered' as DeliveryStatus : NEXT[d.status], open = d.orderStatus === 'open' || d.orderStatus === 'sent', due = Math.max(0, Math.round((d.total - d.paid) * 100) / 100);
     const needsCourier = d.status === 'ready' && d.kind === 'delivery' && d.courierKind === 'own' && (couriers.data ?? []).some((c) => c.isActive);
     return (
-      <div key={d.orderId} className={`relative rounded-2xl border-2 p-3 space-y-2 bg-white dark:bg-gray-800 ${late(d) ? 'border-red-400' : 'border-gray-200 dark:border-gray-700'}`}>
-        <div className="flex justify-between font-bold text-gray-900 dark:text-gray-100"><span className="flex items-center gap-2"><SourceLogo code={d.source} size={30} /><span>{d.kind === 'delivery' ? '🛵' : '🥡'} #{d.orderNo}</span></span><span className={late(d) ? 'text-red-600' : ''}>{hhmm(d.promisedAt)}</span></div>
+      <div key={d.orderId} className={`relative rounded-2xl border-2 p-3 space-y-2 ${row ? 'md:flex md:flex-wrap md:items-center md:gap-x-5 md:gap-y-1 md:space-y-0' : ''} bg-white dark:bg-gray-800 ${late(d) ? 'border-red-400' : 'border-gray-200 dark:border-gray-700'}`}>
+        {view !== 'columns' && <span className="inline-block text-xs font-bold px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100">{t(`delivery.col.${d.status}`)}</span>}
+        <div className="flex justify-between gap-3 font-bold text-gray-900 dark:text-gray-100"><span className="flex items-center gap-2"><SourceLogo code={d.source} size={30} /><span>{d.kind === 'delivery' ? '🛵' : '🥡'} #{d.orderNo}</span></span><span className={late(d) ? 'text-red-600' : ''}>{hhmm(d.promisedAt)}</span></div>
         <div className="text-sm text-gray-700 dark:text-gray-200">{d.contactName || ''} {d.phone ? <span dir="ltr">· {d.phone}</span> : null}</div>
         {d.items.length > 0 && <div className="text-sm text-gray-800 dark:text-gray-100">{d.items.slice(0, 3).map((i, k) => <div key={k}>{i.q}× {i.n}</div>)}{d.items.length > 3 && <button type="button" className="text-brand-700 dark:text-brand-300 font-semibold" onClick={() => setMore(more === d.orderId ? null : d.orderId)}>{more === d.orderId ? '▲' : `… +${d.items.length - 3}`}</button>}{more === d.orderId && d.items.slice(3).map((i, k) => <div key={`m${k}`}>{i.q}× {i.n}</div>)}</div>}
         {d.unmapped > 0 && <div className="text-sm font-semibold text-amber-700 dark:text-amber-300">⚠ {t('delivery.unmappedWarn', { n: d.unmapped })}</div>}
@@ -50,7 +56,7 @@ export default function DeliveryPage() {
         <div className="flex justify-between text-sm"><span>{d.courierName ? `🏍 ${d.courierName}` : ''}</span>
           <span className={due > 0 ? 'font-bold text-amber-700 dark:text-amber-300' : 'font-bold text-green-700 dark:text-green-300'} dir="ltr">{due > 0 ? `${t(`delivery.pay.${d.payMode}`)} ₪${due.toFixed(2)}` : `✓ ₪${d.total.toFixed(2)}`}</span></div>
         {courier === d.orderId && needsCourier ? <div className="flex flex-wrap gap-2">{(couriers.data ?? []).filter((c) => c.isActive).map((c) => <button key={c.id} type="button" className={chip(false)} onClick={() => move.mutate({ id: d.orderId, status: 'out', courierId: c.id })}>🏍 {c.name}</button>)}</div>
-          : <div className="flex flex-wrap gap-2">
+          : <div className={`flex flex-wrap gap-2 ${row ? 'md:ms-auto' : ''}`}>
             {next && <button type="button" disabled={move.isPending} className="flex-1 min-h-[48px] rounded-xl bg-brand-600 text-white font-bold disabled:opacity-40" onClick={() => (needsCourier && !d.courierId ? setCourier(d.orderId) : move.mutate({ id: d.orderId, status: next }))}>{d.kind === 'takeaway' && next === 'delivered' ? t('delivery.to.handed') : t(`delivery.to.${next}`)}</button>}
             {open && due > 0 && ['out', 'delivered', 'ready'].includes(d.status) && <button type="button" className={chip(false)} onClick={() => nav(`/pos?order=${d.orderId}`)}>💳 {t('delivery.collect')}</button>}
             {open && d.status !== 'delivered' && <button type="button" className={chip(false)} onClick={() => nav(`/pos?order=${d.orderId}`)}>✏️</button>}
@@ -67,17 +73,28 @@ export default function DeliveryPage() {
         {(['all', 'delivery', 'takeaway'] as const).map((k) => <button key={k} type="button" className={chip(kind === k)} onClick={() => setKind(k)}>{t(`delivery.kind.${k}`)}</button>)}
         <button type="button" className="min-h-[44px] px-5 rounded-xl bg-brand-600 text-white font-bold" onClick={() => nav('/pos?new=delivery')}>＋ {t('delivery.newOrder')}</button>
       </div>
-      {present.length > 1 && <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={chip(src === 'all')} onClick={() => setSrc('all')}>{t('delivery.allSources')}</button>
-        {present.map((c) => <button key={c} type="button" className={`${chip(src === c)} flex items-center gap-2`} onClick={() => setSrc(c)}><SourceLogo code={c} size={24} />{brandName(c)}</button>)}
+      <div className="flex flex-wrap items-center gap-2 relative">
+        <button type="button" className={`${chip(src !== 'all')} flex items-center gap-2`} onClick={() => setSrcOpen(!srcOpen)}>
+          {src === 'all' ? <span>🏷</span> : <SourceLogo code={src} size={24} />}{src === 'all' ? t('delivery.allSources') : brandName(src)} ▾</button>
+        {srcOpen && <div className="absolute top-full start-0 mt-1 z-30 rounded-2xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 shadow-xl p-2 flex flex-col gap-1 min-w-[220px] max-h-[60dvh] overflow-y-auto">
+          {['all', ...present].map((c) => <button key={c} type="button" className={`${chip(src === c)} flex items-center gap-2 text-start`} onClick={() => { setSrc(c); setSrcOpen(false); }}>
+            {c === 'all' ? <span>🏷</span> : <SourceLogo code={c} size={24} />}{c === 'all' ? t('delivery.allSources') : brandName(c)}</button>)}
+        </div>}
+        <span className="me-auto" />
+        {(['columns', 'boxes', 'rows'] as const).map((v) => <button key={v} type="button" className={chip(view === v)} onClick={() => setView(v)}>{v === 'columns' ? '▥' : v === 'boxes' ? '▦' : '☰'} {t(`delivery.view.${v}`)}</button>)}
+      </div>
+      {view !== 'columns' && <div className="flex flex-wrap gap-2">
+        {(['all', ...COLS] as const).map((c) => <button key={c} type="button" className={chip(stat === c)} onClick={() => setStat(c)}>{c === 'all' ? t('delivery.allStatus') : t(`delivery.col.${c}`)}</button>)}
       </div>}
-      <div className="grid gap-3 md:grid-cols-5">
+      {view === 'boxes' && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{rows.map((d) => card(d))}</div>}
+      {view === 'rows' && <div className="space-y-2">{rows.map((d) => card(d, true))}</div>}
+      {view === 'columns' && <div className="grid gap-3 md:grid-cols-5">
         {COLS.map((c) => { const list = rows.filter((d) => d.status === c); return (
           <div key={c} className="space-y-2 min-w-0">
             <div className="font-bold text-gray-700 dark:text-gray-200 px-1">{t(`delivery.col.${c}`)} <span className="text-gray-400">({list.length})</span></div>
-            {list.map(card)}
+            {list.map((d) => card(d))}
           </div>); })}
-      </div>
+      </div>}
     </div>
   );
 }
