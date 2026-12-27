@@ -3,6 +3,7 @@ import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { recalcOrderTotals } from './orders';
 import { vatRateAt } from '../services/vat';
+import { PROVIDERS, newSourceKey, hashSourceKey, ingest, acceptOrder, tell, type InboundOrder } from '../services/inbound';
 
 const router = Router();
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -94,9 +95,10 @@ router.put('/orders/:id(\\d+)', authenticate, async (req: AuthRequest, res: Resp
 const SEL = `SELECT d.order_id AS orderId, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNo, d.kind, d.source, d.external_id AS externalId, d.contact_name AS contactName, d.phone, d.address, d.city, d.floor_notes AS floorNotes,
   d.zone_id AS zoneId, z.name AS zoneName, d.fee, d.promised_at AS promisedAt, d.courier_id AS courierId, c.name AS courierName, d.courier_kind AS courierKind, d.pay_mode AS payMode, d.status, d.created_at AS createdAt,
   o.total, o.status AS orderStatus,
-  (SELECT COALESCE(SUM(p.amount + p.tip), 0) FROM payments p WHERE p.order_id = o.id) AS paid
+  (SELECT COALESCE(SUM(p.amount + p.tip), 0) FROM payments p WHERE p.order_id = o.id) AS paid,
+  (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id AND oi.is_voided = 0 AND oi.menu_item_id IS NULL AND oi.name_primary LIKE '⚠%') AS unmapped
   FROM order_delivery d JOIN orders o ON o.id = d.order_id LEFT JOIN delivery_zones z ON z.id = d.zone_id LEFT JOIN couriers c ON c.id = d.courier_id`;
-const dto = (r: any) => ({ ...r, fee: Number(r.fee), total: Number(r.total), paid: Number(r.paid) });
+const dto = (r: any) => ({ ...r, fee: Number(r.fee), total: Number(r.total), paid: Number(r.paid), unmapped: Number(r.unmapped) });
 
 // the board: everything not finished + what was finished today
 router.get('/board', authenticate, async (req: AuthRequest, res: Response) => {
@@ -115,8 +117,58 @@ router.post('/orders/:id(\\d+)/status', authenticate, async (req: AuthRequest, r
   const [[d]]: any = await pool.execute('SELECT order_id FROM order_delivery WHERE order_id = ? AND branch_id = ?', [id, branchId]);
   if (!d) return res.status(404).json({ code: 'NOT_FOUND' });
   if (Number(req.body?.courierId) > 0) { const [[c]]: any = await pool.execute('SELECT id FROM couriers WHERE id = ? AND branch_id = ? AND is_active = 1', [Number(req.body.courierId), branchId]); if (!c) return res.status(400).json({ code: 'BAD_COURIER' }); await pool.execute('UPDATE order_delivery SET courier_id = ? WHERE order_id = ?', [c.id, id]); }
+  if (st === 'accepted') { await acceptOrder(branchId, id, req.user!.employeeId); return res.json({ success: true }); }   // kitchen tickets + tell the provider
+  if (st === 'cancelled') await tell(branchId, id, 'rejected', String(req.body?.reason || '').slice(0, 100) || undefined);
+  if (['ready', 'out', 'delivered'].includes(st)) await tell(branchId, id, st as any);
   await pool.execute(`UPDATE order_delivery SET status = ?, out_at = IF(? = 'out', NOW(), out_at), delivered_at = IF(? = 'delivered', NOW(), delivered_at) WHERE order_id = ?`, [st, st, st, id]);
   res.json({ success: true });
+});
+
+
+// ── sources: the providers that send orders in ──
+router.get('/sources', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute('SELECT code, name, enabled, auto_accept AS autoAccept, key_tail AS keyTail FROM delivery_sources WHERE branch_id = ?', [req.user!.branchId]);
+  const have = new Map<string, any>(rows.map((r: any) => [r.code, r]));
+  res.json(PROVIDERS.map((p) => { const r = have.get(p.code); return { code: p.code, name: p.name, configured: !!r, enabled: r ? !!r.enabled : false, autoAccept: r ? !!r.autoAccept : false, keyTail: r?.keyTail ?? null }; }));
+});
+router.put('/sources/:code', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const p = PROVIDERS.find((x) => x.code === req.params.code); if (!p) return res.status(404).json({ code: 'NOT_FOUND' });
+  const b = req.body || {};
+  await pool.execute('INSERT INTO delivery_sources (branch_id, code, name, enabled, auto_accept) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), auto_accept = VALUES(auto_accept)', [req.user!.branchId, p.code, p.name, b.enabled === false ? 0 : 1, b.autoAccept ? 1 : 0]);
+  res.json({ success: true });
+});
+// a new key for the source: shown once (only its hash is kept)
+router.post('/sources/:code/key', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const p = PROVIDERS.find((x) => x.code === req.params.code); if (!p) return res.status(404).json({ code: 'NOT_FOUND' });
+  const key = newSourceKey();
+  await pool.execute('INSERT INTO delivery_sources (branch_id, code, name, enabled, key_hash, key_tail) VALUES (?, ?, ?, 1, ?, ?) ON DUPLICATE KEY UPDATE key_hash = VALUES(key_hash), key_tail = VALUES(key_tail)', [req.user!.branchId, p.code, p.name, hashSourceKey(key), key.slice(-4)]);
+  res.json({ key });
+});
+
+// ── mapping of the providers' dishes to menu dishes ──
+router.get('/mapping', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute(`SELECT m.id, m.source_code AS source, m.ext_item_id AS extId, m.ext_name AS extName, m.menu_item_id AS menuItemId, mi.name_primary AS menuName, m.seen
+    FROM delivery_item_map m LEFT JOIN menu_items mi ON mi.id = m.menu_item_id WHERE m.branch_id = ? ORDER BY (m.menu_item_id IS NULL) DESC, m.source_code, m.ext_name LIMIT 500`, [req.user!.branchId]);
+  res.json(rows);
+});
+router.put('/mapping/:id(\\d+)', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const mid = Number(req.body?.menuItemId) > 0 ? Number(req.body.menuItemId) : null;
+  if (mid) { const [[m]]: any = await pool.execute('SELECT id FROM menu_items WHERE id = ?', [mid]); if (!m) return res.status(400).json({ code: 'BAD_ITEM' }); }
+  await pool.execute('UPDATE delivery_item_map SET menu_item_id = ? WHERE id = ? AND branch_id = ?', [mid, Number(req.params.id), req.user!.branchId]);
+  res.json({ success: true });
+});
+
+// a test order, as if a provider had sent it (uses the same path as the real ones)
+router.post('/simulate', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId, src = PROVIDERS.some((p) => p.code === req.body?.source) ? String(req.body.source) : 'test';
+  const [[cfg]]: any = await pool.execute('SELECT auto_accept AS a FROM delivery_sources WHERE branch_id = ? AND code = ?', [branchId, src]);
+  const [mi]: any = await pool.execute('SELECT id, name_primary AS name, price FROM menu_items WHERE is_active = 1 ORDER BY id LIMIT 2');
+  const o: InboundOrder = {
+    externalId: `SIM-${Date.now().toString(36).toUpperCase()}`, kind: req.body?.kind === 'takeaway' ? 'takeaway' : 'delivery', customer: { name: 'Test Customer', phone: '0501234567' }, address: { street: 'Herzl 1', city: 'Tel Aviv', notes: 'Floor 2' },
+    prepaid: req.body?.prepaid !== false, platformCourier: req.body?.platformCourier === true, deliveryFee: 10, promisedAt: new Date(Date.now() + 40 * 60000).toISOString(),
+    items: [...mi.map((m: any) => ({ externalId: `SIM-${m.id}`, name: m.name, quantity: 1, price: Number(m.price) })), { externalId: 'SIM-UNMAPPED', name: 'Special Dish', quantity: 1, price: 25 }],
+  };
+  try { const r = await ingest(branchId, src, o, !!cfg?.a); res.status(201).json(r); } catch (e: any) { res.status(400).json({ code: e?.code || 'ERROR', error: String(e?.message || e) }); }
 });
 
 export default router;

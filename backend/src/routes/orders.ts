@@ -787,6 +787,9 @@ const insertChoice = (orderItemId: number, o: any) => pool.execute(
   [orderItemId, o.id, o.name_primary, o.extra_price, o.slices ?? null, o.slice_total ?? null]);
 
 export const recalcOrderTotals = (orderId: string | number) => recalcOrder(orderId);
+/** Sends the unsent lines of an order to the kitchen/stations without a signed-in request (orders that arrive from outside). */
+export const sendOrderToKitchen = (orderId: number, branchId: number, employeeId: number, lang?: string) =>
+  sendLines({ user: { branchId, employeeId }, params: { id: String(orderId) }, body: { lang } } as any, { reprint: false });
 /** `exact`: no bill rounding (a sale on account to a delivery-note customer is rounded later, on his invoice). */
 async function recalcOrder(orderId: string | number, exactOnly = false) {
   const [lines]: any = await pool.execute(

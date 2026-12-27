@@ -637,6 +637,19 @@ async function upgrades(conn: any) {
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP, out_at DATETIME NULL, delivered_at DATETIME NULL,
     KEY ix_od_branch (branch_id, status), KEY ix_od_phone (branch_id, phone), UNIQUE KEY ux_od_ext (branch_id, source, external_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  // Orders that arrive from outside (Wolt, 10bis, Mishloha, a customer's own site…): one source row per provider, the item mapping, and a log of what arrived.
+  await conn.execute(`CREATE TABLE IF NOT EXISTS delivery_sources (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, code VARCHAR(30) NOT NULL, name VARCHAR(60) NOT NULL, enabled TINYINT(1) NOT NULL DEFAULT 1, auto_accept TINYINT(1) NOT NULL DEFAULT 0,
+    key_hash CHAR(64) NULL, key_tail CHAR(4) NULL, config TEXT NULL, UNIQUE KEY ux_ds (branch_id, code)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS delivery_item_map (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, source_code VARCHAR(30) NOT NULL, ext_item_id VARCHAR(80) NOT NULL, ext_name VARCHAR(150) NULL, menu_item_id INT NULL, seen INT NOT NULL DEFAULT 1,
+    UNIQUE KEY ux_dim (branch_id, source_code, ext_item_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inbound_orders (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, source_code VARCHAR(30) NOT NULL, external_id VARCHAR(80) NOT NULL, payload MEDIUMTEXT NULL, status VARCHAR(10) NOT NULL DEFAULT 'received',
+    order_id INT NULL, error VARCHAR(250) NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, KEY ix_io (branch_id, source_code, external_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   // Card (credit) payment terminals — PAX / Verifone / … — and every card payment made through them. Never stores a card number or CVV: only last4, brand, approval data.
   await conn.execute(`CREATE TABLE IF NOT EXISTS card_terminals (
     id          INT AUTO_INCREMENT PRIMARY KEY,
