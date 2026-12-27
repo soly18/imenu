@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import NumInput from '@/components/common/NumInput';
-import { deliveryApi, type DeliveryZone, type Courier } from '@/api';
+import { deliveryApi, menuApi, type DeliveryZone, type Courier, type DeliveryMap } from '@/api';
+type MenuItem = Awaited<ReturnType<typeof menuApi.items>>[number];
 
 const inp = 'w-full min-h-[48px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100';
 const btn = 'min-h-[48px] px-5 rounded-xl font-semibold';
@@ -20,6 +21,8 @@ export default function DeliveryEditor() {
   const fail = () => toast.error(t('common.error'));
   return (
     <div className="space-y-8 max-w-2xl">
+      <SourcesSection />
+      <MappingSection />
       <section className="space-y-2">
         <h2 className="font-bold text-lg text-gray-900 dark:text-gray-100">{t('delivery.zones')}</h2>
         {(zones.data ?? []).map((x) => <button key={x.id} type="button" onClick={() => setZ(x)} className={`w-full text-start min-h-[52px] px-4 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 ${x.isActive ? '' : 'opacity-50'}`}>
@@ -50,5 +53,69 @@ export default function DeliveryEditor() {
         </div>}
       </section>
     </div>
+  );
+}
+
+const chipC = (on: boolean) => `min-h-[44px] px-4 rounded-xl border-2 font-semibold text-sm ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`;
+
+/** The providers that send orders in: on/off, accept by itself or by a tap, the key the provider (or a site) uses, and a test order. */
+function SourcesSection() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['delivery-sources'], queryFn: deliveryApi.sources });
+  const [key, setKey] = useState<{ code: string; key: string } | null>(null);
+  const save = async (code: string, b: { enabled: boolean; autoAccept: boolean }) => { try { await deliveryApi.saveSource(code, b); qc.invalidateQueries({ queryKey: ['delivery-sources'] }); } catch { toast.error(t('common.error')); } };
+  return (
+    <section className="space-y-2">
+      <h2 className="font-bold text-lg text-gray-900 dark:text-gray-100">{t('delivery.sources')}</h2>
+      <p className="text-sm text-gray-600 dark:text-gray-300">{t('delivery.sourcesHint')}</p>
+      {(q.data ?? []).map((s) => (
+        <div key={s.code} className="rounded-2xl border border-gray-300 dark:border-gray-600 p-3 bg-white dark:bg-gray-800 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <b className="me-auto text-gray-900 dark:text-gray-100">{s.name}</b>
+            <button type="button" className={chipC(s.enabled)} onClick={() => save(s.code, { enabled: !s.enabled, autoAccept: s.autoAccept })}>{s.enabled ? t('delivery.on') : t('delivery.off')}</button>
+            <button type="button" className={chipC(s.autoAccept)} onClick={() => save(s.code, { enabled: s.enabled || true, autoAccept: !s.autoAccept })}>{s.autoAccept ? t('delivery.autoAccept') : t('delivery.manualAccept')}</button>
+          </div>
+          {s.enabled && <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
+            <button type="button" className={chipC(false)} onClick={async () => { if (s.keyTail && !window.confirm(t('delivery.newKeyAsk'))) return; try { setKey({ code: s.code, key: await deliveryApi.newKey(s.code) }); qc.invalidateQueries({ queryKey: ['delivery-sources'] }); } catch { toast.error(t('common.error')); } }}>🔑 {s.keyTail ? t('delivery.newKey') : t('delivery.createKey')}</button>
+            {s.keyTail && <span dir="ltr">…{s.keyTail}</span>}
+            <button type="button" className={chipC(false)} onClick={async () => { try { await deliveryApi.simulate(s.code); toast.success(t('delivery.testSent')); qc.invalidateQueries({ queryKey: ['delivery-mapping'] }); } catch { toast.error(t('common.error')); } }}>🧪 {t('delivery.testOrder')}</button>
+          </div>}
+          {key?.code === s.code && <div className="rounded-xl bg-amber-50 dark:bg-amber-900/30 p-3 text-sm space-y-1">
+            <div>{t('delivery.keyOnce')}</div>
+            <div dir="ltr" className="font-mono break-all select-all text-gray-900 dark:text-gray-100">{key.key}</div>
+            <div dir="ltr" className="text-xs text-gray-600 dark:text-gray-300">POST /api/inbound/{s.code} · header x-source-key</div>
+          </div>}
+        </div>))}
+    </section>
+  );
+}
+
+/** Dishes of the providers that are not matched to a menu dish yet (new ones first): tap one, then pick the menu dish. */
+function MappingSection() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['delivery-mapping'], queryFn: deliveryApi.mapping });
+  const items = useQuery({ queryKey: ['menu-all-items'], queryFn: () => menuApi.items(undefined, true) });
+  const [pick, setPick] = useState<DeliveryMap | null>(null);
+  const [f, setF] = useState('');
+  const rows = q.data ?? [];
+  if (!rows.length) return null;
+  const list = (items.data ?? []).filter((m: MenuItem) => !f.trim() || m.namePrimary.toLowerCase().includes(f.trim().toLowerCase())).slice(0, 60);
+  const set = async (id: number, menuItemId: number | null) => { try { await deliveryApi.setMap(id, menuItemId); setPick(null); setF(''); qc.invalidateQueries({ queryKey: ['delivery-mapping'] }); } catch { toast.error(t('common.error')); } };
+  return (
+    <section className="space-y-2">
+      <h2 className="font-bold text-lg text-gray-900 dark:text-gray-100">{t('delivery.mapping')}</h2>
+      {rows.map((r) => <button key={r.id} type="button" onClick={() => setPick(r)} className={`w-full text-start min-h-[52px] px-4 rounded-xl border-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 ${r.menuItemId ? 'border-gray-300 dark:border-gray-600' : 'border-amber-400'}`}>
+        <b>{r.source}</b> · {r.extName || r.extId} <span className="text-gray-500">→</span> {r.menuName || <span className="text-amber-700 dark:text-amber-300">{t('delivery.notMapped')}</span>}</button>)}
+      {pick && <div className="fixed inset-0 bg-black/60 z-[70] flex items-center justify-center p-3" onClick={() => setPick(null)}>
+        <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-lg p-4 max-h-[90dvh] flex flex-col gap-2" onClick={(e) => e.stopPropagation()}>
+          <div className="font-bold text-gray-900 dark:text-gray-100">{pick.extName || pick.extId}</div>
+          <input className="w-full min-h-[48px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100" placeholder={t('delivery.searchDish')} value={f} onChange={(e) => setF(e.target.value)} />
+          <div className="overflow-y-auto space-y-1">{list.map((m: MenuItem) => <button key={m.id} type="button" className="w-full text-start min-h-[48px] px-3 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100" onClick={() => set(pick.id, m.id)}>{m.namePrimary} <span className="text-gray-500">₪{Number(m.price).toFixed(0)}</span></button>)}</div>
+          <div className="flex gap-2"><button type="button" className="min-h-[48px] px-4 rounded-xl bg-gray-100 dark:bg-gray-700 font-semibold" onClick={() => setPick(null)}>{t('common.cancel')}</button>
+            {pick.menuItemId && <button type="button" className="min-h-[48px] px-4 rounded-xl bg-gray-100 dark:bg-gray-700 font-semibold" onClick={() => set(pick.id, null)}>{t('delivery.unmap')}</button>}</div>
+        </div></div>}
+    </section>
   );
 }

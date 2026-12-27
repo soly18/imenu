@@ -1897,6 +1897,23 @@
     "addCourier": "Add courier",
     "zoneName": "Zone name",
     "minOrder": "Minimum order",
-    "active": "Active"
+    "active": "Active",
+    "sources": "Order sources",
+    "sourcesHint": "Platforms and sites that send orders into the app. Turn one on, choose whether orders are accepted automatically, and create its key.",
+    "on": "On",
+    "off": "Off",
+    "autoAccept": "Accept automatically",
+    "manualAccept": "Accept by tap",
+    "newKey": "New key",
+    "createKey": "Create key",
+    "newKeyAsk": "A new key stops the old one. Continue?",
+    "testOrder": "Send a test order",
+    "testSent": "Test order sent",
+    "keyOnce": "Copy this key now — it is shown only once:",
+    "mapping": "Provider dishes → menu dishes",
+    "notMapped": "not matched",
+    "searchDish": "Search a dish",
+    "unmap": "Remove match",
+    "unmappedWarn": "{{n}} dish(es) not matched to the menu"
   }
 }

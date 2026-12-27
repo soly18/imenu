@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,6 +23,12 @@ export default function DeliveryPage() {
     onSuccess: () => { setCourier(null); qc.invalidateQueries({ queryKey: ['delivery-board'] }); },
     onError: () => toast.error(t('common.error')),
   });
+  const seen = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    const ids = (board.data ?? []).filter((d) => d.status === 'new' && d.source !== 'phone' && d.source !== 'counter').map((d) => d.orderId);
+    if (seen.current && ids.some((i) => !seen.current!.has(i))) { try { const c = new AudioContext(), o = c.createOscillator(); o.connect(c.destination); o.frequency.value = 880; o.start(); o.stop(c.currentTime + 0.4); } catch { /* sound blocked */ } }
+    seen.current = new Set(ids);
+  }, [board.data]);
   const rows = (board.data ?? []).filter((d) => kind === 'all' || d.kind === kind);
   const late = (d: DeliveryInfo) => !!d.promisedAt && !['delivered', 'cancelled'].includes(d.status) && new Date(d.promisedAt).getTime() < Date.now();
   const hhmm = (s: string | null) => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('delivery.asap');
@@ -34,6 +40,7 @@ export default function DeliveryPage() {
       <div key={d.orderId} className={`rounded-2xl border-2 p-3 space-y-2 bg-white dark:bg-gray-800 ${late(d) ? 'border-red-400' : 'border-gray-200 dark:border-gray-700'}`}>
         <div className="flex justify-between font-bold text-gray-900 dark:text-gray-100"><span>{d.kind === 'delivery' ? '🛵' : '🥡'} #{d.orderNo}{d.source !== 'phone' && d.source !== 'counter' ? ` · ${d.source}` : ''}</span><span className={late(d) ? 'text-red-600' : ''}>{hhmm(d.promisedAt)}</span></div>
         <div className="text-sm text-gray-700 dark:text-gray-200">{d.contactName || ''} {d.phone ? <span dir="ltr">· {d.phone}</span> : null}</div>
+        {d.unmapped > 0 && <div className="text-sm font-semibold text-amber-700 dark:text-amber-300">⚠ {t('delivery.unmappedWarn', { n: d.unmapped })}</div>}
         {d.kind === 'delivery' && <div className="text-sm text-gray-600 dark:text-gray-300">📍 {d.address}{d.city ? `, ${d.city}` : ''}{d.floorNotes ? ` · ${d.floorNotes}` : ''}</div>}
         <div className="flex justify-between text-sm"><span>{d.courierName ? `🏍 ${d.courierName}` : ''}</span>
           <span className={due > 0 ? 'font-bold text-amber-700 dark:text-amber-300' : 'font-bold text-green-700 dark:text-green-300'} dir="ltr">{due > 0 ? `${t(`delivery.pay.${d.payMode}`)} ₪${due.toFixed(2)}` : `✓ ₪${d.total.toFixed(2)}`}</span></div>

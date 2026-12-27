@@ -413,8 +413,10 @@ export type DeliveryStatus = 'new' | 'accepted' | 'ready' | 'out' | 'delivered' 
 export interface DeliveryInfo {
   orderId: number; orderNo: string; kind: 'delivery' | 'takeaway'; source: string; externalId: string | null; contactName: string | null; phone: string | null; address: string | null; city: string | null; floorNotes: string | null;
   zoneId: number | null; zoneName: string | null; fee: number; promisedAt: string | null; courierId: number | null; courierName: string | null; courierKind: 'own' | 'platform'; payMode: 'prepaid' | 'card_now' | 'at_door';
-  status: DeliveryStatus; createdAt: string; total: number; paid: number; orderStatus: string;
+  status: DeliveryStatus; createdAt: string; total: number; paid: number; orderStatus: string; unmapped: number;
 }
+export interface DeliverySource { code: string; name: string; configured: boolean; enabled: boolean; autoAccept: boolean; keyTail: string | null }
+export interface DeliveryMap { id: number; source: string; extId: string; extName: string | null; menuItemId: number | null; menuName: string | null; seen: number }
 export interface DeliveryInput { kind: 'delivery' | 'takeaway'; contactName: string; phone: string; address: string; city: string; floorNotes: string; zoneId: number | null; fee: number | null; promisedAt: string | null; courierId: number | null; payMode: 'prepaid' | 'card_now' | 'at_door' }
 export const deliveryApi = {
   zones: () => api.get<DeliveryZone[]>('/delivery/zones').then(r => r.data),
@@ -426,5 +428,11 @@ export const deliveryApi = {
   save: (orderId: number, b: DeliveryInput) => api.put<{ success: boolean; fee: number }>(`/delivery/orders/${orderId}`, b).then(r => r.data),
   order: (orderId: number) => api.get<DeliveryInfo | null>(`/delivery/orders/${orderId}`).then(r => r.data),
   board: () => api.get<DeliveryInfo[]>('/delivery/board').then(r => r.data),
+  sources: () => api.get<DeliverySource[]>('/delivery/sources').then(r => r.data),
+  saveSource: (code: string, b: { enabled: boolean; autoAccept: boolean }) => api.put(`/delivery/sources/${code}`, b).then(r => r.data),
+  newKey: (code: string) => api.post<{ key: string }>(`/delivery/sources/${code}/key`).then(r => r.data.key),
+  mapping: () => api.get<DeliveryMap[]>('/delivery/mapping').then(r => r.data),
+  setMap: (id: number, menuItemId: number | null) => api.put(`/delivery/mapping/${id}`, { menuItemId }).then(r => r.data),
+  simulate: (source: string, kind: 'delivery' | 'takeaway' = 'delivery') => api.post<{ orderId: number }>('/delivery/simulate', { source, kind }).then(r => r.data),
   setStatus: (orderId: number, status: DeliveryStatus, courierId?: number) => api.post(`/delivery/orders/${orderId}/status`, { status, courierId }).then(r => r.data),
 };
