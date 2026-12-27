@@ -540,7 +540,7 @@ async function upgrades(conn: any) {
     ['menu_items', 'pizza_slices', 'INT NULL'], ['menu_items', 'pizza_pricing', "VARCHAR(12) NOT NULL DEFAULT 'proportional'"],
     ['choice_options', 'price_half', 'DECIMAL(8,2) NULL'], ['choice_options', 'price_quarter', 'DECIMAL(8,2) NULL'], ['choice_options', 'topping', 'VARCHAR(30) NULL'],
     ['order_item_choices', 'slices', 'VARCHAR(80) NULL'], ['order_item_choices', 'slice_total', 'INT NULL'],
-    ['card_payments', 'slip', 'MEDIUMTEXT NULL'], ['card_payments', 'slip_token', 'CHAR(32) NULL'], ['card_payments', 'auto_slip', 'VARCHAR(10) NULL'],
+    ,
   ] as [string, string, string][]) {
     if (!(await columnExists(conn, t, col))) { await conn.execute(`ALTER TABLE ${t} ADD COLUMN ${col} ${def}`); console.log(`  ↑ ${t}.${col} added`); }
   }
@@ -694,6 +694,9 @@ async function upgrades(conn: any) {
     created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
     KEY idx_cp_order (order_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  for (const [col, def] of [['slip', 'MEDIUMTEXT NULL'], ['slip_token', 'CHAR(32) NULL'], ['auto_slip', 'VARCHAR(10) NULL']] as [string, string][]) {
+    if (!(await columnExists(conn, 'card_payments', col))) { await conn.execute(`ALTER TABLE card_payments ADD COLUMN ${col} ${def}`); console.log(`  ↑ card_payments.${col} added`); }
+  }
   await conn.execute(`CREATE TABLE IF NOT EXISTS ai_settings (
     branch_id INT NOT NULL PRIMARY KEY,
     is_on     TINYINT(1) NOT NULL DEFAULT 1,
