@@ -34,7 +34,7 @@ function SlipActions({ id }: { id: number }) {
  * Takes a card payment: picks the terminal (this device's default, or asks when several exist), makes the terminal charge, and hands back the approved
  * card payment (its id goes with the payment, the server checks it). Or the cashier enters the approval of a stand-alone terminal by hand.
  */
-export default function CardPayDialog({ orderId, amount, tip, onApproved, onCancel }: { orderId: number; amount: number; tip: number; onApproved: (r: CardResult) => void; onCancel: () => void }) {
+export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApproved, onCancel }: { orderId: number; preferKeyed?: boolean; amount: number; tip: number; onApproved: (r: CardResult) => void; onCancel: () => void }) {
   const { t, i18n } = useTranslation();
   const cur = t('common.currency');
   const q = useQuery({ queryKey: ['card-terminals'], queryFn: cardApi.list });
@@ -55,6 +55,8 @@ export default function CardPayDialog({ orderId, amount, tip, onApproved, onCanc
   useEffect(() => {
     if (!q.data || started.current) return; started.current = true;
     const p = cardPrefs.get(), list = q.data.filter((x) => x.isActive);
+    const kt = list.find((x) => x.canKey);
+    if (preferKeyed && kt) { setTerm(kt); setPhase('keyed'); return; }        // a phone order: the customer gives the card by phone, so the typing form comes first
     const def = list.find((x) => x.id === p.defaultId) ?? (list.length === 1 ? list[0] : null);
     if (def && !(p.askWhenMany && list.length > 1)) { if (def.keyedOnly) { setTerm(def); setPhase('keyed'); } else run(def); }
   }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps

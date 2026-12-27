@@ -65,6 +65,13 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
      FROM orders o WHERE ${PAID}`, p
   );
 
+  // sales by kind of order: table / counter (POS) / delivery / take-away
+  const [kinds]: any = await db.execute(
+    `SELECT CASE WHEN o.order_type = 'delivery' THEN 'delivery' WHEN o.order_type = 'takeaway' THEN 'takeaway' WHEN o.table_id IS NOT NULL THEN 'table' ELSE 'pos' END AS kind,
+            COUNT(*) AS orders, COALESCE(SUM(o.total), 0) AS amount
+     FROM orders o WHERE ${PAID} GROUP BY kind`, p
+  );
+
   const [pay]: any = await db.execute(
     `SELECT pm.method, COUNT(*) AS count, SUM(pm.amount) AS amount, SUM(pm.tip) AS tips
      FROM payments pm JOIN orders o ON o.id = pm.order_id
@@ -197,6 +204,7 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
     },
     byPayment,
     customerReceipts: custPay.length ? custPay.map((r: any) => ({ method: r.method, count: Number(r.count), amount: round2(Number(r.amount)) })) : undefined,
+    byKind: (['table', 'pos', 'delivery', 'takeaway'] as const).map((k) => { const r = kinds.find((x: any) => x.kind === k); return { kind: k, orders: Number(r?.orders ?? 0), amount: round2(Number(r?.amount ?? 0)) }; }).filter((x) => x.orders > 0),
     byGroup: groups.map((r: any) => ({
       groupId: r.groupId, namePrimary: r.namePrimary, nameSecondary: r.nameSecondary ?? null,
       quantity: Number(r.quantity), amount: round2(Number(r.amount)),

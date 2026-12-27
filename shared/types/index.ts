@@ -299,6 +299,7 @@ export interface EodReport {
   summary: EodSummary;
   byPayment: EodPaymentRow[];
   byGroup: EodGroupRow[];
+  byKind?: { kind: "table" | "pos" | "delivery" | "takeaway"; orders: number; amount: number }[];
   byEmployee: EodEmployeeRow[];
   discounts: EodDiscountRow[];
   vat: EodVatRow[];

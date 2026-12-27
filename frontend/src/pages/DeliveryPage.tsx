@@ -17,6 +17,7 @@ export default function DeliveryPage() {
   const qc = useQueryClient();
   const [kind, setKind] = useState<'all' | 'delivery' | 'takeaway'>('all');
   const [src, setSrc] = useState('all');
+  const [more, setMore] = useState<number | null>(null);
   const [courier, setCourier] = useState<number | null>(null);   // picking a courier for this order (ready → out)
   const board = useQuery({ queryKey: ['delivery-board'], queryFn: deliveryApi.board, refetchInterval: 10_000 });
   const couriers = useQuery({ queryKey: ['delivery-couriers'], queryFn: deliveryApi.couriers });
@@ -37,19 +38,20 @@ export default function DeliveryPage() {
   const hhmm = (s: string | null) => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('delivery.asap');
 
   const card = (d: DeliveryInfo) => {
-    const next = NEXT[d.status], open = d.orderStatus === 'open' || d.orderStatus === 'sent', due = Math.max(0, Math.round((d.total - d.paid) * 100) / 100);
+    const next = d.kind === 'takeaway' && d.status === 'ready' ? 'delivered' as DeliveryStatus : NEXT[d.status], open = d.orderStatus === 'open' || d.orderStatus === 'sent', due = Math.max(0, Math.round((d.total - d.paid) * 100) / 100);
     const needsCourier = d.status === 'ready' && d.kind === 'delivery' && d.courierKind === 'own' && (couriers.data ?? []).some((c) => c.isActive);
     return (
       <div key={d.orderId} className={`relative rounded-2xl border-2 p-3 space-y-2 bg-white dark:bg-gray-800 ${late(d) ? 'border-red-400' : 'border-gray-200 dark:border-gray-700'}`}>
         <div className="flex justify-between font-bold text-gray-900 dark:text-gray-100"><span className="flex items-center gap-2"><SourceLogo code={d.source} size={30} /><span>{d.kind === 'delivery' ? '🛵' : '🥡'} #{d.orderNo}</span></span><span className={late(d) ? 'text-red-600' : ''}>{hhmm(d.promisedAt)}</span></div>
         <div className="text-sm text-gray-700 dark:text-gray-200">{d.contactName || ''} {d.phone ? <span dir="ltr">· {d.phone}</span> : null}</div>
+        {d.items.length > 0 && <div className="text-sm text-gray-800 dark:text-gray-100">{d.items.slice(0, 3).map((i, k) => <div key={k}>{i.q}× {i.n}</div>)}{d.items.length > 3 && <button type="button" className="text-brand-700 dark:text-brand-300 font-semibold" onClick={() => setMore(more === d.orderId ? null : d.orderId)}>{more === d.orderId ? '▲' : `… +${d.items.length - 3}`}</button>}{more === d.orderId && d.items.slice(3).map((i, k) => <div key={`m${k}`}>{i.q}× {i.n}</div>)}</div>}
         {d.unmapped > 0 && <div className="text-sm font-semibold text-amber-700 dark:text-amber-300">⚠ {t('delivery.unmappedWarn', { n: d.unmapped })}</div>}
         {d.kind === 'delivery' && <div className="text-sm text-gray-600 dark:text-gray-300">📍 {d.address}{d.city ? `, ${d.city}` : ''}{d.floorNotes ? ` · ${d.floorNotes}` : ''}</div>}
         <div className="flex justify-between text-sm"><span>{d.courierName ? `🏍 ${d.courierName}` : ''}</span>
           <span className={due > 0 ? 'font-bold text-amber-700 dark:text-amber-300' : 'font-bold text-green-700 dark:text-green-300'} dir="ltr">{due > 0 ? `${t(`delivery.pay.${d.payMode}`)} ₪${due.toFixed(2)}` : `✓ ₪${d.total.toFixed(2)}`}</span></div>
         {courier === d.orderId && needsCourier ? <div className="flex flex-wrap gap-2">{(couriers.data ?? []).filter((c) => c.isActive).map((c) => <button key={c.id} type="button" className={chip(false)} onClick={() => move.mutate({ id: d.orderId, status: 'out', courierId: c.id })}>🏍 {c.name}</button>)}</div>
           : <div className="flex flex-wrap gap-2">
-            {next && <button type="button" disabled={move.isPending} className="flex-1 min-h-[48px] rounded-xl bg-brand-600 text-white font-bold disabled:opacity-40" onClick={() => (needsCourier && !d.courierId ? setCourier(d.orderId) : move.mutate({ id: d.orderId, status: next }))}>{t(`delivery.to.${next}`)}</button>}
+            {next && <button type="button" disabled={move.isPending} className="flex-1 min-h-[48px] rounded-xl bg-brand-600 text-white font-bold disabled:opacity-40" onClick={() => (needsCourier && !d.courierId ? setCourier(d.orderId) : move.mutate({ id: d.orderId, status: next }))}>{d.kind === 'takeaway' && next === 'delivered' ? t('delivery.to.handed') : t(`delivery.to.${next}`)}</button>}
             {open && due > 0 && ['out', 'delivered', 'ready'].includes(d.status) && <button type="button" className={chip(false)} onClick={() => nav(`/pos?order=${d.orderId}`)}>💳 {t('delivery.collect')}</button>}
             {open && d.status !== 'delivered' && <button type="button" className={chip(false)} onClick={() => nav(`/pos?order=${d.orderId}`)}>✏️</button>}
             {!['delivered', 'cancelled'].includes(d.status) && <button type="button" className={chip(false)} onClick={() => { if (window.confirm(t('delivery.cancelAsk'))) move.mutate({ id: d.orderId, status: 'cancelled' }); }}>✖</button>}

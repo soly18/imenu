@@ -413,12 +413,14 @@ export type DeliveryStatus = 'new' | 'accepted' | 'ready' | 'out' | 'delivered' 
 export interface DeliveryInfo {
   orderId: number; orderNo: string; kind: 'delivery' | 'takeaway'; source: string; externalId: string | null; contactName: string | null; phone: string | null; address: string | null; city: string | null; floorNotes: string | null;
   zoneId: number | null; zoneName: string | null; fee: number; promisedAt: string | null; courierId: number | null; courierName: string | null; courierKind: 'own' | 'platform'; payMode: 'prepaid' | 'card_now' | 'at_door';
-  status: DeliveryStatus; createdAt: string; total: number; paid: number; orderStatus: string; unmapped: number;
+  status: DeliveryStatus; createdAt: string; total: number; paid: number; orderStatus: string; unmapped: number; items: { q: number; n: string }[];
 }
+export interface DeliveryHistory { orderId: number; at: string; total: number; kind: 'delivery' | 'takeaway'; lines: { menuItemId: number; name: string; quantity: number; notes: string | null; choiceIds: number[] }[] }
 export interface DeliverySource { code: string; name: string; configured: boolean; enabled: boolean; autoAccept: boolean; keyTail: string | null }
 export interface DeliveryMap { id: number; source: string; extId: string; extName: string | null; menuItemId: number | null; menuName: string | null; seen: number }
 export interface DeliveryInput { kind: 'delivery' | 'takeaway'; contactName: string; phone: string; address: string; city: string; floorNotes: string; zoneId: number | null; fee: number | null; promisedAt: string | null; courierId: number | null; payMode: 'prepaid' | 'card_now' | 'at_door' }
 export const deliveryApi = {
+  history: (phone: string) => api.get<DeliveryHistory[]>('/delivery/history', { params: { phone } }).then(r => r.data),
   zones: () => api.get<DeliveryZone[]>('/delivery/zones').then(r => r.data),
   saveZone: (id: number | 'new', b: Partial<DeliveryZone>) => api.put(`/delivery/zones/${id}`, b).then(r => r.data),
   delZone: (id: number) => api.delete(`/delivery/zones/${id}`).then(r => r.data),

@@ -8,7 +8,7 @@ import DocumentsModal from '@/components/pos/DocumentsModal';
 import DeliveryDialog from '@/components/pos/DeliveryDialog';
 import type { AutoDoc } from '@/api';
 import { cardPrefs } from '@/utils/cardPrefs';
-import { deliveryApi, type DeliveryInput } from '@/api';
+import { deliveryApi, type DeliveryInput, type DeliveryHistory } from '@/api';
 import { menuApi, ordersApi, settingsApi, deviceTerminal, printPreviewApi, customersApi } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
@@ -174,6 +174,7 @@ function CreditAsk({ ask, isManager, busy, onCancel, onApprove }: { ask: { balan
 
 // ── Payment Modal ──────────────────────────────────────────────
 function PayModal({ total, orderId, onPay, onClose }: { total: number; orderId: number | null; onPay: (payments: any[]) => void; onClose: () => void }) {
+  const dl = useQuery({ queryKey: ['order-delivery', orderId], queryFn: () => deliveryApi.order(orderId!), enabled: !!orderId });
   const { t } = useTranslation();
   const [cash, setCash] = useState('');
   const { data: tipValues = [{ id: 0, type: 'percent' as const, value: 10 }, { id: 0, type: 'percent' as const, value: 12 }, { id: 0, type: 'percent' as const, value: 15 }] } = useQuery({ queryKey: ['tip-values'], queryFn: settingsApi.tipValues });
@@ -228,7 +229,7 @@ function PayModal({ total, orderId, onPay, onClose }: { total: number; orderId: 
             className="col-span-2 pos-btn bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 h-14"
           >📒 {t('payments.tab_client')}</button>
         </div>
-        {cardFlow && orderId && <CardPayDialog orderId={orderId} amount={total} tip={tip} onCancel={() => setCardFlow(false)} onApproved={(r) => { setCardFlow(false); onPay([{ method: 'credit_card', amount: total, tip, cardTxnId: r.id, reference: r.authCode || undefined }]); }} />}
+        {cardFlow && orderId && <CardPayDialog orderId={orderId} preferKeyed={dl.data?.payMode === 'card_now'} amount={total} tip={tip} onCancel={() => setCardFlow(false)} onApproved={(r) => { setCardFlow(false); onPay([{ method: 'credit_card', amount: total, tip, cardTxnId: r.id, reference: r.authCode || undefined }]); }} />}
         {picking && <CustomerPicker onClose={() => setPicking(false)} onPick={(customerId) => { setPicking(false); onPay([{ method: 'tab_client', amount: total, customerId }]); }} />}
         <div className="flex gap-2 mb-4">
           <NumInput
@@ -447,10 +448,11 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
 
   const { data: dlv } = useQuery({ queryKey: ['order-delivery', orderId], queryFn: () => deliveryApi.order(orderId!), enabled: !!orderId });
   /** Saves the take-away / delivery details; opens the order first when nothing was ordered yet. */
-  const saveDelivery = async (b: DeliveryInput) => {
+  const saveDelivery = async (b: DeliveryInput, repeat?: DeliveryHistory) => {
     let id = orderId;
     if (!id) { const res = await ordersApi.create({ orderType: b.kind, guestCount: 1 }); id = res.id as number; setOrderId(id); }
     await deliveryApi.save(id, b);
+    if (repeat) { for (const l of repeat.lines) { try { await ordersApi.addItem(id, { menuItemId: l.menuItemId, quantity: l.quantity, unitPrice: 0, choices: l.choiceIds, notes: l.notes || undefined }); } catch { toast.error(`${l.name}: ${t('delivery.repeatSkipped')}`); } } }
     await refresh(id);
     qc.invalidateQueries({ queryKey: ['order-delivery', id] }); qc.invalidateQueries({ queryKey: ['delivery-board'] });
   };

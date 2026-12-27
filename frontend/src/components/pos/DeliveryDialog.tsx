@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import NumInput from '@/components/common/NumInput';
-import { deliveryApi, type DeliveryInput } from '@/api';
+import { deliveryApi, type DeliveryInput, type DeliveryHistory } from '@/api';
 
 const chip = (on: boolean) => `min-h-[48px] px-4 rounded-xl border-2 font-semibold ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`;
 const inp = 'w-full min-h-[48px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100';
@@ -12,13 +12,15 @@ const inp = 'w-full min-h-[48px] px-3 rounded-xl border border-gray-300 dark:bor
  * Take-away / delivery details of the current order. Built for a touch screen: the phone goes in on the app's keypad, a known number brings back its last addresses
  * as buttons, the zone, the time and the way of paying are buttons. Only a NEW address or name is typed.
  */
-export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: number | null; onSave: (b: DeliveryInput) => Promise<void>; onClose: () => void }) {
+export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: number | null; onSave: (b: DeliveryInput, repeat?: DeliveryHistory) => Promise<void>; onClose: () => void }) {
   const { t } = useTranslation();
   const zones = useQuery({ queryKey: ['delivery-zones'], queryFn: deliveryApi.zones });
   const couriers = useQuery({ queryKey: ['delivery-couriers'], queryFn: deliveryApi.couriers });
   const [f, setF] = useState<DeliveryInput>({ kind: 'delivery', contactName: '', phone: '', address: '', city: '', floorNotes: '', zoneId: null, fee: null, promisedAt: null, courierId: null, payMode: 'at_door' });
   const [mins, setMins] = useState<number | null>(null);   // promised: null = as soon as possible
   const [busy, setBusy] = useState(false);
+  const [hist, setHist] = useState<DeliveryHistory[]>([]);
+  const [rep, setRep] = useState<DeliveryHistory | null>(null);   // the old order the customer wants again
   const [saved, setSaved] = useState<{ name: string | null; address: string; city: string | null; floorNotes: string | null; zoneId: number | null; orders: number }[]>([]);
   const up = (p: Partial<DeliveryInput>) => setF((x) => ({ ...x, ...p }));
   const activeZones = (zones.data ?? []).filter((z) => z.isActive);
@@ -27,8 +29,8 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
   // a phone number that is known: its name and its last addresses come back
   useEffect(() => {
     const ph = f.phone.replace(/\D/g, '');
-    if (ph.length < 7) { setSaved([]); return; }
-    const h = setTimeout(() => deliveryApi.lookup(ph).then((r) => { setSaved(r.addresses); if (r.contact?.name) setF((x) => (x.contactName ? x : { ...x, contactName: r.contact!.name })); }).catch(() => undefined), 350);
+    if (ph.length < 7) { setSaved([]); setHist([]); setRep(null); return; }
+    const h = setTimeout(() => { if (!orderId) deliveryApi.history(ph).then(setHist).catch(() => undefined); deliveryApi.lookup(ph).then((r) => { setSaved(r.addresses); if (r.contact?.name) setF((x) => (x.contactName ? x : { ...x, contactName: r.contact!.name })); }).catch(() => undefined); }, 350);
     return () => clearTimeout(h);
   }, [f.phone]);
 
@@ -40,7 +42,7 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
 
   const save = async () => {
     setBusy(true);
-    try { await onSave({ ...f, promisedAt: mins === null ? f.promisedAt : new Date(Date.now() + mins * 60000).toISOString() }); onClose(); }
+    try { await onSave({ ...f, promisedAt: mins === null ? f.promisedAt : new Date(Date.now() + mins * 60000).toISOString() }, rep ?? undefined); onClose(); }
     catch (e: any) { toast.error(e?.response?.data?.code === 'ADDRESS_REQUIRED' ? t('delivery.needAddress') : t('common.error')); }
     setBusy(false);
   };
@@ -53,12 +55,22 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
           <button type="button" className={`${chip(delivery)} flex-1`} onClick={() => up({ kind: 'delivery' })}>🛵 {t('delivery.delivery')}</button>
           <button type="button" className={`${chip(!delivery)} flex-1`} onClick={() => up({ kind: 'takeaway', fee: 0, zoneId: null })}>🥡 {t('delivery.takeaway')}</button>
         </div>
+<div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">1. {t('delivery.step1')}</div>
         <div><div className="text-sm font-semibold mb-1">{t('delivery.phone')}</div><NumInput phone dir="ltr" className={inp} label={t('delivery.phone')} value={f.phone} onChange={(e) => up({ phone: e.target.value })} /></div>
         {saved.length > 0 && delivery && <div className="space-y-1">
           <div className="text-xs text-gray-500">{t('delivery.knownAddresses')}</div>
           {saved.map((a, i) => <button key={i} type="button" className={`${chip(f.address === a.address)} w-full text-start`} onClick={() => up({ address: a.address, city: a.city || '', floorNotes: a.floorNotes || '', zoneId: a.zoneId, fee: a.zoneId ? (activeZones.find((z) => z.id === a.zoneId)?.fee ?? f.fee) : f.fee })}>📍 {a.address}{a.city ? `, ${a.city}` : ''}</button>)}
         </div>}
         <div><div className="text-sm font-semibold mb-1">{t('delivery.name')}</div><input className={inp} value={f.contactName} onChange={(e) => up({ contactName: e.target.value })} /></div>
+        {hist.length > 0 && <div className="space-y-1">
+          <div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">2. {t('delivery.step2')}</div>
+          {hist.map((h) => <button key={h.orderId} type="button" className={`${chip(rep?.orderId === h.orderId)} w-full text-start !py-2`} onClick={() => setRep(rep?.orderId === h.orderId ? null : h)}>
+            <div className="text-xs text-gray-500">{new Date(h.at).toLocaleDateString()} · {h.kind === 'delivery' ? '🛵' : '🥡'} · ₪{h.total.toFixed(0)}</div>
+            <div className="text-sm">{h.lines.slice(0, 3).map((l) => `${l.quantity}× ${l.name}`).join(', ')}{h.lines.length > 3 ? ' …' : ''}</div>
+            {rep?.orderId === h.orderId && <div className="text-xs text-brand-700 dark:text-brand-300">✓ {t('delivery.repeatThis')}</div>}
+          </button>)}
+        </div>}
+        <div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">3. {t('delivery.step3')}</div>
         {delivery && <>
           <div className="grid grid-cols-2 gap-2">
             <div className="col-span-2"><div className="text-sm font-semibold mb-1">{t('delivery.address')}</div><input className={inp} value={f.address} onChange={(e) => up({ address: e.target.value })} /></div>
@@ -74,10 +86,11 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
             <button type="button" className={chip(mins === null && !f.promisedAt)} onClick={() => { setMins(null); up({ promisedAt: null }); }}>{t('delivery.asap')}</button>
             {times.map((m) => <button key={m} type="button" className={chip(mins === m)} onClick={() => setMins(m)}>{m} {t('delivery.min')}</button>)}
           </div></div>
+<div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">4. {t('delivery.step4')}</div>
         <div><div className="text-sm font-semibold mb-1">{t('delivery.payHow')}</div>
           <div className="flex flex-wrap gap-2">
-            {(['at_door', 'card_now', 'prepaid'] as const).map((m) => <button key={m} type="button" className={chip(f.payMode === m)} onClick={() => up({ payMode: m })}>{t(`delivery.pay.${m}`)}</button>)}
-          </div></div>
+            {(['at_door', 'card_now', 'prepaid'] as const).map((m) => <button key={m} type="button" className={chip(f.payMode === m)} onClick={() => up({ payMode: m })}>{m === 'at_door' && !delivery ? t('delivery.pay.at_pickup') : t(`delivery.pay.${m}`)}</button>)}
+          </div>{f.payMode === 'card_now' && <div className="text-xs text-gray-500 mt-1">{t('delivery.cardPhoneHint')}</div>}</div>
         {delivery && (couriers.data ?? []).some((c) => c.isActive) && <div><div className="text-sm font-semibold mb-1">{t('delivery.courier')}</div>
           <div className="flex flex-wrap gap-2"><button type="button" className={chip(f.courierId === null)} onClick={() => up({ courierId: null })}>{t('delivery.noCourier')}</button>
             {(couriers.data ?? []).filter((c) => c.isActive).map((c) => <button key={c.id} type="button" className={chip(f.courierId === c.id)} onClick={() => up({ courierId: c.id })}>{c.name}</button>)}</div></div>}

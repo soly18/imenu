@@ -169,7 +169,8 @@
       "discounts": "Discounts",
       "vat": "VAT by rate",
       "voids": "Voided items",
-      "declarations": "Cash declaration vs. expected"
+      "declarations": "Cash declaration vs. expected",
+      "byKind": "Sales by order type"
     },
     "cols": {
       "method": "Method",
@@ -195,7 +196,8 @@
       "closedAt": "Closed",
       "net": "Net sales",
       "cashDiff": "Cash difference",
-      "tips": "Tips"
+      "tips": "Tips",
+      "kind": "Type"
     },
     "declaration": {
       "title": "Cash declaration",
@@ -237,7 +239,13 @@
     "vatExempt": "Exempt",
     "printed": "Sent to printer: {{name}}",
     "noPrinter": "No printer chosen for this report. Set it in Back Office → Documents.",
-    "printFailed": "The printer did not answer. Check it is on."
+    "printFailed": "The printer did not answer. Check it is on.",
+    "kinds": {
+      "table": "Tables",
+      "pos": "Counter (POS)",
+      "delivery": "Delivery",
+      "takeaway": "Take-away"
+    }
   },
   "orders": {
     "title": "Orders",
@@ -1863,8 +1871,9 @@
     "payHow": "How is it paid?",
     "pay": {
       "at_door": "At the door",
-      "card_now": "Card now",
-      "prepaid": "Already paid"
+      "card_now": "Card by phone",
+      "prepaid": "Already paid",
+      "at_pickup": "Pay at pickup"
     },
     "courier": "Courier",
     "noCourier": "Not yet",
@@ -1889,7 +1898,8 @@
       "accepted": "Accept",
       "ready": "Ready",
       "out": "Out for delivery",
-      "delivered": "Delivered / picked up"
+      "delivered": "Delivered / picked up",
+      "handed": "Handed to customer"
     },
     "zones": "Delivery zones",
     "couriers": "Couriers",
@@ -1915,6 +1925,13 @@
     "searchDish": "Search a dish",
     "unmap": "Remove match",
     "unmappedWarn": "{{n}} dish(es) not matched to the menu",
-    "allSources": "All providers"
+    "allSources": "All providers",
+    "step1": "Customer",
+    "step2": "Same as last time?",
+    "step3": "Where and when",
+    "step4": "Payment",
+    "repeatThis": "These dishes will be added to the order",
+    "repeatSkipped": "could not be added",
+    "cardPhoneHint": "The customer gives the card by phone: you will type it in at payment (it is never saved)."
   }
 }

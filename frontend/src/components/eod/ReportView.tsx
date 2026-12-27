@@ -118,6 +118,21 @@ export default function ReportView({ report }: { report: EodReport }) {
         </Section>
       )}
 
+      {/* Sales by kind of order: tables / counter / delivery / take-away */}
+      {report.byKind && report.byKind.length > 0 && (
+        <Section title={t('eod.sections.byKind')}>
+          <table className="w-full text-sm">
+            <thead><tr><th className={TH}>{t('eod.cols.kind')}</th><th className={`${TH} text-end`}>{t('eod.cols.orders')}</th><th className={`${TH} text-end`}>{t('eod.cols.amount')}</th></tr></thead>
+            <tbody>
+              {report.byKind.map((k) => (
+                <tr key={k.kind} className={ROW}><td className={TXT}>{t(`eod.kinds.${k.kind}`)}</td><td className={NUM}>{k.orders}</td><td className={NUM}><Money value={k.amount} /></td></tr>
+              ))}
+              <tr className={TOTAL}><td className={TXT}>{t('eod.cols.total')}</td><td className={NUM}>{sum(report.byKind.map((k) => k.orders))}</td><td className={NUM}><Money value={sum(report.byKind.map((k) => k.amount))} /></td></tr>
+            </tbody>
+          </table>
+        </Section>
+      )}
+
       {/* Categories */}
       {report.byGroup.length > 0 && (
         <Section title={t('eod.sections.byGroup')}>

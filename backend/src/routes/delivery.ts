@@ -53,6 +53,27 @@ router.get('/lookup', authenticate, async (req: AuthRequest, res: Response) => {
   res.json({ contact: nm?.name ? { name: nm.name } : null, addresses: rows.map((r: any) => ({ ...r, orders: Number(r.orders) })) });
 });
 
+// ── a customer's last orders (by phone): offered as "same as last time" ──
+router.get('/history', authenticate, async (req: AuthRequest, res: Response) => {
+  const ph = digits(req.query.phone), branchId = req.user!.branchId;
+  if (ph.length < 7) return res.json([]);
+  const [ords]: any = await pool.execute(
+    `SELECT o.id, o.opened_at AS at, o.total, d.kind FROM order_delivery d JOIN orders o ON o.id = d.order_id
+      WHERE d.branch_id = ? AND d.phone LIKE ? AND d.status <> 'cancelled' AND o.status IN ('paid', 'open', 'sent') ORDER BY o.id DESC LIMIT 5`, [branchId, `%${ph.slice(-9)}`]);
+  const out: any[] = [];
+  for (const o of ords) {
+    const [lines]: any = await pool.execute(
+      `SELECT oi.id, oi.menu_item_id AS menuItemId, oi.name_primary AS name, oi.quantity, oi.notes FROM order_items oi
+        WHERE oi.order_id = ? AND oi.is_voided = 0 AND oi.menu_item_id IS NOT NULL AND oi.tare_of IS NULL AND oi.quantity > 0 ORDER BY oi.id`, [o.id]);
+    for (const l of lines) {
+      const [ch]: any = await pool.execute('SELECT choice_id FROM order_item_choices WHERE order_item_id = ? AND choice_id IS NOT NULL', [l.id]);
+      l.choiceIds = ch.map((c: any) => c.choice_id); l.quantity = Number(l.quantity);
+    }
+    if (lines.length) out.push({ orderId: o.id, at: o.at, total: Number(o.total), kind: o.kind, lines });
+  }
+  res.json(out);
+});
+
 // ── the delivery data of an order (create or change) ──
 router.put('/orders/:id(\\d+)', authenticate, async (req: AuthRequest, res: Response) => {
   const b = req.body || {}, branchId = req.user!.branchId, id = Number(req.params.id);
@@ -103,7 +124,13 @@ const dto = (r: any) => ({ ...r, fee: Number(r.fee), total: Number(r.total), pai
 // the board: everything not finished + what was finished today
 router.get('/board', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute(`${SEL} WHERE d.branch_id = ? AND (d.status NOT IN ('delivered','cancelled') OR d.created_at > NOW() - INTERVAL 18 HOUR) ORDER BY COALESCE(d.promised_at, d.created_at)`, [req.user!.branchId]);
-  res.json(rows.map(dto));
+  const ids = rows.map((r: any) => r.orderId);
+  const by = new Map<number, { q: number; n: string }[]>();
+  if (ids.length) {
+    const [its]: any = await pool.execute(`SELECT order_id, quantity, name_primary FROM order_items WHERE order_id IN (${ids.map(() => '?').join(',')}) AND is_voided = 0 AND menu_item_id IS NOT NULL AND tare_of IS NULL ORDER BY id`, ids);
+    for (const i of its) { const a = by.get(i.order_id) ?? []; a.push({ q: Number(i.quantity), n: i.name_primary }); by.set(i.order_id, a); }
+  }
+  res.json(rows.map((r: any) => ({ ...dto(r), items: by.get(r.orderId) ?? [] })));
 });
 router.get('/orders/:id(\\d+)', authenticate, async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute(`${SEL} WHERE d.branch_id = ? AND d.order_id = ?`, [req.user!.branchId, Number(req.params.id)]);
