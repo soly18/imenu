@@ -356,7 +356,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   const [coursePick, setCoursePick] = useState<any | null>(null);
   const sendToKitchen = useMutation({
     mutationFn: (hold: string[] = []) => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2), previewOn && !items.some(pending), hold),
-    onSuccess: () => { setCourseAsk(false); toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (store.getState().orderId === id) refresh(id); }, 3500); if (mode === 'table' && info?.planId) { clearOrder(); navigate(`/tables?plan=${info.planId}`); } },    // a table order: after the bons are sent the waiter is back in the zone he came from    // the 2nd refresh picks up a failed print
+    onSuccess: () => { setCourseAsk(false); toast.success(t('pos.sendToKitchen')); const id = orderId!; refresh(id); setTimeout(() => { if (store.getState().orderId === id) refresh(id); }, 3500); if (mode === 'table' && info?.planId) { clearOrder(); navigate(`/tables?plan=${info.planId}`); } else if (dlvBack.current && mode === 'pos') { dlvBack.current = false; clearOrder(); qc.invalidateQueries({ queryKey: ['delivery-board'] }); navigate('/delivery'); } },    // a table order: after the bons are sent the waiter is back in the zone he came from    // the 2nd refresh picks up a failed print
   });
 
   const fire = useMutation({
@@ -372,6 +372,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   /** After the payment screens: back to the Z report / the table map when the order was opened from there. */
   const finishAfterPay = () => {
     setDocsFor(null);
+    if (dlvBack.current && mode === 'pos') { dlvBack.current = false; navigate('/delivery'); return; }       // a delivery / take-away order is finished: back to its board
     if (zBack.current) { zBack.current = false; try { sessionStorage.removeItem('zReturn'); } catch { /* ignore */ } navigate('/reports?run=z'); return; }
     if (mode === 'table' && leave.current) { const pl = leave.current; leave.current = null; navigate(`/tables?plan=${pl}`); }
   };
@@ -447,6 +448,8 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   };
 
   const { data: dlv } = useQuery({ queryKey: ['order-delivery', orderId], queryFn: () => deliveryApi.order(orderId!), enabled: !!orderId });
+  const dlvBack = useRef(false);
+  if (orderId) dlvBack.current = !!dlv;           // remembered after the order is cleared, so the end of the process can return to the delivery board
   /** Saves the take-away / delivery details; opens the order first when nothing was ordered yet. */
   const saveDelivery = async (b: DeliveryInput, repeat?: DeliveryHistory) => {
     let id = orderId;

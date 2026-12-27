@@ -65,7 +65,7 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
   const [kNum, setKNum] = useState(''), [kExp, setKExp] = useState(''), [kCvv, setKCvv] = useState(''), [kId, setKId] = useState(''), [kPhone, setKPhone] = useState(''), [kInst, setKInst] = useState(1), [wasKeyed, setWasKeyed] = useState(false);
   const wipe = () => { setKNum(''); setKExp(''); setKCvv(''); setKId(''); setKPhone(''); };
   const keyTerms = terminals.filter((x) => x.canKey);
-  const okKeyed = kNum.replace(/\D/g, '').length >= 12 && /^(0[1-9]|1[0-2])\d\d$/.test(kExp);
+  const okKeyed = kNum.replace(/\D/g, '').length >= 12 && /^(0[1-9]|1[0-2])\d\d$/.test(kExp) && kCvv.replace(/\D/g, '').length >= 3;
   const submitKeyed = () => { const x = term && term.canKey ? term : keyTerms[0]; if (!x || !okKeyed) return; const k = { cardNumber: kNum, expMMYY: kExp, cvv: kCvv, holderId: kId, phone: kPhone }; wipe(); setWasKeyed(true); run(x, k, kInst); };
 
   // ---- manual entry (approval of a stand-alone terminal) ----

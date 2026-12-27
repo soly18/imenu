@@ -693,7 +693,7 @@ async function upgrades(conn: any) {
     created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
     KEY idx_cp_order (order_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
-  for (const [col, def] of [['slip', 'MEDIUMTEXT NULL'], ['slip_token', 'CHAR(32) NULL'], ['auto_slip', 'VARCHAR(10) NULL']] as [string, string][]) {
+  for (const [col, def] of [['slip', 'MEDIUMTEXT NULL'], ['slip_token', 'CHAR(32) NULL'], ['auto_slip', 'VARCHAR(10) NULL'], ['keyed', 'TINYINT(1) NOT NULL DEFAULT 0']] as [string, string][]) {
     if (!(await columnExists(conn, 'card_payments', col))) { await conn.execute(`ALTER TABLE card_payments ADD COLUMN ${col} ${def}`); console.log(`  ↑ card_payments.${col} added`); }
   }
   await conn.execute(`CREATE TABLE IF NOT EXISTS ai_settings (

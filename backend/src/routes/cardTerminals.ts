@@ -5,7 +5,7 @@ import { newAgentToken, runAgentJob } from '../services/cardAgent';
 import { slipLink, sanitizeSlip, newSlipToken, loadSlip, printSlip, slipHtml, slipText, Copy } from '../services/cardSlip';
 import { resolvePrinter, langOf } from '../services/documents';
 import { loadSettings, sendMessage, normalizePhone, Channel } from '../services/messaging';
-import { agentDevice, PROVIDERS, providerOf, publicProviders, maskConfig, mergeConfig } from '../services/cardTerminals';
+import { agentDevice, PROVIDERS, providerOf, publicProviders, maskConfig, mergeConfig, checkKeyed } from '../services/cardTerminals';
 
 const router = Router();
 const MGR = requireRole('admin', 'manager');
@@ -76,6 +76,7 @@ const dtoCp = (c: any) => ({ id: c.id, hasSlip: c.status === 'approved', status:
 
 // POST /api/card-terminals/charge { terminalId, orderId, amount, tip?, installments? } — the terminal asks the customer for the card; waits for the answer.
 router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');                     // a card typed in a request must not be kept by any cache
   const b = req.body || {}; const branchId = req.user!.branchId;
   const [[row]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ? AND branch_id = ? AND is_active = 1', [Number(b.terminalId), branchId]);
   const [[ord]]: any = await pool.execute("SELECT id, total, status FROM orders WHERE id = ? AND branch_id = ? AND status IN ('open','sent')", [Number(b.orderId), branchId]);
@@ -84,19 +85,26 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
   const p = providerOf(row.provider);
   if (!p?.charge) return res.status(409).json({ code: p ? 'NOT_INTEGRATED' : 'BAD_REQUEST', message: p?.transport === 'device' ? 'This terminal is charged from the app on the terminal itself' : undefined });
   const inst = Math.max(1, Math.min(36, Number(b.installments) || 1));
+  const isKeyed = !!b.keyed;
+  if (isKeyed) {
+    // card-testing guard: a few failed typed cards in a short time lock typing for this user / this order (a manager can still take the card on the terminal)
+    const [[f1]]: any = await pool.execute("SELECT COUNT(*) AS n FROM card_payments WHERE branch_id = ? AND keyed = 1 AND status IN ('declined','error') AND created_by = ? AND created_at > NOW() - INTERVAL 15 MINUTE", [branchId, req.user!.employeeId]);
+    const [[f2]]: any = await pool.execute("SELECT COUNT(*) AS n FROM card_payments WHERE order_id = ? AND keyed = 1 AND status IN ('declined','error') AND created_at > NOW() - INTERVAL 30 MINUTE", [ord.id]);
+    if (Number(f1.n) >= 6 || Number(f2.n) >= 4) return res.status(429).json({ code: 'TOO_MANY_ATTEMPTS', message: 'Too many failed card attempts. Wait a few minutes or ask a manager.' });
+  }
   // Never charge twice: an approved charge of this order that is not yet part of a payment is handed back as it is (lost answer, double tap, "try again"),
   // and a charge still running on a terminal blocks a second one.
   const [[done]]: any = await pool.execute("SELECT * FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'approved' AND payment_id IS NULL AND amount = ? AND created_at > NOW() - INTERVAL 30 MINUTE ORDER BY id DESC LIMIT 1", [ord.id, branchId, amount]);
   if (done) return res.json(dtoCp(done));
   const [[busy]]: any = await pool.execute("SELECT id FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 3 MINUTE LIMIT 1", [ord.id, branchId]);
   if (busy) return res.status(409).json({ code: 'CHARGE_IN_PROGRESS', message: 'A card charge for this order is still running on the terminal' });
-  const [ins]: any = await pool.execute('INSERT INTO card_payments (branch_id, order_id, terminal_id, provider, status, amount, installments, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [branchId, ord.id, row.id, p.key, 'pending', amount, inst, req.user!.employeeId]);
+  const [ins]: any = await pool.execute('INSERT INTO card_payments (branch_id, order_id, terminal_id, provider, status, amount, installments, keyed, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [branchId, ord.id, row.id, p.key, 'pending', amount, inst, isKeyed ? 1 : 0, req.user!.employeeId]);
   const id = ins.insertId;
   try {
     const cfg = parse(row.config);
     // keyed card (phone / delivery order): only for a terminal that allows it; the card details exist only inside this request and are dropped right after
     let keyed: any = null;
-    if (b.keyed) { if (!p.keyedCharge || cfg.allowKeyed !== true) { throw Object.assign(new Error('Typing the card number is not allowed on this terminal'), { code: 'NOT_ALLOWED' }); } keyed = b.keyed; delete b.keyed; }
+    if (b.keyed) { if (!p.keyedCharge || cfg.allowKeyed !== true) { throw Object.assign(new Error('Typing the card number is not allowed on this terminal'), { code: 'NOT_ALLOWED' }); } keyed = b.keyed; delete b.keyed; checkKeyed(keyed); }
     const out = await (keyed ? p.keyedCharge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, keyed, terminalRowId: row.id, branchId, cardPaymentId: id })
       : p.charge({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, terminalRowId: row.id, branchId, cardPaymentId: id }));
     keyed = null;

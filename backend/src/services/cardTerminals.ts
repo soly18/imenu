@@ -38,6 +38,18 @@ const NET_COMMON: Field[] = [
   { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 90 },
 ];
 const netTest = async (cfg: Record<string, any>) => tcpCheck(String(cfg.host || ''), Number(cfg.port));
+/** Checks a hand-typed card before anything is sent anywhere. Never returns or logs the digits. */
+export function checkKeyed(k: KeyedCard | null | undefined): void {
+  const bad = (m: string) => Object.assign(new Error(m), { code: 'BAD_CARD' });
+  if (!k) throw bad('No card details');
+  const num = String(k.cardNumber || '').replace(/\D/g, ''), exp = String(k.expMMYY || '').replace(/\D/g, ''), cvv = String(k.cvv || '').replace(/\D/g, '');
+  if (num.length < 12 || num.length > 19 || !luhnOk(num)) throw bad('The card number is not valid');
+  if (!/^(0[1-9]|1[0-2])\d\d$/.test(exp)) throw bad('The expiry date is not valid (MMYY)');
+  const now = new Date(), yy = now.getFullYear() % 100, mm = now.getMonth() + 1, ey = Number(exp.slice(2)), em = Number(exp.slice(0, 2));
+  if (ey < yy || (ey === yy && em < mm) || ey > yy + 20) throw bad('The card has expired');
+  if (cvv.length < 3 || cvv.length > 4) throw bad('The 3-digit security code (CVV) is required');
+}
+
 const notYet = (name: string) => async (): Promise<ChargeRes> => { throw Object.assign(new Error(`${name}: the connection to this terminal is not added yet`), { code: 'NOT_INTEGRATED' }); };
 
 
@@ -149,6 +161,13 @@ export const PROVIDERS: Provider[] = [
         if (c === -96) return { ok: false, message: 'Z-Credit requires a TLS 1.2 connection' };
         return { ok: true, message: 'Z-Credit accepted the terminal number and password' }; }
       catch (e: any) { return { ok: false, message: String(e?.message || e) }; } } },
+  { key: 'shva_web', label: 'Shva Web-Ashrait / Ashrait PC (card typed by phone: phone and delivery orders)', transport: 'network', status: 'needs_integration',
+    description: 'Card details taken by phone (card number, expiry, CVV, ID, phone) are sent with the amount to Shva (Web-Ashrait or Ashrait PC) for charging. Nothing is stored here: only the last 4 digits, brand and approval.',
+    fields: [{ key: 'baseUrl', label: 'Web-Ashrait / Ashrait PC address', type: 'text' }, { key: 'terminalNumber', label: 'Shva terminal number (מספר מסוף)', type: 'text' },
+      { key: 'userName', label: 'User name', type: 'text' }, { key: 'password', label: 'Password', type: 'password', secret: true },
+      { key: 'allowKeyed', label: 'Allow typing the card number by hand (phone / delivery orders)', type: 'bool', default: true },
+      { key: 'timeout', label: 'Wait for the answer (seconds)', type: 'number', default: 60 }, { key: 'autoSlip', label: 'Print the card slip automatically after approval', type: 'select', options: ['no', 'customer', 'both'], default: 'customer' }],
+    keyedCharge: notYet('Shva Web-Ashrait'), charge: notYet('Shva Web-Ashrait') },
   { key: 'verifone_network', label: 'Verifone (V200c / P400 / VX820 … over the network)', transport: 'network', status: 'needs_integration',
     description: 'A Verifone terminal on the same network: the server sends the amount and waits for the answer.',
     fields: [...NET_COMMON, { key: 'protocol', label: 'Protocol', type: 'select', options: ['Verifone ECR', 'Shva / Ashrait', 'Other'] }],
