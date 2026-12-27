@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { partLabel, parseSlices } from './pizza';
 import { pool } from '../db/connection';
+import { autoSlipCopies, printOrderSlips } from './cardSlip';
 import { BonLine, renderBon, escposRaster, sendToPrinter } from './bonPrinter';
 
 export const DOC_TYPES = ['receipt', 'invoice_receipt', 'invoice', 'delivery_note'] as const;
@@ -227,7 +228,7 @@ ${s.allocationNumber ? `<div class="m">${e(T.alloc)}: ${e(s.allocationNumber)}</
  * Prints a document. The very first successful print of a document is the ORIGINAL (מקור) and is marked so — once in the document's whole life.
  * Every later print (reprint, extra copies) is marked COPY (העתק). A failed print does not use up the original.
  */
-export async function printDocument(docId: number, branchId: number, printerId: number, copies = 1): Promise<{ original: boolean }> {
+export async function printDocument(docId: number, branchId: number, printerId: number, copies = 1, slips?: { orderId: number; copies: ('customer' | 'merchant')[]; lang?: any }): Promise<{ original: boolean }> {
   const [[d]]: any = await pool.execute('SELECT snapshot FROM documents WHERE id = ? AND branch_id = ?', [docId, branchId]);
   if (!d) throw new Error('Document not found');
   const [[p]]: any = await pool.execute("SELECT address, paper_dots FROM printers WHERE id = ? AND branch_id = ? AND kind = 'network' AND is_active = 1", [printerId, branchId]);
@@ -240,13 +241,15 @@ export async function printDocument(docId: number, branchId: number, printerId: 
   try {
     const n = Math.max(1, Math.min(5, copies));
     for (let i = 0; i < n; i++) {
-      await sendToPrinter(p.address, escposRaster(renderBon(docLines(snap, claimed && i === 0 ? 'original' : 'copy'), width)));
+      // with credit slips to follow, the invoice is not cut: the customer slip comes right under it on the same strip
+      await sendToPrinter(p.address, escposRaster(renderBon(docLines(snap, claimed && i === 0 ? 'original' : 'copy'), width), false, !!slips && i === n - 1));
       sent++;
     }
   } catch (e) {
     if (claimed && sent === 0) await pool.execute('UPDATE documents SET original_printed_at = NULL WHERE id = ?', [docId]);
     throw e;
   }
+  if (slips) await printOrderSlips(slips.orderId, branchId, printerId, slips.lang, slips.copies);
   return { original: claimed };
 }
 
@@ -277,6 +280,8 @@ export interface AutoDoc { id: number; type: DocType; number: number; printed: b
 /** After a payment: issues (and prints on this device's printer) the documents that go out automatically — the invoice-receipt unless switched off. Never throws. */
 export async function autoDocuments(branchId: number, orderId: number, lang: Lang, terminalId?: number | null, employeeId?: number): Promise<AutoDoc[]> {
   const out: AutoDoc[] = [];
+  let slipCopies: ('customer' | 'merchant')[] | null = null, slipsDone = false;
+  try { slipCopies = await autoSlipCopies(orderId, branchId); } catch { /* no slips */ }
   try {
     const [rows]: any = await pool.execute('SELECT doc_type, enabled, auto_print, copies FROM document_settings WHERE branch_id = ?', [branchId]);
     for (const type of DOC_TYPES) {
@@ -291,11 +296,13 @@ export async function autoDocuments(branchId: number, orderId: number, lang: Lan
         if (!pid) entry.error = 'NO_PRINTER';
         else {
           const [[pn]]: any = await pool.execute('SELECT name FROM printers WHERE id = ?', [pid]); entry.printerName = pn?.name ?? null;
-          try { await printDocument(d.id, branchId, pid, r?.copies ?? 1); entry.printed = true; } catch (e: any) { entry.error = String(e.message || e); }
+          try { await printDocument(d.id, branchId, pid, r?.copies ?? 1, type === 'invoice_receipt' && slipCopies ? { orderId, copies: slipCopies, lang } : undefined); entry.printed = true; if (type === 'invoice_receipt') slipsDone = true; } catch (e: any) { entry.error = String(e.message || e); }
         }
         out.push(entry);
       } catch (e: any) { console.warn(`Auto document ${type} failed: ${e.message}`); }
     }
+    // no invoice carried them (none printed): the slips still come out, on the receipt printer
+    if (slipCopies && !slipsDone) { const pid = await resolvePrinter(branchId, 'invoice_receipt', terminalId) ?? await resolvePrinter(branchId, 'receipt', terminalId); if (pid) await printOrderSlips(orderId, branchId, pid, lang, slipCopies); }
   } catch (e: any) { console.error('autoDocuments: ' + e.message); }
   return out;
 }

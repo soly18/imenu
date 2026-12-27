@@ -104,14 +104,8 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
     await pool.execute('UPDATE card_payments SET status = ?, txn_id = ?, auth_code = ?, last4 = ?, brand = ?, installments = ?, message = ?, is_test = ?, slip = ?, slip_token = ? WHERE id = ?',
       [out.approved ? 'approved' : 'declined', out.txnId ?? null, out.authCode ?? null, /^\d{4}$/.test(out.last4 || '') ? out.last4 : null, out.brand ?? null, out.installments ?? inst, (out.message || '').slice(0, 250) || null, out.isTest ? 1 : 0,
         slip ? JSON.stringify(slip) : null, out.approved ? newSlipToken() : null, id]);
-    // the terminal is set to print the slip by itself after an approval: customer copy, or both copies. A printing problem never undoes the payment.
-    if (out.approved && ['customer', 'both'].includes(String(cfg.autoSlip))) {
-      try {
-        const printerId = await resolvePrinter(branchId, 'receipt', Number(b.tillId) || null);
-        const c = printerId ? await loadSlip(id, branchId, b.lang) : null;
-        if (c && printerId) await printSlip(c, branchId, printerId, cfg.autoSlip === 'both' ? ['customer', 'merchant'] : ['customer'], true);
-      } catch (e: any) { console.warn('card slip auto-print failed:', String(e?.message || e).slice(0, 120)); }
-    }
+    // the terminal is set to print the slip by itself: it is printed with the invoice when the order is paid (invoice, customer slip, cut, business slip), see printDocument
+    if (out.approved && ['customer', 'both'].includes(String(cfg.autoSlip))) await pool.execute('UPDATE card_payments SET auto_slip = ? WHERE id = ?', [String(cfg.autoSlip), id]);
   } catch (e: any) {
     await pool.execute("UPDATE card_payments SET status = 'error', message = ? WHERE id = ?", [String(e?.message || e).slice(0, 250), id]);
     const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [id]);

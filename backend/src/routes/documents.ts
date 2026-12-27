@@ -160,10 +160,9 @@ router.post('/:id(\\d+)/print', authenticate, async (req: AuthRequest, res: Resp
   const printerId = Number(req.body?.printerId) || await resolvePrinter(b, d.doc_type, Number(req.body?.terminalId) || null);
   if (!printerId) return res.status(400).json({ code: 'NO_PRINTER' });
   try {
-    await printDocument(Number(req.params.id), b, printerId, Number(req.body?.copies) || st?.copies || 1);
-    // a copy of the invoice goes out with the credit slip(s) of the same order
-    const [[od]]: any = await pool.execute('SELECT order_id AS orderId, lang FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
-    if (od?.orderId) await printOrderSlips(Number(od.orderId), b, printerId, od.lang);
+    // a copy of the invoice goes out with the credit slip(s) of the same order, right under it
+    const [[od]]: any = await pool.execute('SELECT order_id AS orderId, lang, doc_type AS type FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
+    await printDocument(Number(req.params.id), b, printerId, Number(req.body?.copies) || st?.copies || 1, od?.orderId && od.type === 'invoice_receipt' ? { orderId: Number(od.orderId), copies: ['customer'], lang: od.lang } : undefined);
     return res.json({ success: true });
   }
   catch (e: any) { return res.status(502).json({ code: 'PRINT_FAILED', message: String(e.message || e) }); }

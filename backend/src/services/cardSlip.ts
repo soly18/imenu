@@ -136,14 +136,20 @@ export async function orderSlips(orderId: number, branchId: number): Promise<{ i
   const [rows]: any = await pool.execute("SELECT id, slip_token AS token FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'approved' AND payment_id IS NOT NULL ORDER BY id", [orderId, branchId]);
   return rows;
 }
-/** Prints the customer copy of every credit slip of the order, right after its document. A slip problem never fails the document. */
-export async function printOrderSlips(orderId: number, branchId: number, printerId: number, lang?: any): Promise<void> {
-  for (const r of await orderSlips(orderId, branchId)) {
-    try { const c = await loadSlip(r.id, branchId, lang); if (c) await printSlip(c, branchId, printerId, ['customer']); }
+/** The copies the card terminals of this order print by themselves (null: none). */
+export async function autoSlipCopies(orderId: number, branchId: number): Promise<Copy[] | null> {
+  const [rows]: any = await pool.execute("SELECT auto_slip AS m FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'approved' AND auto_slip IS NOT NULL", [orderId, branchId]);
+  if (!rows.length) return null;
+  return rows.some((r: any) => r.m === 'both') ? ['customer', 'merchant'] : ['customer'];
+}
+/** Prints the credit slips of the order (every approved card payment), each copy cut on its own. A slip problem never fails anything. */
+export async function printOrderSlips(orderId: number, branchId: number, printerId: number, lang?: any, copies: Copy[] = ['customer']): Promise<void> {
+  const [rows]: any = await pool.execute("SELECT id FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'approved' ORDER BY id", [orderId, branchId]);
+  for (const r of rows) {
+    try { const c = await loadSlip(r.id, branchId, lang); if (c) await printSlip(c, branchId, printerId, copies); }
     catch (e: any) { console.warn('order slip print failed:', String(e?.message || e).slice(0, 120)); }
   }
 }
-
 /** The link a customer gets for a slip: with FTP publishing on, the page goes to the website folder (like invoices do) and that address is used; otherwise the app's own /slip page. */
 export async function slipLink(c: { token: string | null } & SlipCtx, branchId: number, base: string): Promise<string> {
   if (!c.token) return '';
