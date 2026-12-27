@@ -63,7 +63,7 @@ export default function DeliveryPage() {
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 me-auto">🛵 {t('delivery.board')}</h1>
         {(['all', 'delivery', 'takeaway'] as const).map((k) => <button key={k} type="button" className={chip(kind === k)} onClick={() => setKind(k)}>{t(`delivery.kind.${k}`)}</button>)}
-        <button type="button" className="min-h-[44px] px-5 rounded-xl bg-brand-600 text-white font-bold" onClick={() => nav('/pos')}>＋ {t('delivery.newOrder')}</button>
+        <button type="button" className="min-h-[44px] px-5 rounded-xl bg-brand-600 text-white font-bold" onClick={() => nav('/pos?new=delivery')}>＋ {t('delivery.newOrder')}</button>
       </div>
       {present.length > 1 && <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={chip(src === 'all')} onClick={() => setSrc('all')}>{t('delivery.allSources')}</button>

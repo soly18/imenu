@@ -292,6 +292,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   // "?order=ID" (from the Z report, the orders board, the zone map) opens an existing unpaid order — a table order always on the table screen, a Kupa order always in the Kupa
   useEffect(() => {
     const id = Number(params.get('order'));
+    if (!id && params.get('new') === 'delivery' && mode === 'pos') { setShowDelivery(true); setParams({}, { replace: true }); return; }   // "+ new order" on the delivery board: ask for the customer / address first
     if (!id) { if (mode === 'table' && !store.getState().orderId) navigate('/tables', { replace: true }); return; }
     (async () => {
       try {
