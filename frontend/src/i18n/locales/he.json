@@ -1914,6 +1914,7 @@
     "notMapped": "לא מותאם",
     "searchDish": "חפש מנה",
     "unmap": "בטל התאמה",
-    "unmappedWarn": "{{n}} מנות לא מותאמות לתפריט"
+    "unmappedWarn": "{{n}} מנות לא מותאמות לתפריט",
+    "allSources": "כל הספקים"
   }
 }

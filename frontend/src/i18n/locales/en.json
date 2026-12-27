@@ -1914,6 +1914,7 @@
     "notMapped": "not matched",
     "searchDish": "Search a dish",
     "unmap": "Remove match",
-    "unmappedWarn": "{{n}} dish(es) not matched to the menu"
+    "unmappedWarn": "{{n}} dish(es) not matched to the menu",
+    "allSources": "All providers"
   }
 }
