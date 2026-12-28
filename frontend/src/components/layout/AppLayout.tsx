@@ -52,9 +52,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const tab = (active: boolean) => `px-1 py-1 rounded-xl font-medium transition-colors flex flex-col items-center justify-center whitespace-nowrap flex-1 min-w-0 min-h-[52px] ${active ? 'bg-brand-500 text-white' : 'text-gray-300'}`;
 
   return (
-    <div className="min-h-screen flex flex-col overflow-x-hidden">
+    <div className="min-h-screen flex flex-col overflow-x-clip">
       {/* Top nav */}
-      <header className="h-14 bg-gray-900 dark:bg-gray-950 dark:border-b dark:border-gray-800 text-white flex items-center px-3 md:px-4 gap-2 md:gap-4 shadow-lg z-40">
+      <header className="h-14 bg-gray-900 dark:bg-gray-950 dark:border-b dark:border-gray-800 text-white flex items-center px-3 md:px-4 gap-2 md:gap-4 shadow-lg z-40 sticky top-0">
         <div className="font-bold text-brand-400 text-lg md:me-4">
           iMenu<span className="text-white">25</span>
         </div>
