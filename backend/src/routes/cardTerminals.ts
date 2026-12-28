@@ -1,3 +1,4 @@
+import { shvaPending, shvaDeposit } from '../services/shvaWeb';
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
@@ -68,6 +69,18 @@ router.post('/:id/test', authenticate, MGR, async (req: AuthRequest, res: Respon
   const p = providerOf(row.provider);
   if (!p?.test) return res.json({ ok: false, message: p?.transport === 'device' ? 'Tested from the terminal itself' : 'No test for this terminal type' });
   res.json(await p.test(parse(row.config), row.id));
+});
+
+// Shva: how many approved transactions wait to be deposited / deposit them now
+router.get('/:id(\\d+)/shva/pending', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const [[row]]: any = await pool.execute('SELECT id FROM card_terminals WHERE id = ? AND branch_id = ? AND provider = ?', [req.params.id, req.user!.branchId, 'shva_web']);
+  if (!row) return res.status(404).json({ code: 'NOT_FOUND' });
+  res.json({ pending: await shvaPending(row.id) });
+});
+router.post('/:id(\\d+)/shva/deposit', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const [[row]]: any = await pool.execute('SELECT id FROM card_terminals WHERE id = ? AND branch_id = ? AND provider = ?', [req.params.id, req.user!.branchId, 'shva_web']);
+  if (!row) return res.status(404).json({ code: 'NOT_FOUND' });
+  res.json(await shvaDeposit(row.id));
 });
 
 // ── Charging ─────────────────────────────────────────────────────────────

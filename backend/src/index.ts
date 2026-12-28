@@ -1,3 +1,4 @@
+import { startShvaScheduler } from './services/shvaWeb';
 import { UPLOAD_DIR } from './uploads';
 import express from 'express';
 import cors from 'cors';
@@ -118,6 +119,7 @@ app.use((err: any, _req: any, res: any, _next: any) => {
 // ── Start ─────────────────────────────────────────────────────────────────
 async function main() {
   await testConnection();
+  startShvaScheduler();
   app.listen(PORT, () => {
     console.log(`\n🚀 iMenu25 API running on http://localhost:${PORT}`);
     console.log(`   Accepting requests from: ${process.env.FRONTEND_URL || 'http://localhost:5173'}`);

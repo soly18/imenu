@@ -659,6 +659,19 @@ async function upgrades(conn: any) {
     is_active   TINYINT(1) NOT NULL DEFAULT 1,
     sort_order  INT NOT NULL DEFAULT 0
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  // Shva: the TranRecord of every approved phone charge, kept AES-encrypted until it is deposited (never card data)
+  await conn.execute(`CREATE TABLE IF NOT EXISTS shva_trans (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    branch_id       INT NULL,
+    terminal_id     INT NULL,
+    card_payment_id INT NULL,
+    tran_enc        MEDIUMTEXT NOT NULL,
+    status          ENUM('pending','sent','bad') NOT NULL DEFAULT 'pending',
+    ref_number      VARCHAR(40) NULL,
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    sent_at         DATETIME NULL,
+    INDEX idx_shva_pending (terminal_id, status)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS card_agent_jobs (
     id           INT AUTO_INCREMENT PRIMARY KEY,
     branch_id    INT NOT NULL,

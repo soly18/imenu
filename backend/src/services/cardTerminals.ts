@@ -1,5 +1,6 @@
 import net from 'net';
 import { runAgentJob, agentOnline } from './cardAgent';
+import { shvaKeyedCharge, shvaTest } from './shvaWeb';
 
 /**
  * Card payment terminals. Every make of terminal is a PROVIDER: a settings form (fields) plus the code that talks to the device.
@@ -161,13 +162,18 @@ export const PROVIDERS: Provider[] = [
         if (c === -96) return { ok: false, message: 'Z-Credit requires a TLS 1.2 connection' };
         return { ok: true, message: 'Z-Credit accepted the terminal number and password' }; }
       catch (e: any) { return { ok: false, message: String(e?.message || e) }; } } },
-  { key: 'shva_web', label: 'Shva Web-Ashrait / Ashrait PC (card typed by phone: phone and delivery orders)', transport: 'network', status: 'needs_integration',
-    description: 'Card details taken by phone (card number, expiry, CVV, ID, phone) are sent with the amount to Shva (Web-Ashrait or Ashrait PC) for charging. Nothing is stored here: only the last 4 digits, brand and approval.',
-    fields: [{ key: 'baseUrl', label: 'Web-Ashrait / Ashrait PC address', type: 'text' }, { key: 'terminalNumber', label: 'Shva terminal number (מספר מסוף)', type: 'text' },
-      { key: 'userName', label: 'User name', type: 'text' }, { key: 'password', label: 'Password', type: 'password', secret: true },
+  { key: 'shva_web', label: 'Shva Web-Ashrait EMV (card typed by phone: phone and delivery orders)', transport: 'network', status: 'ready',
+    description: 'Card details taken by phone (card number, expiry, CVV, ID, phone) are sent with the amount to Shva over the internet (Web-Ashrait EMV). Nothing is stored here: only the last 4 digits, brand and approval. The approved transactions are deposited to Shva automatically every night (or with the "Send to Shva" button).',
+    fields: [{ key: 'environment', label: 'Environment', type: 'select', options: ['test', 'production'], default: 'test', help: 'Stay on test until Shva confirms the terminal works' },
+      { key: 'access', label: 'Access', type: 'select', options: ['fixed_ip', 'certificate'], default: 'fixed_ip', help: 'fixed_ip = the server has a fixed IP registered at Shva; certificate = a client certificate (.pfx) installed on the server' },
+      { key: 'merchantNumber', label: 'Merchant number (מספר בית עסק, 10 digits)', type: 'text' }, { key: 'userName', label: 'Web-service user name', type: 'text' },
+      { key: 'password', label: 'Web-service password', type: 'password', secret: true },
+      { key: 'termNo', label: 'Till number (up to 3 digits)', type: 'text', default: '001' },
+      { key: 'clientCertFile', label: 'Certificate file on the server (.pfx) — only for access = certificate', type: 'text' }, { key: 'clientCertPass', label: 'Certificate password', type: 'password', secret: true },
+      { key: 'baseUrl', label: 'Special address (leave empty)', type: 'text' },
       { key: 'allowKeyed', label: 'Allow typing the card number by hand (phone / delivery orders)', type: 'bool', default: true },
-      { key: 'timeout', label: 'Wait for the answer (seconds)', type: 'number', default: 60 }, { key: 'autoSlip', label: 'Print the card slip automatically after approval', type: 'select', options: ['no', 'customer', 'both'], default: 'customer' }],
-    keyedCharge: notYet('Shva Web-Ashrait'), charge: notYet('Shva Web-Ashrait') },
+      { key: 'timeout', label: 'Wait for the answer (seconds)', type: 'number', default: 60 }, { key: 'autoSlip', label: 'Print the card slip automatically after approval', type: 'select', options: ['no', 'customer', 'both'], default: 'no' }],
+    keyedCharge: shvaKeyedCharge, test: (cfg) => shvaTest(cfg) },
   { key: 'verifone_network', label: 'Verifone (V200c / P400 / VX820 … over the network)', transport: 'network', status: 'needs_integration',
     description: 'A Verifone terminal on the same network: the server sends the amount and waits for the answer.',
     fields: [...NET_COMMON, { key: 'protocol', label: 'Protocol', type: 'select', options: ['Verifone ECR', 'Shva / Ashrait', 'Other'] }],
