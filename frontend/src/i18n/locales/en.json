@@ -96,7 +96,8 @@
     "options": "Options",
     "documents": "Documents",
     "cardTerminals": "Card terminals",
-    "delivery": "Delivery"
+    "delivery": "Delivery",
+    "gifts": "Gifts"
   },
   "common": {
     "save": "Save",
@@ -1947,5 +1948,50 @@
     "returning": "Returning customer",
     "returningInfo": "{{n}} orders · last one {{d}} days ago · usually ₪{{avg}}",
     "favorites": "Usually orders"
+  },
+  "comp": {
+    "title": "Gift / compensation",
+    "thisOrder": "On this order",
+    "nextOrder": "For the next order",
+    "discount": "Discount",
+    "freeDish": "Free dish",
+    "credit": "Credit",
+    "nextDish": "Free dish",
+    "reason": "Reason",
+    "amount": "Amount",
+    "whichDish": "Which dish",
+    "noDishes": "No dish in the order",
+    "customerPhone": "Customer phone",
+    "needManager": "Above ₪{{limit}} a manager approval is needed: manager PIN",
+    "managerPin": "Manager PIN",
+    "give": "Give",
+    "done": "Saved",
+    "badAmount": "The amount is higher than the order",
+    "waiting": "Waiting for the customer",
+    "apply": "Apply",
+    "applied": "{{n}} gift(s) added to the order",
+    "limitTitle": "What a teller may give alone (₪)",
+    "limitHelp": "Above this value a manager PIN is needed. 0 = a manager always.",
+    "report": "Gifts and compensations",
+    "days": "days",
+    "byReason": "By reason",
+    "byTeller": "By teller",
+    "latest": "Latest",
+    "reasons": {
+      "late": "Late",
+      "wrong": "Wrong dish",
+      "cold": "Cold food",
+      "quality": "Quality",
+      "missing": "Missing item",
+      "birthday": "Birthday",
+      "vip": "VIP",
+      "other": "Other"
+    },
+    "kinds": {
+      "discount": "Discount",
+      "gift_item": "Free dish",
+      "credit": "Credit",
+      "next_item": "Dish for next order"
+    }
   }
 }

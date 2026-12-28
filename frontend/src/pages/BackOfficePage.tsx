@@ -8,11 +8,12 @@ import TipSettingsEditor from '@/components/backoffice/TipSettingsEditor';
 import PrintersEditor from '@/components/backoffice/PrintersEditor';
 import CardTerminalsEditor from '@/components/backoffice/CardTerminalsEditor';
 import DeliveryEditor from '@/components/backoffice/DeliveryEditor';
+import GiftsEditor from '@/components/backoffice/GiftsEditor';
 import DocumentsEditor from '@/components/backoffice/DocumentsEditor';
 import DiscountsEditor from '@/components/backoffice/DiscountsEditor';
 import EmployeesEditor from '@/components/backoffice/EmployeesEditor';
 import ChoiceGroupsEditor from '@/components/backoffice/ChoiceGroupsEditor';
-import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, CreditCard, Bike, FileText, Settings, type LucideIcon } from 'lucide-react';
+import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, CreditCard, Bike, Gift, FileText, Settings, type LucideIcon } from 'lucide-react';
 
 const SECTIONS: { key: string; icon: LucideIcon }[] = [
   { key: 'items',     icon: UtensilsCrossed },
@@ -26,6 +27,7 @@ const SECTIONS: { key: string; icon: LucideIcon }[] = [
   { key: 'printers',  icon: Printer },
   { key: 'cardTerminals', icon: CreditCard },
   { key: 'delivery',  icon: Bike },
+  { key: 'gifts',     icon: Gift },
   { key: 'documents', icon: FileText },
   { key: 'settings',  icon: Settings },
 ];
@@ -68,6 +70,7 @@ export default function BackOfficePage() {
         active === 'printers' ? <PrintersEditor /> :
         active === 'cardTerminals' ? <CardTerminalsEditor /> :
         active === 'delivery' ? <DeliveryEditor /> :
+        active === 'gifts' ? <GiftsEditor /> :
         active === 'documents' ? <DocumentsEditor /> :
         active === 'settings' ? <><CoursesSettings /><TipSettingsEditor /></> :
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-8 text-center text-gray-400">

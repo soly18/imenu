@@ -8,7 +8,7 @@ import DocumentsModal from '@/components/pos/DocumentsModal';
 import DeliveryDialog from '@/components/pos/DeliveryDialog';
 import type { AutoDoc } from '@/api';
 import { cardPrefs } from '@/utils/cardPrefs';
-import { deliveryApi, type DeliveryInput, type DeliveryHistory } from '@/api';
+import { compApi, deliveryApi, type DeliveryInput, type DeliveryHistory } from '@/api';
 import { menuApi, ordersApi, settingsApi, deviceTerminal, printPreviewApi, customersApi } from '@/api';
 import { DragScroll } from '@/hooks/useDragScroll';
 import DiscountModal from '@/components/pos/DiscountModal';
@@ -27,6 +27,7 @@ import { buildIndex, matchItems } from '@/utils/voiceMatch';
 import { useVoiceOrder, voiceSupported, type VoiceLang } from '@/utils/useVoiceOrder';
 import { usePosStore, useTableStore } from '@/store/posStore';
 import { localName } from '@/utils/localName';
+import CompModal from '@/components/pos/CompModal';
 import { childMap, groupChain } from '@/utils/groupTree';
 import { mediaUrl } from '@/api/client';
 import { CoursePickModal, CourseSendModal, FireBar, courseLabel, useCourses } from '@/components/pos/courses';
@@ -353,6 +354,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   const useCoursing = courseCfg.enabled && mode === 'table';            // courses only matter where guests sit and wait
   const pending = (i: any) => (!i.sentToKitchen && !i.held) || i.kitchenDirty;      // a held line is waiting for its FIRE, not for a send
   const [courseAsk, setCourseAsk] = useState(false);
+  const [showComp, setShowComp] = useState(false);
   const [coursePick, setCoursePick] = useState<any | null>(null);
   const sendToKitchen = useMutation({
     mutationFn: (hold: string[] = []) => ordersApi.sendToKitchen(orderId!, deviceTerminal.get(), i18n.language.slice(0, 2), previewOn && !items.some(pending), hold),
@@ -448,13 +450,15 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
   };
 
   const { data: dlv } = useQuery({ queryKey: ['order-delivery', orderId], queryFn: () => deliveryApi.order(orderId!), enabled: !!orderId });
+  const { data: waitingGifts = [] } = useQuery({ queryKey: ['comp-credits', dlv?.phone], queryFn: () => compApi.credits(dlv!.phone!), enabled: !!dlv?.phone && String(dlv.phone).replace(/\D/g, '').length >= 7, staleTime: 15000 });   // gifts waiting for this customer
   const dlvBack = useRef(false);
   if (orderId) dlvBack.current = !!dlv;           // remembered after the order is cleared, so the end of the process can return to the delivery board
   /** Saves the take-away / delivery details; opens the order first when nothing was ordered yet. */
   const saveDelivery = async (b: DeliveryInput, repeat?: DeliveryHistory) => {
     let id = orderId;
     if (!id) { const res = await ordersApi.create({ orderType: b.kind, guestCount: 1 }); id = res.id as number; setOrderId(id); }
-    await deliveryApi.save(id, b);
+    const sv = await deliveryApi.save(id, b);
+    if (sv.gifts?.length) toast.success('🎁 ' + t('comp.applied', { n: sv.gifts.length }));
     if (repeat) { for (const l of repeat.lines) { try { await ordersApi.addItem(id, { menuItemId: l.menuItemId, quantity: l.quantity, unitPrice: 0, choices: l.choiceIds, notes: l.notes || undefined }); } catch { toast.error(`${l.name}: ${t('delivery.repeatSkipped')}`); } } }
     await refresh(id);
     qc.invalidateQueries({ queryKey: ['order-delivery', id] }); qc.invalidateQueries({ queryKey: ['delivery-board'] });
@@ -773,6 +777,11 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
             </div>
           )}
           <div className="grid grid-cols-2 gap-2">
+            {waitingGifts.length > 0 && orderId && items.length > 0 && <button type="button" className="pos-btn col-span-2 h-12 bg-amber-100 dark:bg-amber-900/30 text-amber-900 dark:text-amber-200 border-2 border-amber-400 font-bold"
+              onClick={async () => { try { const r = await compApi.apply(orderId, dlv?.phone || undefined); await refresh(orderId); qc.invalidateQueries({ queryKey: ['comp-credits'] }); toast.success('🎁 ' + t('comp.applied', { n: r.applied.length })); } catch { toast.error(t('common.error')); } }}>
+              🎁 {t('comp.waiting')}: {waitingGifts.map((g) => g.kind === 'credit' ? `₪${g.amount}` : g.menuName).join(' · ')} — {t('comp.apply')}</button>}
+            <button title={t('comp.title')} onClick={() => setShowComp(true)} disabled={!orderId || items.length === 0}
+              className="pos-btn bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 h-11 disabled:opacity-40">🎁 {t('comp.title')}</button>
             <button title={t('hints.discountOrder')} onClick={() => setShowDiscount(true)} disabled={!orderId || items.length === 0}
               className="pos-btn bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100 h-11 disabled:opacity-40">
               🏷️ {t('pos.discount')}
@@ -815,6 +824,7 @@ export default function PosPage({ mode = 'pos' }: { mode?: 'pos' | 'table' }) {
         </div>
       </div>
 
+      {showComp && orderId && <CompModal orderId={orderId} phone={dlv?.phone} lines={items.map((i: any) => ({ id: i.id, name: localName(i, i.language || 'en') || i.name, total: Number(i.totalPrice ?? i.total ?? 0), menuItemId: i.menuItemId }))} onDone={() => { refresh(orderId); qc.invalidateQueries({ queryKey: ['comp-credits'] }); }} onClose={() => setShowComp(false)} />}
       {showDelivery && <DeliveryDialog orderId={orderId} onSave={saveDelivery} onClose={() => setShowDelivery(false)} />}
       {showGeneral && <GeneralItemModal onClose={() => setShowGeneral(false)} onAdd={addGeneral} />}
 

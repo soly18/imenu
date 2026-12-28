@@ -659,6 +659,19 @@ async function upgrades(conn: any) {
     is_active   TINYINT(1) NOT NULL DEFAULT 1,
     sort_order  INT NOT NULL DEFAULT 0
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  // Gifts and compensations: the log (what was given, why, by whom) and what waits for the customer's next order
+  await conn.execute(`CREATE TABLE IF NOT EXISTS compensations (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, order_id INT NULL, phone VARCHAR(20) NULL,
+    kind ENUM('discount','gift_item','credit','next_item') NOT NULL, value DECIMAL(10,2) NOT NULL DEFAULT 0, menu_item_id INT NULL,
+    reason VARCHAR(40) NOT NULL, note VARCHAR(200) NULL, employee_id INT NULL, manager_ok TINYINT(1) NOT NULL DEFAULT 0, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY ix_comp_branch (branch_id, created_at), KEY ix_comp_phone (branch_id, phone)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS customer_credits (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, phone VARCHAR(20) NOT NULL, kind ENUM('credit','item') NOT NULL,
+    amount DECIMAL(10,2) NOT NULL DEFAULT 0, menu_item_id INT NULL, reason VARCHAR(40) NOT NULL, comp_id INT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATE NULL, used_order_id INT NULL, used_at DATETIME NULL, KEY ix_cr_phone (branch_id, phone, used_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  try { await conn.execute('ALTER TABLE branches ADD COLUMN comp_limit DECIMAL(8,2) NOT NULL DEFAULT 50'); } catch { /* already there */ }
   // Saved cards of phone customers: ONLY the processor's token + last 4 + brand (never the number, expiry or CVV)
   await conn.execute(`CREATE TABLE IF NOT EXISTS customer_cards (
     id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, phone VARCHAR(20) NOT NULL, terminal_id INT NOT NULL, provider VARCHAR(40) NOT NULL,

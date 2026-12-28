@@ -411,6 +411,19 @@ export const cardApi = {
   record: (b: { orderId: number; amount: number; tip: number; last4: string; authCode: string; brand: string; installments: number; terminalId?: number | null }) => api.post<CardResult>('/card-terminals/record', b).then((r) => r.data),
 };
 
+// ── Gifts and compensations ──
+export interface CompCredit { id: number; kind: 'credit' | 'item'; amount: number; menuItemId: number | null; menuName: string | null; reason: string; createdAt: string }
+export interface CompReport { days: number; count: number; total: number; byReason: { reason: string; n: number; v: number }[]; byEmployee: { name: string; n: number; v: number }[]; rows: { id: number; at: string; kind: string; value: number; reason: string; note: string | null; phone: string | null; orderId: number | null; mgr: number; employee: string }[] }
+export const compApi = {
+  settings: () => api.get<{ limit: number; reasons: string[] }>('/comp/settings').then((r) => r.data),
+  setLimit: (limit: number) => api.put('/comp/settings', { limit }).then((r) => r.data),
+  give: (b: { orderId: number; kind: 'discount' | 'line'; amount?: number; percent?: number; itemId?: number; reason: string; managerPin?: string }) => api.post<{ success: boolean; value: number }>('/comp/give', b).then((r) => r.data),
+  credit: (b: { phone: string; kind: 'credit' | 'item'; amount?: number; menuItemId?: number; reason: string; orderId?: number; managerPin?: string }) => api.post<{ success: boolean }>('/comp/credit', b).then((r) => r.data),
+  credits: (phone: string) => api.get<CompCredit[]>('/comp/credits', { params: { phone } }).then((r) => r.data).catch(() => [] as CompCredit[]),
+  apply: (orderId: number, phone?: string) => api.post<{ applied: { kind: string; value: number; name?: string }[] }>('/comp/apply', { orderId, phone }).then((r) => r.data),
+  report: (days: number) => api.get<CompReport>('/comp/report', { params: { days } }).then((r) => r.data),
+};
+
 // ── Delivery / take-away ──
 export interface DeliveryZone { id: number; name: string; fee: number; minOrder: number; etaMinutes: number; isActive: boolean; sortOrder: number }
 export interface Courier { id: number; name: string; phone: string | null; isActive: boolean }
@@ -432,7 +445,7 @@ export const deliveryApi = {
   couriers: () => api.get<Courier[]>('/delivery/couriers').then(r => r.data),
   saveCourier: (id: number | 'new', b: Partial<Courier>) => api.put(`/delivery/couriers/${id}`, b).then(r => r.data),
   lookup: (phone: string) => api.get<{ contact: { name: string } | null; addresses: { name: string | null; address: string; city: string | null; floorNotes: string | null; zoneId: number | null; orders: number }[] }>('/delivery/lookup', { params: { phone } }).then(r => r.data),
-  save: (orderId: number, b: DeliveryInput) => api.put<{ success: boolean; fee: number }>(`/delivery/orders/${orderId}`, b).then(r => r.data),
+  save: (orderId: number, b: DeliveryInput) => api.put<{ success: boolean; fee: number; gifts?: { kind: string; value: number; name?: string }[] }>(`/delivery/orders/${orderId}`, b).then(r => r.data),
   order: (orderId: number) => api.get<DeliveryInfo | null>(`/delivery/orders/${orderId}`).then(r => r.data),
   board: () => api.get<DeliveryInfo[]>('/delivery/board').then(r => r.data),
   sources: () => api.get<DeliverySource[]>('/delivery/sources').then(r => r.data),

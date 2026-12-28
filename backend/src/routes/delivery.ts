@@ -1,3 +1,4 @@
+import { applyCredits } from './comp';
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
@@ -110,7 +111,8 @@ router.put('/orders/:id(\\d+)', authenticate, async (req: AuthRequest, res: Resp
   } else if (feeItemId) { await pool.execute('DELETE FROM order_items WHERE id = ?', [feeItemId]); feeItemId = null; }
   await pool.execute('UPDATE order_delivery SET fee_item_id = ? WHERE order_id = ?', [feeItemId, id]);
   await recalcOrderTotals(id);
-  res.json({ success: true, fee });
+  let gifts: any[] = []; try { if (phone) gifts = await applyCredits(branchId, id, phone); } catch (e: any) { console.error('gifts apply', e?.message || e); }
+  res.json({ success: true, fee, gifts });
 });
 
 const SEL = `SELECT d.order_id AS orderId, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNo, d.kind, d.source, d.external_id AS externalId, d.contact_name AS contactName, d.phone, d.address, d.city, d.floor_notes AS floorNotes,

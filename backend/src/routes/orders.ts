@@ -896,4 +896,26 @@ router.post('/:id/cancel', authenticate, requireRole('admin', 'manager'), async 
   }
 });
 
+// ── helpers for gifts / compensations (routes/comp.ts) ──
+/** A deduction line ("🎁 reason", negative amount) on an open order. */
+export async function compAddDeduction(orderId: number, branchId: number, amount: number, name: string, note: string | null) {
+  const vat = await vatRateAt(branchId);
+  await pool.execute(`INSERT INTO order_items (order_id, menu_item_id, name_primary, quantity, unit_price, total_price, notes, vat_rate, sent_to_kitchen) VALUES (?, NULL, ?, 1, ?, ?, ?, ?, 1)`, [orderId, name.slice(0, 100), -round2(amount), -round2(amount), note, vat]);
+  await recalcOrder(orderId);
+}
+/** One dish of the order becomes free (a 100% line discount carrying the reason). */
+export async function compFreeLine(orderId: number, itemId: number, label: string) {
+  await pool.execute("UPDATE order_items SET discount_type = 'percent', discount_value = 100, discount_label = ? WHERE id = ? AND order_id = ? AND is_voided = 0", [label.slice(0, 100), itemId, orderId]);
+  await recalcOrder(orderId);
+}
+/** A free dish added to the order (it goes to the kitchen like any other). */
+export async function compAddFreeDish(orderId: number, branchId: number, menuItemId: number, label: string): Promise<boolean> {
+  const [[m]]: any = await pool.execute('SELECT mi.name_primary AS n, mi.vat_share AS vs FROM menu_items mi JOIN menu_groups mg ON mg.id = mi.group_id WHERE mi.id = ? AND mg.branch_id = ?', [menuItemId, branchId]);
+  if (!m) return false;
+  await pool.execute(`INSERT INTO order_items (order_id, menu_item_id, name_primary, quantity, unit_price, total_price, notes, vat_rate, sent_to_kitchen) VALUES (?, ?, ?, 1, 0, 0, ?, ?, 0)`,
+    [orderId, menuItemId, String(m.n).slice(0, 100), label.slice(0, 100), effectiveRate(await vatRateAt(branchId), Number(m.vs))]);
+  await recalcOrder(orderId);
+  return true;
+}
+
 export default router;

@@ -96,7 +96,8 @@
     "options": "الخيارات",
     "documents": "المستندات",
     "cardTerminals": "أجهزة البطاقات",
-    "delivery": "التوصيل"
+    "delivery": "التوصيل",
+    "gifts": "هدايا"
   },
   "common": {
     "save": "حفظ",
@@ -1947,5 +1948,50 @@
     "returning": "زبون عائد",
     "returningInfo": "{{n}} طلبات · آخر طلب قبل {{d}} أيام · عادة ₪{{avg}}",
     "favorites": "يطلب عادة"
+  },
+  "comp": {
+    "title": "هدية / تعويض",
+    "thisOrder": "على هذا الطلب",
+    "nextOrder": "للطلب القادم",
+    "discount": "خصم",
+    "freeDish": "طبق مجاني",
+    "credit": "رصيد",
+    "nextDish": "طبق مجاني",
+    "reason": "السبب",
+    "amount": "المبلغ",
+    "whichDish": "أي طبق",
+    "noDishes": "لا توجد أطباق في الطلب",
+    "customerPhone": "هاتف الزبون",
+    "needManager": "فوق ₪{{limit}} يلزم موافقة المدير: رمز المدير",
+    "managerPin": "رمز المدير",
+    "give": "امنح",
+    "done": "تم الحفظ",
+    "badAmount": "المبلغ أعلى من الطلب",
+    "waiting": "بانتظار الزبون",
+    "apply": "طبّق",
+    "applied": "أضيفت {{n}} هدايا للطلب",
+    "limitTitle": "ما يمنحه الكاشير وحده (₪)",
+    "limitHelp": "فوق هذا المبلغ يلزم رمز المدير. 0 = المدير دائمًا.",
+    "report": "الهدايا والتعويضات",
+    "days": "يوم",
+    "byReason": "حسب السبب",
+    "byTeller": "حسب الموظف",
+    "latest": "الأحدث",
+    "reasons": {
+      "late": "تأخير",
+      "wrong": "طبق خاطئ",
+      "cold": "طعام بارد",
+      "quality": "الجودة",
+      "missing": "صنف ناقص",
+      "birthday": "عيد ميلاد",
+      "vip": "VIP",
+      "other": "أخرى"
+    },
+    "kinds": {
+      "discount": "خصم",
+      "gift_item": "طبق مجاني",
+      "credit": "رصيد",
+      "next_item": "طبق للطلب القادم"
+    }
   }
 }

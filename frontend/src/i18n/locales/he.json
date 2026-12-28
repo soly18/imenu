@@ -96,7 +96,8 @@
     "options": "אפשרויות",
     "documents": "מסמכים",
     "cardTerminals": "מסופי אשראי",
-    "delivery": "משלוחים"
+    "delivery": "משלוחים",
+    "gifts": "מתנות"
   },
   "common": {
     "save": "שמור",
@@ -1947,5 +1948,50 @@
     "returning": "לקוח חוזר",
     "returningInfo": "{{n}} הזמנות · האחרונה לפני {{d}} ימים · בדרך כלל ₪{{avg}}",
     "favorites": "מזמין בדרך כלל"
+  },
+  "comp": {
+    "title": "מתנה / פיצוי",
+    "thisOrder": "בהזמנה הזו",
+    "nextOrder": "להזמנה הבאה",
+    "discount": "הנחה",
+    "freeDish": "מנה במתנה",
+    "credit": "זיכוי",
+    "nextDish": "מנה במתנה",
+    "reason": "סיבה",
+    "amount": "סכום",
+    "whichDish": "איזו מנה",
+    "noDishes": "אין מנות בהזמנה",
+    "customerPhone": "טלפון הלקוח",
+    "needManager": "מעל ₪{{limit}} נדרש אישור מנהל: קוד מנהל",
+    "managerPin": "קוד מנהל",
+    "give": "תן",
+    "done": "נשמר",
+    "badAmount": "הסכום גבוה מההזמנה",
+    "waiting": "ממתין ללקוח",
+    "apply": "החל",
+    "applied": "נוספו להזמנה {{n}} מתנות",
+    "limitTitle": "מה קופאי רשאי לתת לבד (₪)",
+    "limitHelp": "מעל סכום זה נדרש קוד מנהל. 0 = תמיד מנהל.",
+    "report": "מתנות ופיצויים",
+    "days": "ימים",
+    "byReason": "לפי סיבה",
+    "byTeller": "לפי עובד",
+    "latest": "אחרונים",
+    "reasons": {
+      "late": "איחור",
+      "wrong": "מנה שגויה",
+      "cold": "אוכל קר",
+      "quality": "איכות",
+      "missing": "חסר פריט",
+      "birthday": "יום הולדת",
+      "vip": "VIP",
+      "other": "אחר"
+    },
+    "kinds": {
+      "discount": "הנחה",
+      "gift_item": "מנה במתנה",
+      "credit": "זיכוי",
+      "next_item": "מנה להזמנה הבאה"
+    }
   }
 }
