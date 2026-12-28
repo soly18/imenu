@@ -7,6 +7,14 @@ import { Delete } from 'lucide-react';
 export const keypadOn = () => { try { return localStorage.getItem('imenu.keypad') !== 'off'; } catch { return true; } };
 export const setKeypad = (on: boolean) => { try { localStorage.setItem('imenu.keypad', on ? 'on' : 'off'); } catch { /* ignore */ } };
 
+/** Data-entry flow: inside an element marked data-flow, finishing a field (OK on the keypad, Enter on a text field) moves to the next field. */
+export function advance(from: HTMLElement | null) {
+  const root = from?.closest('[data-flow]'); if (!root || !from) return;
+  const all = Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([disabled]):not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea:not([disabled])'));
+  const nx = all[all.indexOf(from as any) + 1]; if (nx) setTimeout(() => nx.focus(), 60);
+}
+export const flowKey = (e: { key: string; preventDefault: () => void; currentTarget: HTMLElement }) => { if (e.key === 'Enter') { e.preventDefault(); advance(e.currentTarget); } };
+
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | 'value'> & {
   value: string | number;
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;   // same shape as a normal input, so call sites keep using e.target.value
@@ -25,6 +33,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | '
  */
 export default function NumInput({ value, onChange, integer, code, phone, label, inputMode, min, max, className, placeholder, ...rest }: Props) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
   const touch = keypadOn();
   const int = integer || code || phone || inputMode === 'numeric';
   if (phone) code = true;
@@ -34,12 +43,12 @@ export default function NumInput({ value, onChange, integer, code, phone, label,
     if (!code && out !== '' && max !== undefined && Number(out) > Number(max)) out = String(max);
     onChange({ target: { value: out }, currentTarget: { value: out } } as unknown as ChangeEvent<HTMLInputElement>);
   };
-  if (!touch) return <input {...rest} className={className} placeholder={placeholder} inputMode={int ? 'numeric' : 'decimal'} value={value} onChange={code ? (e) => { const v = phone ? e.target.value.replace(/(?!^)\+|[^\d+]/g, '') : e.target.value.replace(/[^\d#]/g, ''); return onChange({ ...e, target: { value: v }, currentTarget: { value: v } } as unknown as ChangeEvent<HTMLInputElement>); } : onChange} />;
+  if (!touch) return <input {...rest} onKeyDown={(e) => { rest.onKeyDown?.(e); flowKey(e); }} className={className} placeholder={placeholder} inputMode={int ? 'numeric' : 'decimal'} value={value} onChange={code ? (e) => { const v = phone ? e.target.value.replace(/(?!^)\+|[^\d+]/g, '') : e.target.value.replace(/[^\d#]/g, ''); return onChange({ ...e, target: { value: v }, currentTarget: { value: v } } as unknown as ChangeEvent<HTMLInputElement>); } : onChange} />;
   return (
     <>
-      <input {...rest} readOnly inputMode="none" className={`${className || ''} cursor-pointer`} placeholder={placeholder} value={value}
+      <input {...rest} ref={ref} readOnly inputMode="none" className={`${className || ''} cursor-pointer`} placeholder={placeholder} value={value}
         onClick={() => setOpen(true)} onFocus={(e) => { rest.onFocus?.(e); setOpen(true); }} />
-      {open && <NumPad initial={String(value ?? '')} integer={int} code={code} phone={phone} title={label || rest['aria-label'] || placeholder || ''} onCancel={() => setOpen(false)} onOk={(v) => { commit(v); setOpen(false); }} />}
+      {open && <NumPad initial={String(value ?? '')} integer={int} code={code} phone={phone} title={label || rest['aria-label'] || placeholder || ''} onCancel={() => setOpen(false)} onOk={(v) => { commit(v); setOpen(false); advance(ref.current); }} />}
     </>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import NumInput from '@/components/common/NumInput';
+import NumInput, { flowKey } from '@/components/common/NumInput';
 import { deliveryApi, type DeliveryInput, type DeliveryHistory } from '@/api';
 
 const chip = (on: boolean) => `min-h-[48px] px-4 rounded-xl border-2 font-semibold ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`;
@@ -51,19 +51,19 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
 
   return (
     <div className="fixed inset-0 bg-black/60 z-[70] flex items-center justify-center p-3" onClick={onClose}>
-      <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-lg p-5 max-h-[94dvh] overflow-y-auto space-y-3 text-gray-900 dark:text-gray-100" onClick={(e) => e.stopPropagation()}>
+      <div data-flow className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-lg p-5 max-h-[94dvh] overflow-y-auto space-y-3 text-gray-900 dark:text-gray-100" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-bold">🛵 {t('delivery.title')}</h2>
         <div className="flex gap-2">
           <button type="button" className={`${chip(delivery)} flex-1`} onClick={() => up({ kind: 'delivery' })}>🛵 {t('delivery.delivery')}</button>
           <button type="button" className={`${chip(!delivery)} flex-1`} onClick={() => up({ kind: 'takeaway', fee: 0, zoneId: null })}>🥡 {t('delivery.takeaway')}</button>
         </div>
 <div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">1. {t('delivery.step1')}</div>
-        <div><div className="text-sm font-semibold mb-1">{t('delivery.phone')}</div><NumInput phone dir="ltr" className={inp} label={t('delivery.phone')} value={f.phone} onChange={(e) => up({ phone: e.target.value })} /></div>
+        <div><div className="text-sm font-semibold mb-1">{t('delivery.phone')}</div><NumInput phone autoFocus dir="ltr" className={inp} label={t('delivery.phone')} value={f.phone} onChange={(e) => up({ phone: e.target.value })} /></div>
         {saved.length > 0 && delivery && <div className="space-y-1">
           <div className="text-xs text-gray-500">{t('delivery.knownAddresses')}</div>
           {saved.map((a, i) => <button key={i} type="button" className={`${chip(f.address === a.address)} w-full text-start`} onClick={() => up({ address: a.address, city: a.city || '', floorNotes: a.floorNotes || '', zoneId: a.zoneId, fee: a.zoneId ? (activeZones.find((z) => z.id === a.zoneId)?.fee ?? f.fee) : f.fee })}>📍 {a.address}{a.city ? `, ${a.city}` : ''}</button>)}
         </div>}
-        <div><div className="text-sm font-semibold mb-1">{t('delivery.name')}</div><input className={inp} value={f.contactName} onChange={(e) => up({ contactName: e.target.value })} /></div>
+        <div><div className="text-sm font-semibold mb-1">{t('delivery.name')}</div><input enterKeyHint="next" onKeyDown={flowKey} className={inp} value={f.contactName} onChange={(e) => up({ contactName: e.target.value })} /></div>
         {hist.length > 0 && <div className="space-y-1">
           <div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">2. {t('delivery.step2')}</div>
           {hist.map((h) => { const isOpen = openId === h.orderId; const n = h.lines.filter((_, i) => on[`${h.orderId}:${i}`] === true).length;
@@ -86,9 +86,9 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
         <div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">3. {t('delivery.step3')}</div>
         {delivery && <>
           <div className="grid grid-cols-2 gap-2">
-            <div className="col-span-2"><div className="text-sm font-semibold mb-1">{t('delivery.address')}</div><input className={inp} value={f.address} onChange={(e) => up({ address: e.target.value })} /></div>
-            <div><div className="text-sm font-semibold mb-1">{t('delivery.city')}</div><input className={inp} value={f.city} onChange={(e) => up({ city: e.target.value })} /></div>
-            <div><div className="text-sm font-semibold mb-1">{t('delivery.floor')}</div><input className={inp} value={f.floorNotes} onChange={(e) => up({ floorNotes: e.target.value })} /></div>
+            <div className="col-span-2"><div className="text-sm font-semibold mb-1">{t('delivery.address')}</div><input enterKeyHint="next" onKeyDown={flowKey} className={inp} value={f.address} onChange={(e) => up({ address: e.target.value })} /></div>
+            <div><div className="text-sm font-semibold mb-1">{t('delivery.city')}</div><input enterKeyHint="next" onKeyDown={flowKey} className={inp} value={f.city} onChange={(e) => up({ city: e.target.value })} /></div>
+            <div><div className="text-sm font-semibold mb-1">{t('delivery.floor')}</div><input enterKeyHint="next" onKeyDown={flowKey} className={inp} value={f.floorNotes} onChange={(e) => up({ floorNotes: e.target.value })} /></div>
           </div>
           {activeZones.length > 0 && <div><div className="text-sm font-semibold mb-1">{t('delivery.zone')}</div>
             <div className="flex flex-wrap gap-2">{activeZones.map((z) => <button key={z.id} type="button" className={chip(f.zoneId === z.id)} onClick={() => pickZone(z.id)}>{z.name} · ₪{z.fee.toFixed(0)}</button>)}</div></div>}

@@ -115,9 +115,9 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
           {res.approved && res.hasSlip && res.id > 0 && <SlipActions id={res.id} />}
         </div>}
 
-        {phase === 'keyed' && <div className="space-y-3">
+        {phase === 'keyed' && <div data-flow className="space-y-3">
           <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-xl p-2">{t('card.keyedWarn')}</p>
-          <div><div className="text-sm font-semibold mb-1">{t('card.cardNumber')}</div><NumInput code maxLength={19} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl tracking-wider text-center" value={kNum} onChange={(e) => setKNum(e.target.value.replace(/\D/g, '').slice(0, 19))} /></div>
+          <div><div className="text-sm font-semibold mb-1">{t('card.cardNumber')}</div><NumInput code autoFocus maxLength={19} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl tracking-wider text-center" value={kNum} onChange={(e) => setKNum(e.target.value.replace(/\D/g, '').slice(0, 19))} /></div>
           <div className="grid grid-cols-2 gap-2">
             <div><div className="text-sm font-semibold mb-1">{t('card.expiry')}</div><NumInput code maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kExp} onChange={(e) => setKExp(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>
             <div><div className="text-sm font-semibold mb-1">{t('card.cvv')}</div><NumInput code maxLength={4} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kCvv} onChange={(e) => setKCvv(e.target.value.replace(/\D/g, '').slice(0, 4))} /></div>

@@ -715,6 +715,8 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
     const documents = tab
       ? [await issueTabDocument({ branchId, customerId: Number(tab.customerId), orderId: Number(req.params.id), chargeId, lang, terminalId, employeeId: req.user!.employeeId })].filter(Boolean)
       : await autoDocuments(branchId, Number(req.params.id), lang, terminalId, req.user!.employeeId);
+    // lines the kitchen / stations never got (paid before "send"): their bons are printed now, so nothing that was sold is missing from the kitchen
+    try { const n = await sendLines(req, { reprint: false }); if (n) console.log(`pay: ${n} kitchen bon(s) printed for order ${req.params.id}`); } catch (e: any) { console.error('pay: kitchen bons failed', e?.message || e); }
     return res.json({ success: true, documents });
   } catch (err) {
     await conn.rollback();
