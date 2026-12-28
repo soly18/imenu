@@ -20,7 +20,10 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
   const [mins, setMins] = useState<number | null>(null);   // promised: null = as soon as possible
   const [busy, setBusy] = useState(false);
   const [hist, setHist] = useState<DeliveryHistory[]>([]);
-  const [rep, setRep] = useState<DeliveryHistory | null>(null);   // the old order the customer wants again
+  const [openId, setOpenId] = useState<number | null>(null);      // the old order whose dishes are listed
+  const [picked, setPicked] = useState<Set<number>>(new Set());     // old orders that were opened: their dishes are ticked unless unticked below
+  const [off, setOff] = useState<Record<string, boolean>>({});       // `${orderId}:${line}` → unticked by the teller
+  const rep: DeliveryHistory | null = (() => { const lines = hist.filter((h) => picked.has(h.orderId)).flatMap((h) => h.lines.filter((_, i) => off[`${h.orderId}:${i}`] !== true)); return lines.length ? { orderId: 0, at: '', total: 0, kind: 'delivery', lines } : null; })();
   const [saved, setSaved] = useState<{ name: string | null; address: string; city: string | null; floorNotes: string | null; zoneId: number | null; orders: number }[]>([]);
   const up = (p: Partial<DeliveryInput>) => setF((x) => ({ ...x, ...p }));
   const activeZones = (zones.data ?? []).filter((z) => z.isActive);
@@ -29,7 +32,7 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
   // a phone number that is known: its name and its last addresses come back
   useEffect(() => {
     const ph = f.phone.replace(/\D/g, '');
-    if (ph.length < 7) { setSaved([]); setHist([]); setRep(null); return; }
+    if (ph.length < 7) { setSaved([]); setHist([]); setPicked(new Set()); setOff({}); setOpenId(null); return; }
     const h = setTimeout(() => { if (!orderId) deliveryApi.history(ph).then(setHist).catch(() => undefined); deliveryApi.lookup(ph).then((r) => { setSaved(r.addresses); if (r.contact?.name) setF((x) => (x.contactName ? x : { ...x, contactName: r.contact!.name })); }).catch(() => undefined); }, 350);
     return () => clearTimeout(h);
   }, [f.phone]);
@@ -64,11 +67,22 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
         <div><div className="text-sm font-semibold mb-1">{t('delivery.name')}</div><input className={inp} value={f.contactName} onChange={(e) => up({ contactName: e.target.value })} /></div>
         {hist.length > 0 && <div className="space-y-1">
           <div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">2. {t('delivery.step2')}</div>
-          {hist.map((h) => <button key={h.orderId} type="button" className={`${chip(rep?.orderId === h.orderId)} w-full text-start !py-2`} onClick={() => setRep(rep?.orderId === h.orderId ? null : h)}>
-            <div className="text-xs text-gray-500">{new Date(h.at).toLocaleDateString()} · {h.kind === 'delivery' ? '🛵' : '🥡'} · ₪{h.total.toFixed(0)}</div>
-            <div className="text-sm">{h.lines.slice(0, 3).map((l) => `${l.quantity}× ${l.name}`).join(', ')}{h.lines.length > 3 ? ' …' : ''}</div>
-            {rep?.orderId === h.orderId && <div className="text-xs text-brand-700 dark:text-brand-300">✓ {t('delivery.repeatThis')}</div>}
-          </button>)}
+          {hist.map((h) => { const isOpen = openId === h.orderId; const n = h.lines.filter((_, i) => off[`${h.orderId}:${i}`] !== true && picked.has(h.orderId)).length;
+            return <div key={h.orderId} className="rounded-xl border-2 border-gray-200 dark:border-gray-700">
+              <button type="button" className="w-full text-start px-3 py-2 min-h-[48px] flex items-center gap-2" onClick={() => { setOpenId(isOpen ? null : h.orderId); setPicked((p) => new Set(p).add(h.orderId)); }}>
+                <div className="flex-1"><div className="text-xs text-gray-500">{new Date(h.at).toLocaleDateString()} · {h.kind === 'delivery' ? '🛵' : '🥡'} · ₪{h.total.toFixed(0)}</div>
+                  <div className="text-sm">{h.lines.slice(0, 3).map((l) => `${l.quantity}× ${l.name}`).join(', ')}{h.lines.length > 3 ? ' …' : ''}</div></div>
+                {n > 0 && <span className="text-xs font-bold text-brand-700 dark:text-brand-300">✓ {n}</span>}
+                <span className="text-gray-400">{isOpen ? '▲' : '▼'}</span>
+              </button>
+              {isOpen && <div className="border-t border-gray-200 dark:border-gray-700 p-2 space-y-1">
+                {h.lines.map((l, i) => { const k = `${h.orderId}:${i}`; const on = off[k] !== true; return (
+                  <button key={k} type="button" className={`w-full text-start min-h-[44px] rounded-lg px-2 flex items-center gap-2 ${on ? 'bg-brand-50 dark:bg-brand-900/30' : ''}`} onClick={() => setOff((o) => ({ ...o, [k]: on }))}>
+                    <span className={`w-6 h-6 rounded border-2 flex items-center justify-center text-sm ${on ? 'bg-brand-500 border-brand-500 text-white' : 'border-gray-400'}`}>{on ? '✓' : ''}</span>
+                    <span className="flex-1 text-sm">{l.quantity}× {l.name}{l.notes ? ` (${l.notes})` : ''}</span></button>); })}
+              </div>}
+            </div>; })}
+          <div className="text-xs text-gray-500">{t('delivery.pickHint', { defaultValue: 'Open an order and tick the dishes to add to the new order.' })}</div>
         </div>}
         <div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">3. {t('delivery.step3')}</div>
         {delivery && <>

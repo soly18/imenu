@@ -59,7 +59,7 @@ router.get('/history', authenticate, async (req: AuthRequest, res: Response) => 
   if (ph.length < 7) return res.json([]);
   const [ords]: any = await pool.execute(
     `SELECT o.id, o.opened_at AS at, o.total, d.kind FROM order_delivery d JOIN orders o ON o.id = d.order_id
-      WHERE d.branch_id = ? AND d.phone LIKE ? AND d.status <> 'cancelled' AND o.status IN ('paid', 'open', 'sent') ORDER BY o.id DESC LIMIT 5`, [branchId, `%${ph.slice(-9)}`]);
+      WHERE d.branch_id = ? AND d.phone LIKE ? AND d.status <> 'cancelled' AND o.status IN ('paid', 'open', 'sent') ORDER BY o.id DESC LIMIT 20`, [branchId, `%${ph.slice(-9)}`]);
   const out: any[] = [];
   for (const o of ords) {
     const [lines]: any = await pool.execute(
