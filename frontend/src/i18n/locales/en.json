@@ -1931,7 +1931,7 @@
     "step3": "Where and when",
     "step4": "Payment",
     "repeatThis": "These dishes will be added to the order",
-    "pickHint": "Open an order and tick the dishes to add to the new order.",
+    "pickHint": "Open an order and tick only the dishes the customer wants again.",
     "repeatSkipped": "could not be added",
     "cardPhoneHint": "The customer gives the card by phone: you will type it in at payment (it is never saved).",
     "view": {
