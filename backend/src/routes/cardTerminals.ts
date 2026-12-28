@@ -21,7 +21,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
   const mgr = ['admin', 'manager'].includes(req.user!.role);
   res.json(rows.filter((r: any) => mgr || r.is_active).map((r: any) => mgr ? dto(r) : { id: r.id, name: r.name, provider: r.provider, isActive: !!r.is_active, transport: providerOf(r.provider)?.transport ?? 'none', config: {} })
     .map((x: any) => ({ ...x, transport: providerOf(x.provider)?.transport ?? 'none', ready: providerOf(x.provider)?.status === 'ready',
-      ...(() => { const r = rows.find((y: any) => y.id === x.id); const c = parse(r?.config); const p = providerOf(r?.provider); return { canKey: !!p?.keyedCharge && c.allowKeyed === true, keyedOnly: !!p?.keyedCharge && c.allowKeyed === true && !c.pinpadId }; })() })));
+      ...(() => { const r = rows.find((y: any) => y.id === x.id); const c = parse(r?.config); const p = providerOf(r?.provider); return { canKey: !!p?.keyedCharge && c.allowKeyed === true, canToken: !!p?.tokenCharge && c.allowKeyed === true, keyedOnly: !!p?.keyedCharge && c.allowKeyed === true && !c.pinpadId }; })() })));
 });
 
 router.post('/', authenticate, MGR, async (req: AuthRequest, res: Response) => {
@@ -93,6 +93,17 @@ router.post('/:id(\\d+)/shva/change-password', authenticate, MGR, async (req: Au
   res.json(r);
 });
 
+// ── Saved cards (tokens) of phone customers ──
+const phoneKey = (v: any) => String(v ?? '').replace(/\D/g, '').slice(-9);
+router.get('/saved', authenticate, async (req: AuthRequest, res: Response) => {
+  const ph = phoneKey(req.query.phone); if (ph.length < 7) return res.json([]);
+  const [rows]: any = await pool.execute('SELECT c.id, c.last4, c.brand, c.terminal_id AS terminalId FROM customer_cards c JOIN card_terminals t ON t.id = c.terminal_id AND t.is_active = 1 WHERE c.branch_id = ? AND c.phone = ? ORDER BY c.last_used_at DESC, c.id DESC LIMIT 5', [req.user!.branchId, ph]);
+  res.json(rows);
+});
+router.delete('/saved/:id(\\d+)', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  await pool.execute('DELETE FROM customer_cards WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]); res.json({ success: true });
+});
+
 // ── Charging ─────────────────────────────────────────────────────────────
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const dtoCp = (c: any) => ({ id: c.id, hasSlip: c.status === 'approved', status: c.status, approved: c.status === 'approved', amount: Number(c.amount), authCode: c.auth_code, last4: c.last4, brand: c.brand, installments: c.installments, message: c.message, isTest: !!c.is_test });
@@ -106,9 +117,9 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
   const amount = r2(Number(b.amount) + (Number(b.tip) || 0));
   if (!row || !ord || !(amount > 0) || amount > Number(ord.total) * 2 + 1000) return res.status(400).json({ code: 'BAD_REQUEST' });
   const p = providerOf(row.provider);
-  if (!p?.charge) return res.status(409).json({ code: p ? 'NOT_INTEGRATED' : 'BAD_REQUEST', message: p?.transport === 'device' ? 'This terminal is charged from the app on the terminal itself' : undefined });
+  if (!p?.charge && !((b.keyed || b.savedCardId) && (p?.keyedCharge || p?.tokenCharge))) return res.status(409).json({ code: p ? 'NOT_INTEGRATED' : 'BAD_REQUEST', message: p?.transport === 'device' ? 'This terminal is charged from the app on the terminal itself' : undefined });
   const inst = Math.max(1, Math.min(36, Number(b.installments) || 1));
-  const isKeyed = !!b.keyed;
+  const isKeyed = !!b.keyed || !!b.savedCardId;
   if (isKeyed) {
     // card-testing guard: a few failed typed cards in a short time lock typing for this user / this order (a manager can still take the card on the terminal)
     const [[f1]]: any = await pool.execute("SELECT COUNT(*) AS n FROM card_payments WHERE branch_id = ? AND keyed = 1 AND status IN ('declined','error') AND created_by = ? AND created_at > NOW() - INTERVAL 15 MINUTE", [branchId, req.user!.employeeId]);
@@ -128,9 +139,22 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
     // keyed card (phone / delivery order): only for a terminal that allows it; the card details exist only inside this request and are dropped right after
     let keyed: any = null;
     if (b.keyed) { if (!p.keyedCharge || cfg.allowKeyed !== true) { throw Object.assign(new Error('Typing the card number is not allowed on this terminal'), { code: 'NOT_ALLOWED' }); } keyed = b.keyed; delete b.keyed; checkKeyed(keyed); }
-    const out = await (keyed ? p.keyedCharge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, keyed, terminalRowId: row.id, branchId, cardPaymentId: id })
-      : p.charge({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, terminalRowId: row.id, branchId, cardPaymentId: id }));
+    // a card saved earlier (the teller asked "does it end in 1234?" and the customer said yes): charged by its token, no card data needed
+    let saved: any = null;
+    if (b.savedCardId) {
+      [[saved]] = await pool.execute('SELECT * FROM customer_cards WHERE id = ? AND branch_id = ? AND terminal_id = ?', [Number(b.savedCardId), branchId, row.id]) as any;
+      if (!saved || !p.tokenCharge) throw Object.assign(new Error('This saved card cannot be used on this terminal'), { code: 'NOT_ALLOWED' });
+    }
+    const savePhone = phoneKey(keyed?.phone || b.savePhone), wantSave = !!keyed && b.saveCard === true && !!p.tokenCharge && savePhone.length >= 7;
+    const out = await (saved ? p.tokenCharge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, token: saved.token, terminalRowId: row.id, branchId, cardPaymentId: id })
+      : keyed ? p.keyedCharge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, keyed, saveToken: wantSave, terminalRowId: row.id, branchId, cardPaymentId: id })
+      : p.charge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, terminalRowId: row.id, branchId, cardPaymentId: id }));
     keyed = null;
+    if (saved) { if (!out.last4) out.last4 = saved.last4; if (!out.brand) out.brand = saved.brand || undefined; if (out.approved) await pool.execute('UPDATE customer_cards SET last_used_at = NOW() WHERE id = ?', [saved.id]); }
+    if (wantSave && out.approved && out.token && /^\d{4}$/.test(out.last4 || '')) {      // the customer agreed: only the token, the last 4 and the brand are kept
+      try { await pool.execute('INSERT INTO customer_cards (branch_id, phone, terminal_id, provider, token, last4, brand, created_by) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE last4 = VALUES(last4), brand = VALUES(brand)', [branchId, savePhone, row.id, p.key, String(out.token).slice(0, 160), out.last4, out.brand ?? null, req.user!.employeeId]); } catch { /* the charge went through; saving the card is best effort */ }
+    }
+    delete (out as any).token;
     const slip = out.approved ? sanitizeSlip(out.slip) : null;
     await pool.execute('UPDATE card_payments SET status = ?, txn_id = ?, auth_code = ?, last4 = ?, brand = ?, installments = ?, message = ?, is_test = ?, slip = ?, slip_token = ? WHERE id = ?',
       [out.approved ? 'approved' : 'declined', out.txnId ?? null, out.authCode ?? null, /^\d{4}$/.test(out.last4 || '') ? out.last4 : null, out.brand ?? null, out.installments ?? inst, (out.message || '').slice(0, 250) || null, out.isTest ? 1 : 0,

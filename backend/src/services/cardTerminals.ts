@@ -12,15 +12,22 @@ import { shvaKeyedCharge, shvaTest } from './shvaWeb';
  * No provider ever returns or stores a full card number, expiry or CVV — only last4, brand and the approval.
  */
 export interface Field { key: string; label: string; type: 'text' | 'number' | 'password' | 'select' | 'bool'; secret?: boolean; options?: string[]; default?: string | number | boolean; help?: string }
-export interface ChargeReq { amount: number; currency: string; orderId: number; installments: number; cfg: Record<string, any>; keyed?: KeyedCard; terminalRowId?: number; branchId?: number; cardPaymentId?: number }
+export interface ChargeReq { amount: number; currency: string; orderId: number; installments: number; cfg: Record<string, any>; keyed?: KeyedCard; saveToken?: boolean; token?: string; terminalRowId?: number; branchId?: number; cardPaymentId?: number }
 /** Card typed by hand (phone / delivery orders). Lives only in memory for the one request: never stored, never logged, never returned. */
 export interface KeyedCard { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; customerName?: string; phone?: string }
-export interface ChargeRes { approved: boolean; txnId?: string; authCode?: string; last4?: string; brand?: string; installments?: number; message?: string; isTest?: boolean; slip?: any }
+export interface ChargeRes { token?: string; approved: boolean; txnId?: string; authCode?: string; last4?: string; brand?: string; installments?: number; message?: string; isTest?: boolean; slip?: any }
 export interface Provider {
   key: string; label: string; transport: 'network' | 'device' | 'agent' | 'none'; status: 'ready' | 'needs_integration'; description: string;
-  fields: Field[]; keyedCharge?: (r: ChargeReq) => Promise<ChargeRes>; charge?: (r: ChargeReq) => Promise<ChargeRes>; test?: (cfg: Record<string, any>, terminalRowId?: number) => Promise<{ ok: boolean; message: string }>;
+  fields: Field[]; keyedCharge?: (r: ChargeReq) => Promise<ChargeRes>; tokenCharge?: (r: ChargeReq) => Promise<ChargeRes>; charge?: (r: ChargeReq) => Promise<ChargeRes>; test?: (cfg: Record<string, any>, terminalRowId?: number) => Promise<{ ok: boolean; message: string }>;
 }
 
+async function simCharge({ amount, cfg, installments }: ChargeReq): Promise<ChargeRes> {
+  await sleep(Math.min(15000, Number(cfg.delayMs) || 2500));
+  const cents = Math.round(amount * 100) % 100;
+  if (cfg.declineCents13 !== false && cents === 13) return { approved: false, message: 'Declined (simulated)', isTest: true };
+  const n = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
+  return { approved: true, txnId: `SIM${Date.now().toString(36).toUpperCase()}`, authCode: n, last4: '4242', brand: 'Visa', installments, message: 'Approved (simulated)', isTest: true };
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function tcpCheck(host: string, port: number, ms = 3000): Promise<{ ok: boolean; message: string }> {
   return new Promise((res) => {
@@ -117,7 +124,9 @@ export const PROVIDERS: Provider[] = [
     description: 'The customer pays on a stand-alone terminal; the cashier types the approval details (last 4 digits, approval number, brand, installments). No card number is ever entered or stored.', fields: [] },
   { key: 'simulator', label: 'Simulator (demo / training)', transport: 'network', status: 'ready',
     description: 'Pretends to be a terminal. Approves after a short wait; an amount ending in .13 is declined. For demos and training only — no money moves.',
-    fields: [{ key: 'delayMs', label: 'Wait before answering (ms)', type: 'number', default: 2500 }, { key: 'declineCents13', label: 'Decline amounts ending in .13', type: 'bool', default: true }],
+    fields: [{ key: 'delayMs', label: 'Wait before answering (ms)', type: 'number', default: 2500 }, { key: 'declineCents13', label: 'Decline amounts ending in .13', type: 'bool', default: true }, { key: 'allowKeyed', label: 'Allow typing the card number (training the phone orders and saved cards)', type: 'bool', default: false }],
+    keyedCharge: async (r) => { const o = await simCharge(r); return o.approved && r.saveToken ? { ...o, last4: String(r.keyed?.cardNumber || '').replace(/\D/g, '').slice(-4) || o.last4, token: 'SIMTOK' + Math.random().toString(36).slice(2, 12).toUpperCase() } : { ...o, last4: String(r.keyed?.cardNumber || '').replace(/\D/g, '').slice(-4) || o.last4 }; },
+    tokenCharge: async (r) => ({ ...(await simCharge(r)), last4: undefined, token: r.token }),
     charge: async ({ amount, cfg, installments }) => {
       await sleep(Math.min(15000, Number(cfg.delayMs) || 2500));
       const cents = Math.round(amount * 100) % 100;
@@ -190,7 +199,7 @@ export const PROVIDERS: Provider[] = [
 export const agentDevice = (cfg: Record<string, any>, provider = 'verifone_psdk') => ({ driver: provider === 'ady_tpe' ? 'ady' : 'psdk', posId: String(cfg.posId || ''), connectionType: String(cfg.connectionType || 'tcpip'), ip: String(cfg.terminalIp || ''), port: Number(cfg.terminalPort) || 0,
   extra: String(cfg.extraConfig || '').split(/[;\n]/).map((x) => x.trim()).filter((x) => /^[A-Z0-9_]+=/.test(x)), shvaTerminalId: String(cfg.shvaTerminalId || ''), deviceId: String(cfg.deviceId || '') });
 export const providerOf = (key: string) => PROVIDERS.find((p) => p.key === key);
-export const publicProviders = () => PROVIDERS.map(({ charge, test, ...p }) => ({ ...p, canTest: !!test }));
+export const publicProviders = () => PROVIDERS.map(({ charge, test, keyedCharge, tokenCharge, ...p }) => ({ ...p, canTest: !!test, canToken: !!tokenCharge }));
 
 export const MASK = '••••••••';
 /** Config for the screen: secrets replaced by a mask. */

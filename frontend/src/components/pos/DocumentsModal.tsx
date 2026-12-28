@@ -3,7 +3,7 @@ import NumInput from '@/components/common/NumInput';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { documentsApi, deviceTerminal, type AutoDoc } from '@/api';
+import { documentsApi, deliveryApi, deviceTerminal, type AutoDoc } from '@/api';
 
 const autoSentDocs = new Set<number>();   // survives a re-mount of the modal: one automatic SMS per document
 const inp = 'w-full min-h-[52px] rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 text-lg';
@@ -13,9 +13,11 @@ export default function DocumentsModal({ orderId, orderNo, auto, reopen, onClose
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data: docs = [] } = useQuery({ queryKey: ['order-docs', orderId], queryFn: () => documentsApi.list(orderId) });
+  const { data: dlv } = useQuery({ queryKey: ['order-delivery', orderId], queryFn: () => deliveryApi.order(orderId), staleTime: 60000 });
   const [phone, setPhone] = useState('');
   const [sentTo, setSentTo] = useState<string[]>([]);
   const [reprinted, setReprinted] = useState<number[]>([]);
+  useEffect(() => { if (!phone && dlv?.phone) setPhone(dlv.phone); }, [dlv]);   // a delivery / take-away order: the number taken for the order is already here, nothing to type
   const info = (id: number) => auto.find((a) => a.id === id);
   useEffect(() => { if (!phone) { const d = docs.find((x) => x.customerPhone); if (d?.customerPhone) setPhone(d.customerPhone); } }, [docs]);   // the customer's phone typed when the document was issued
 

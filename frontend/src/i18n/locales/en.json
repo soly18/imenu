@@ -1850,7 +1850,11 @@
     "slipSent": "Sent ✓",
     "slipPrinted": "Printed ✓",
     "slipFail": "Could not do it",
-    "askSms": "After a payment, offer to send the invoice by SMS (off: close the order, print only)"
+    "askSms": "After a payment, offer to send the invoice by SMS (off: close the order, print only)",
+    "savedAsk": "Ask the customer: is the card the one ending in…",
+    "savedYes": "Yes — charge",
+    "savedNo": "No — another card",
+    "saveForNext": "Save the card for the next order (the customer agrees). Only a token is kept, never the number."
   },
   "delivery": {
     "title": "Take-away / delivery",
@@ -1939,6 +1943,9 @@
       "boxes": "Boxes",
       "rows": "Rows"
     },
-    "allStatus": "All stages"
+    "allStatus": "All stages",
+    "returning": "Returning customer",
+    "returningInfo": "{{n}} orders · last one {{d}} days ago · usually ₪{{avg}}",
+    "favorites": "Usually orders"
   }
 }

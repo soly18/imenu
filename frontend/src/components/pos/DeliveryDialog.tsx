@@ -66,6 +66,14 @@ export default function DeliveryDialog({ orderId, onSave, onClose }: { orderId: 
         <div><div className="text-sm font-semibold mb-1">{t('delivery.name')}</div><input enterKeyHint="next" onKeyDown={flowKey} className={inp} value={f.contactName} onChange={(e) => up({ contactName: e.target.value })} /></div>
         {hist.length > 0 && <div className="space-y-1">
           <div className="text-xs font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300 pt-1">2. {t('delivery.step2')}</div>
+          {(() => { const cnt = new Map<string, number>(); hist.forEach((h) => h.lines.forEach((l) => cnt.set(l.name, (cnt.get(l.name) || 0) + 1)));
+            const fav = [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n); const days = Math.max(0, Math.floor((Date.now() - new Date(hist[0].at).getTime()) / 86400000));
+            const avg = Math.round(hist.reduce((n, h) => n + h.total, 0) / hist.length);
+            return <div className="rounded-xl bg-brand-50 dark:bg-brand-900/30 border border-brand-200 dark:border-brand-800 px-3 py-2 text-sm">
+              <div className="font-bold text-brand-800 dark:text-brand-200">⭐ {t('delivery.returning', { defaultValue: 'Returning customer' })}{f.contactName ? ` · ${f.contactName}` : ''}</div>
+              <div className="text-gray-700 dark:text-gray-300">{t('delivery.returningInfo', { defaultValue: '{{n}} orders · last one {{d}} days ago · usually ₪{{avg}}', n: hist.length, d: days, avg })}</div>
+              {fav.length > 0 && <div className="text-gray-700 dark:text-gray-300">{t('delivery.favorites', { defaultValue: 'Usually orders' })}: {fav.join(' · ')}</div>}
+            </div>; })()}
           {hist.map((h) => { const isOpen = openId === h.orderId; const n = h.lines.filter((_, i) => on[`${h.orderId}:${i}`] === true).length;
             return <div key={h.orderId} className="rounded-xl border-2 border-gray-200 dark:border-gray-700">
               <button type="button" className="w-full text-start px-3 py-2 min-h-[48px] flex items-center gap-2" onClick={() => setOpenId(isOpen ? null : h.orderId)}>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { cardApi, deviceTerminal, type CardResult, type CardTerminal } from '@/api';
+import { cardApi, deliveryApi, deviceTerminal, type CardResult, type CardTerminal } from '@/api';
 import { cardPrefs } from '@/utils/cardPrefs';
 import NumInput from '@/components/common/NumInput';
 
@@ -43,11 +43,14 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
   const [res, setRes] = useState<CardResult | null>(null);
   const started = useRef(false);
   const total = Math.round((amount + tip) * 100) / 100;
+  const { data: dlv } = useQuery({ queryKey: ['order-delivery', orderId], queryFn: () => deliveryApi.order(orderId), staleTime: 60000 });   // a phone order: the number is already known
+  const savedQ = useQuery({ queryKey: ['saved-cards', dlv?.phone], queryFn: () => cardApi.saved(dlv!.phone!), enabled: !!dlv?.phone && String(dlv.phone).replace(/\D/g, '').length >= 7 });
+  const [saveCard, setSaveCard] = useState(false);
   const terminals = (q.data ?? []).filter((x) => x.isActive);
 
-  const run = async (x: CardTerminal, keyed?: { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; phone?: string }, installments?: number) => {
-    setTerm(x); setPhase('wait'); setRes(null); if (!keyed) setWasKeyed(false);
-    try { const r = await cardApi.charge({ terminalId: x.id, orderId, amount, tip, installments, keyed, tillId: deviceTerminal.get(), lang: i18n.language.slice(0, 2) }); if (r.approved) { onApproved(r); return; } setRes(r); }
+  const run = async (x: CardTerminal, keyed?: { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; phone?: string }, installments?: number, more?: { saveCard?: boolean; savedCardId?: number }) => {
+    setTerm(x); setPhase('wait'); setRes(null); if (!keyed && !more?.savedCardId) setWasKeyed(false);
+    try { const r = await cardApi.charge({ terminalId: x.id, orderId, amount, tip, installments, keyed, savePhone: dlv?.phone || undefined, ...more, tillId: deviceTerminal.get(), lang: i18n.language.slice(0, 2) }); if (r.approved) { onApproved(r); return; } setRes(r); }
     catch (e: any) { const d = e?.response?.data; setRes(d?.status ? d : { id: 0, status: 'error', approved: false, amount: total, authCode: null, last4: null, brand: null, installments: 1, message: d?.message || t('card.error'), isTest: false, code: d?.code }); }
     setPhase('result');
   };
@@ -63,10 +66,13 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
 
   // ---- card typed by hand (phone / delivery orders): goes straight to the processor, kept nowhere, cleared right after ----
   const [kNum, setKNum] = useState(''), [kExp, setKExp] = useState(''), [kCvv, setKCvv] = useState(''), [kId, setKId] = useState(''), [kPhone, setKPhone] = useState(''), [kInst, setKInst] = useState(1), [wasKeyed, setWasKeyed] = useState(false);
+  useEffect(() => { if (dlv?.phone && !kPhone) setKPhone(dlv.phone); }, [dlv]);   // eslint-disable-line react-hooks/exhaustive-deps
   const wipe = () => { setKNum(''); setKExp(''); setKCvv(''); setKId(''); setKPhone(''); };
   const keyTerms = terminals.filter((x) => x.canKey);
   const okKeyed = kNum.replace(/\D/g, '').length >= 12 && /^(0[1-9]|1[0-2])\d\d$/.test(kExp) && kCvv.replace(/\D/g, '').length >= 3;
-  const submitKeyed = () => { const x = term && term.canKey ? term : keyTerms[0]; if (!x || !okKeyed) return; const k = { cardNumber: kNum, expMMYY: kExp, cvv: kCvv, holderId: kId, phone: kPhone }; wipe(); setWasKeyed(true); run(x, k, kInst); };
+  const submitKeyed = () => { const x = term && term.canKey ? term : keyTerms[0]; if (!x || !okKeyed) return; const k = { cardNumber: kNum, expMMYY: kExp, cvv: kCvv, holderId: kId, phone: kPhone }; wipe(); setWasKeyed(true); run(x, k, kInst, { saveCard: saveCard && !!x.canToken }); };
+  const savedHere = (savedQ.data ?? []).filter((c) => keyTerms.some((x) => x.id === c.terminalId && x.canToken));
+  const [savedNo, setSavedNo] = useState(false);       // the customer said it is another card
 
   // ---- manual entry (approval of a stand-alone terminal) ----
   const [last4, setLast4] = useState(''), [auth, setAuth] = useState(''), [brand, setBrand] = useState(''), [inst, setInst] = useState(1), [busy, setBusy] = useState(false);
@@ -115,7 +121,14 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
           {res.approved && res.hasSlip && res.id > 0 && <SlipActions id={res.id} />}
         </div>}
 
-        {phase === 'keyed' && <div data-flow className="space-y-3">
+        {phase === 'keyed' && savedHere.length > 0 && !savedNo && <div className="space-y-3">
+          <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('card.savedAsk', { defaultValue: 'Ask the customer: is the card the one ending in…' })}</p>
+          {savedHere.map((c) => <div key={c.id} className="rounded-2xl border-2 border-brand-300 p-3 space-y-2">
+            <div className="text-center text-3xl font-bold tracking-widest" dir="ltr">{c.brand ? c.brand + ' ' : ''}•••• {c.last4}</div>
+            <button type="button" className="w-full min-h-[56px] rounded-xl bg-green-600 text-white font-bold text-lg" onClick={() => { const x = keyTerms.find((k) => k.id === c.terminalId)!; setWasKeyed(true); run(x, undefined, kInst, { savedCardId: c.id }); }}>✔ {t('card.savedYes', { defaultValue: 'Yes — charge' })} {cur}{total.toFixed(2)}</button></div>)}
+          <button type="button" className={`${chip(false)} w-full`} onClick={() => setSavedNo(true)}>{t('card.savedNo', { defaultValue: 'No — another card' })}</button>
+        </div>}
+        {phase === 'keyed' && (savedHere.length === 0 || savedNo) && <div data-flow className="space-y-3">
           <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-xl p-2">{t('card.keyedWarn')}</p>
           <div><div className="text-sm font-semibold mb-1">{t('card.cardNumber')}</div><NumInput code autoFocus maxLength={19} className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl tracking-wider text-center" value={kNum} onChange={(e) => setKNum(e.target.value.replace(/\D/g, '').slice(0, 19))} /></div>
           <div className="grid grid-cols-2 gap-2">
@@ -126,6 +139,7 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
             <div><div className="text-sm font-semibold mb-1">{t('card.holderId')}</div><NumInput code className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kId} onChange={(e) => setKId(e.target.value.replace(/\D/g, '').slice(0, 12))} /></div>
             <div><div className="text-sm font-semibold mb-1">{t('card.phone')}</div><NumInput phone className="w-full min-h-[52px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xl text-center" value={kPhone} onChange={(e) => setKPhone(e.target.value.slice(0, 20))} /></div>
           </div>
+          {!!term?.canToken && !!dlv?.phone && <button type="button" className={`${chip(saveCard)} w-full text-start`} onClick={() => setSaveCard((v) => !v)}>{saveCard ? '☑' : '☐'} {t('card.saveForNext', { defaultValue: 'Save the card for the next order (the customer agrees). Only a token is kept, never the number.' })}</button>}
           <div><div className="text-sm font-semibold mb-1">{t('card.installments')}</div><div className="flex flex-wrap gap-2">{[1, 2, 3, 6, 12].map((n) => <button key={n} type="button" className={chip(kInst === n)} onClick={() => setKInst(n)}>{n}</button>)}</div></div>
           <div className="flex gap-2"><button type="button" disabled={!okKeyed} className="flex-1 min-h-[56px] rounded-xl bg-green-600 text-white font-bold disabled:opacity-40" onClick={submitKeyed}>{t('card.charge')} {cur}{total.toFixed(2)}</button>
             <button type="button" className="min-h-[56px] px-5 rounded-xl bg-gray-100 dark:bg-gray-700 font-semibold" onClick={() => { wipe(); if (terminals.filter((x) => !x.keyedOnly).length || terminals.length > 1) setPhase('pick'); else onCancel(); }}>{t('card.back')}</button></div>
