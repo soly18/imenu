@@ -50,7 +50,12 @@ const nsCache = new Map<string, string>();
 async function namespaceOf(cfg: Record<string, any>, url: string): Promise<string> {
   if (cfg.soapNamespace) return String(cfg.soapNamespace);
   const hit = nsCache.get(url); if (hit) return hit;
-  const r = await httpsCall(cfg, url + '?WSDL', 'GET', {}, null, 20000);
+  let r;
+  try { r = await httpsCall(cfg, url + '?WSDL', 'GET', {}, null, 12000); }
+  catch (e: any) {
+    if (e?.code === 'BAD_CONFIG') throw e;
+    throw Object.assign(new Error(e?.code === 'ETIMEDOUT' ? 'No answer from Shva (12 s). Most likely the server\'s public IP is not registered at Shva for this terminal, or it is blocked. Send Shva the IP of the live server' : `Cannot reach Shva (${e?.code || 'network error'})`), { code: 'TERMINAL_ERROR' });
+  }
   const m = /targetNamespace="([^"]+)"/i.exec(r.text);
   const ns = m ? m[1] : 'http://tempuri.org/';
   nsCache.set(url, ns); return ns;
