@@ -1,4 +1,4 @@
-import { shvaPending, shvaDeposit } from '../services/shvaWeb';
+import { shvaPending, shvaDeposit, shvaChangePassword } from '../services/shvaWeb';
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
@@ -81,6 +81,16 @@ router.post('/:id(\\d+)/shva/deposit', authenticate, MGR, async (req: AuthReques
   const [[row]]: any = await pool.execute('SELECT id FROM card_terminals WHERE id = ? AND branch_id = ? AND provider = ?', [req.params.id, req.user!.branchId, 'shva_web']);
   if (!row) return res.status(404).json({ code: 'NOT_FOUND' });
   res.json(await shvaDeposit(row.id));
+});
+
+// Shva: change the web-service password at Shva, then keep the new one in the settings (the new password is never returned)
+router.post('/:id(\\d+)/shva/change-password', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const [[row]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ? AND branch_id = ? AND provider = ?', [req.params.id, req.user!.branchId, 'shva_web']);
+  if (!row) return res.status(404).json({ code: 'NOT_FOUND' });
+  const np = String(req.body?.newPassword || ''); const cfg = parse(row.config);
+  const r = await shvaChangePassword(cfg, np);
+  if (r.ok) { cfg.password = np; await pool.execute('UPDATE card_terminals SET config = ? WHERE id = ?', [JSON.stringify(cfg), row.id]); }
+  res.json(r);
 });
 
 // ── Charging ─────────────────────────────────────────────────────────────

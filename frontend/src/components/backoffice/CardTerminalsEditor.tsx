@@ -19,6 +19,7 @@ export default function CardTerminalsEditor() {
   const setP = (p: typeof prefs) => { setPrefs(p); cardPrefs.set(p); toast.success(t('card.saved')); };
   const [edit, setEdit] = useState<{ id: number | null; provider: string; name: string; isActive: boolean; config: Record<string, any> } | null>(null);
   const [testing, setTesting] = useState<number | null>(null);
+  const [pw, setPw] = useState<{ id: number; v: string } | null>(null);
   const [newKey, setNewKey] = useState<{ terminalId: number; key: string } | null>(null);
   const makeKey = async (id: number) => { if (!window.confirm(t('card.keyConfirm', { defaultValue: 'Create a new key? The card program on the restaurant PC must be given the new key.' }))) return; try { setNewKey(await cardApi.agentKey(id)); } catch { toast.error(t('common.error')); } };
   const prov = (k: string) => providers.data?.find((p) => p.key === k);
@@ -30,6 +31,8 @@ export default function CardTerminalsEditor() {
     try { await cardApi.save(edit.id, { name: edit.name, provider: edit.provider, config: edit.config, isActive: edit.isActive }); toast.success(t('card.saved')); setEdit(null); qc.invalidateQueries({ queryKey: ['card-terminals'] }); }
     catch { toast.error(t('common.error')); }
   };
+  const sendShva = async (x: CardTerminal) => { setTesting(x.id); const n = await cardApi.shvaPending(x.id).then((r) => r.pending).catch(() => -1); if (n === 0) { toast(t('card.shvaNone', { defaultValue: 'Nothing is waiting to be sent to Shva' })); setTesting(null); return; } const r = await cardApi.shvaDeposit(x.id); setTesting(null); (r.ok ? toast.success : toast.error)(r.message, { duration: 6000 }); };
+  const changePw = async () => { if (!pw) return; const r = await cardApi.shvaPassword(pw.id, pw.v); (r.ok ? toast.success : toast.error)(r.message, { duration: 8000 }); if (r.ok) setPw(null); };
   const test = async (x: CardTerminal) => { setTesting(x.id); try { const r = await cardApi.test(x.id); (r.ok ? toast.success : toast.error)(`${r.ok ? t('card.testOk') : t('card.testFail')} — ${r.message}`); } catch { toast.error(t('card.testFail')); } finally { setTesting(null); } };
   const act = async (x: CardTerminal, a: 'setup' | 'eod' | 'status') => {
     if (a !== 'status' && !window.confirm(a === 'setup' ? t('card.setupConfirm', { defaultValue: 'Prepare the terminal (first time only): sets its device ID and downloads the Shva parameters. Continue?' }) : t('card.eodConfirm', { defaultValue: 'Run the end of day (deposit) on the terminal?' }))) return;
@@ -66,6 +69,8 @@ export default function CardTerminalsEditor() {
               {x.transport === 'agent' && <><button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => act(x, 'status')}>{t('card.check', { defaultValue: 'Check terminal' })}</button>
                 <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => act(x, 'setup')}>{t('card.prepare', { defaultValue: 'Prepare terminal' })}</button>
                 <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => act(x, 'eod')}>{t('card.eod', { defaultValue: 'End of day' })}</button></>}
+              {x.provider === 'shva_web' && <><button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => setPw({ id: x.id, v: '' })}>{t('card.shvaPw', { defaultValue: '🔑 Change Shva password' })}</button>
+                <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => sendShva(x)}>{t('card.shvaSend', { defaultValue: 'Send to Shva' })}</button></>}
               {prov(x.provider)?.canTest && <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => test(x)}>{testing === x.id ? '…' : t('card.test')}</button>}
               <button type="button" className={chip(false)} onClick={() => setEdit({ id: x.id, provider: x.provider, name: x.name, isActive: x.isActive, config: x.config })}>✏️</button>
               <button type="button" className="min-h-[44px] px-3 rounded-xl border-2 border-red-300 text-red-600" onClick={() => remove(x)}>🗑️</button>
@@ -80,6 +85,17 @@ export default function CardTerminalsEditor() {
             </button>))}
         </div>
       </section>
+
+      {pw && (
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-3" onClick={() => setPw(null)}>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 w-full max-w-sm space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="font-bold text-gray-900 dark:text-gray-100">{t('card.shvaPw', { defaultValue: 'Change Shva password' })}</div>
+            <p className="text-sm text-gray-600 dark:text-gray-300">{t('card.shvaPwHelp', { defaultValue: 'New password: 8–16 characters, digits mixed with letters and/or ! @ # $ * ^. It is sent to Shva and kept in the settings.' })}</p>
+            <input type="text" autoFocus dir="ltr" autoComplete="off" className="w-full min-h-[44px] rounded-xl border-2 border-gray-300 px-3 dark:bg-gray-900 dark:text-gray-100" value={pw.v} onChange={(e) => setPw({ ...pw, v: e.target.value.replace(/[^A-Za-z0-9!@#$*^]/g, '') })} />
+            <div className="flex gap-2"><button type="button" className="flex-1 min-h-[44px] rounded-xl border-2 border-gray-300 dark:text-gray-100" onClick={() => setPw(null)}>{t('common.cancel', { defaultValue: 'Cancel' })}</button>
+              <button type="button" disabled={pw.v.length < 8} className="flex-1 min-h-[44px] rounded-xl bg-blue-600 text-white font-bold disabled:opacity-40" onClick={changePw}>{t('common.save', { defaultValue: 'Save' })}</button></div>
+          </div>
+        </div>)}
 
       {newKey && (
         <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-3" onClick={() => setNewKey(null)}>

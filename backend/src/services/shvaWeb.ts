@@ -133,6 +133,20 @@ export async function shvaTest(cfg: Record<string, any>): Promise<{ ok: boolean;
   } catch (e: any) { return { ok: false, message: String(e?.message || e) }; }
 }
 
+/** Shva's ChangePassword. The new password must mix digits with letters/symbols (! @ # $ * ^). Returns the Shva code. */
+export async function shvaChangePassword(cfg: Record<string, any>, newPassword: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    needCreds(cfg);
+    if (!/^[A-Za-z0-9!@#$*^]{8,16}$/.test(newPassword) || !/\d/.test(newPassword) || !/[A-Za-z!@#$*^]/.test(newPassword))
+      return { ok: false, message: 'The new password: 8-16 characters, digits mixed with letters and/or ! @ # $ * ^ (nothing else)' };
+    if (newPassword === String(cfg.password)) return { ok: false, message: 'The new password must be different from the current one' };
+    const resp = await soap(cfg, 'ChangePassword', [['MerchantNumber', cleanDigits(cfg.merchantNumber, 10).padStart(10, '0')], ['UserName', String(cfg.userName)], ['OldPassword', String(cfg.password)], ['NewPassword', newPassword]], 30000);
+    const code = Number(tag(resp, 'ChangePasswordResult'));
+    if (code === 0) return { ok: true, message: 'Password changed at Shva' };
+    return { ok: false, message: `Shva refused the change (code ${isNaN(code) ? '?' : code}). Check the user name and the current password` };
+  } catch (e: any) { return { ok: false, message: String(e?.message || e) }; }
+}
+
 // ── deposit (TransEMV) ──
 export async function shvaPending(terminalId: number): Promise<number> {
   const [[r]]: any = await pool.execute("SELECT COUNT(*) AS n FROM shva_trans WHERE terminal_id = ? AND status = 'pending'", [terminalId]);
