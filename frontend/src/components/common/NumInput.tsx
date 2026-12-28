@@ -48,7 +48,7 @@ export default function NumInput({ value, onChange, integer, code, phone, label,
     <>
       <input {...rest} ref={ref} readOnly inputMode="none" className={`${className || ''} cursor-pointer`} placeholder={placeholder} value={value}
         onClick={() => setOpen(true)} onFocus={(e) => { rest.onFocus?.(e); setOpen(true); }} />
-      {open && <NumPad initial={String(value ?? '')} integer={int} code={code} phone={phone} title={label || rest['aria-label'] || placeholder || ''} onCancel={() => setOpen(false)} onOk={(v) => { commit(v); setOpen(false); advance(ref.current); }} />}
+      {open && <NumPad initial={String(value ?? '')} integer={int} code={code} phone={phone} title={label || rest['aria-label'] || placeholder || (ref.current?.previousElementSibling?.textContent || '').trim() || (ref.current?.closest('label')?.textContent || '').trim()} onCancel={() => setOpen(false)} onOk={(v) => { commit(v); setOpen(false); advance(ref.current); }} />}
     </>
   );
 }
@@ -84,7 +84,7 @@ export function NumPad({ initial, integer, code, phone, title, onOk, onCancel }:
   return createPortal(
     <div className="fixed inset-0 z-[90] bg-black/50 flex items-end md:items-center justify-center p-3" onClick={onCancel}>
       <div className="bg-white dark:bg-gray-800 w-full max-w-sm rounded-3xl p-4 space-y-3 max-h-[94dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title || t('keypad.title')}>
-        {title && <div className="text-sm font-semibold text-gray-500 dark:text-gray-400">{title}</div>}
+        {title && <div className="text-xl font-bold text-brand-700 dark:text-brand-300 text-center border-b border-gray-200 dark:border-gray-700 pb-2">{title}</div>}
         <div className="rounded-2xl px-4 py-3 text-end text-4xl font-bold tabular-nums bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 min-h-[64px]" dir="ltr" aria-live="polite">{v || '0'}</div>
         <div className="grid grid-cols-3 gap-2" dir="ltr">
           {['7', '8', '9', '4', '5', '6', '1', '2', '3'].map((k) => <button key={k} type="button" className={key} onClick={() => press(k)}>{k}</button>)}
