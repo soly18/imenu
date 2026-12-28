@@ -1840,7 +1840,7 @@
     "holderId": "Holder ID (optional)",
     "phone": "Phone (optional)",
     "charge": "Charge",
-    "keyedWarn": "The card details go straight to the processor. They are not saved anywhere in iMenu25.",
+    "keyedWarn": "The card details go straight to the processor. They are not saved anywhere in iMenu25. Do not write the card down and do not repeat it aloud.",
     "slip": "Credit slip",
     "slipPrint": "Print slip",
     "slipBoth": "Both copies",
