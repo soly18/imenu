@@ -13,6 +13,12 @@ export function advance(from: HTMLElement | null) {
   const all = Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([disabled]):not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea:not([disabled])'));
   const nx = all[all.indexOf(from as any) + 1]; if (nx) setTimeout(() => nx.focus(), 60);
 }
+/** "2/5": the place of this field in its data-entry form (only inside data-flow). */
+export function stepOf(el: HTMLElement | null): string {
+  const root = el?.closest('[data-flow]'); if (!root || !el) return '';
+  const all = Array.from(root.querySelectorAll<HTMLElement>('input:not([disabled]):not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea:not([disabled])'));
+  const i = all.indexOf(el); return i >= 0 && all.length > 1 ? ` · ${i + 1}/${all.length}` : '';
+}
 export const flowKey = (e: { key: string; preventDefault: () => void; currentTarget: HTMLElement }) => { if (e.key === 'Enter') { e.preventDefault(); advance(e.currentTarget); } };
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | 'value'> & {
@@ -48,7 +54,7 @@ export default function NumInput({ value, onChange, integer, code, phone, label,
     <>
       <input {...rest} ref={ref} readOnly inputMode="none" className={`${className || ''} cursor-pointer`} placeholder={placeholder} value={value}
         onClick={() => setOpen(true)} onFocus={(e) => { rest.onFocus?.(e); setOpen(true); }} />
-      {open && <NumPad initial={String(value ?? '')} integer={int} code={code} phone={phone} title={label || rest['aria-label'] || placeholder || (ref.current?.previousElementSibling?.textContent || '').trim() || (ref.current?.closest('label')?.textContent || '').trim()} onCancel={() => setOpen(false)} onOk={(v) => { commit(v); setOpen(false); advance(ref.current); }} />}
+      {open && <NumPad initial={String(value ?? '')} integer={int} code={code} phone={phone} title={(label || rest['aria-label'] || placeholder || (ref.current?.previousElementSibling?.textContent || '').trim() || (ref.current?.closest('label')?.textContent || '').trim()) + stepOf(ref.current)} onCancel={() => setOpen(false)} onOk={(v) => { commit(v); setOpen(false); advance(ref.current); }} />}
     </>
   );
 }
