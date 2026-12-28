@@ -48,6 +48,7 @@ async function snapshotOf(orderId: number, branchId: number, type: DocType, numb
   const [pays]: any = await pool.execute('SELECT method, amount, tip, reference FROM payments WHERE order_id = ? ORDER BY id', [orderId]);
   const [dls]: any = await pool.execute('SELECT label FROM order_discounts WHERE order_id = ? ORDER BY id', [orderId]);
 
+  const [[dv]]: any = await pool.execute('SELECT kind, contact_name AS name, phone, address, city, floor_notes AS notes FROM order_delivery WHERE order_id = ? AND branch_id = ?', [orderId, branchId]);
   const subtotal = Number(o.subtotal), lineDisc = Number(o.line_discount_total || 0), total = Number(o.total);
   const base = round2(subtotal - lineDisc), ratio = base > 0 ? total / base : 0;      // the order-level discount is shared out pro rata
   const byRate = new Map<number, number>();
@@ -68,6 +69,7 @@ async function snapshotOf(orderId: number, branchId: number, type: DocType, numb
     business: { name: b.name, legalName: b.legal_name || b.name, taxId: b.tax_id || '', address: b.address || '', phone: b.phone || '', email: b.email || '', footer: b.doc_footer || '' },
     order: { id: orderId, number: o.seq ? String(o.seq) : o.order_number, table: o.tableLabel || null },
     customer: { name: customer.name || '', taxId: customer.taxId || '', phone: customer.phone || '' },
+    delivery: dv ? { kind: dv.kind, name: dv.name || '', phone: dv.phone || '', address: dv.address || '', city: dv.city || '', notes: dv.notes || '' } : null,
     items: rows, subtotal, discount: round2(Number(o.discount_total || 0)), lineDiscount: lineDisc, rounding: round2(Number(o.rounding_total || 0)), discountLabel: dls.map((d: any) => String(d.label || '').trim()).filter(Boolean).join(', ').slice(0, 60), total, vat, vatTotal, net: round2(total - vatTotal),
     tip: round2(Number(o.tip_total || 0)),
     payments: pays.map((p: any) => ({ method: p.method, amount: Number(p.amount), tip: Number(p.tip || 0), reference: p.reference || null })),
@@ -164,6 +166,7 @@ export function docLines(s: any, mark?: PrintMark): BonLine[] {
   line(`${T.date}: ${dateText(s.issuedAt, lang)}`, { size: 22, gapBefore: 8 });
   if (!s.refs) line(`${T.order} ${s.order.number}${s.order.table ? ` · ${T.table} ${s.order.table}` : ''}`, { size: 22, gapBefore: 2 });
   if (s.customer.name) line(`${T.customer}: ${s.customer.name}${s.customer.taxId ? ` · ${T.taxId} ${s.customer.taxId}` : ''}`, { size: 24, bold: true, gapBefore: 4 });
+  for (const [i, t] of deliveryLines(s, lang).entries()) line(t, { size: 24, bold: i === 0, gapBefore: i === 0 ? 4 : 0 });
   if (s.refs && hasItems) line(`${T.forDocs}: ${s.refs}`, { size: 22, gapBefore: 2 });
   out.push({ text: '', rule: true, gapBefore: 6 });
   if (hasItems) {
@@ -198,6 +201,21 @@ export function docLines(s: any, mark?: PrintMark): BonLine[] {
   return out;
 }
 
+const DL: Record<Lang, { delivery: string; takeaway: string; phone: string; address: string }> = {
+  he: { delivery: 'משלוח', takeaway: 'איסוף עצמי', phone: 'טלפון', address: 'כתובת' },
+  en: { delivery: 'Delivery', takeaway: 'Take-away', phone: 'Phone', address: 'Address' },
+  ar: { delivery: 'توصيل', takeaway: 'استلام', phone: 'هاتف', address: 'العنوان' },
+  ru: { delivery: 'Доставка', takeaway: 'Самовывоз', phone: 'Телефон', address: 'Адрес' },
+};
+/** The delivery / take-away details of the order, one text per line (what the courier and the customer need on the paper). */
+export function deliveryLines(s: any, lang: Lang): string[] {
+  const d = s.delivery; if (!d) return [];
+  const D = DL[lang], out = [`${d.kind === 'delivery' ? D.delivery : D.takeaway}${d.name ? ': ' + d.name : ''}`];
+  if (d.phone) out.push(`${D.phone}: ${d.phone}`);
+  if (d.kind === 'delivery' && (d.address || d.city)) out.push(`${D.address}: ${[d.address, d.city].filter(Boolean).join(', ')}`);
+  if (d.notes) out.push(String(d.notes));
+  return out;
+}
 const e = (s: any) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /** The same document as a web page (the link sent by SMS / WhatsApp; the browser can print it or save it as PDF). */
@@ -218,7 +236,7 @@ export function docHtml(s: any, mark?: PrintMark, extra = ''): string {
 <style>body{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;background:#f3f4f6;margin:0;padding:16px;color:#111}.p{max-width:560px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 1px 6px #0002}h1{margin:0;font-size:22px;text-align:center}.c{text-align:center;color:#555;font-size:13px;margin-top:4px}.t{background:#111;color:#fff;text-align:center;font-weight:700;padding:8px;border-radius:8px;margin:16px 0 8px}.m{font-size:13px;color:#444;line-height:1.7}table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top}.n{text-align:end;white-space:nowrap;direction:ltr}.o{font-size:12px;color:#666}tr.b td{font-size:18px;font-weight:700;border-top:2px solid #111}button{display:block;margin:18px auto 0;padding:12px 28px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:16px}@media print{body{background:#fff;padding:0}.p{box-shadow:none}button{display:none}}</style></head><body><div class="p">
 <h1>${e(s.business.name)}</h1><div class="c">${e([s.business.legalName !== s.business.name ? s.business.legalName : '', s.business.taxId && `${T.taxIdBiz}: ${s.business.taxId}`, s.business.address, s.business.phone].filter(Boolean).join(' · '))}</div>
 <div class="t">${e(T.types[type])} ${e(T.no)} ${s.number}${s.consolidated ? `<br><small>${e(T.consolidated)}</small>` : ''}</div>
-${mark ? `<div style="text-align:center;font-weight:700;font-size:20px;margin:10px auto;padding:4px 18px;width:fit-content;${mark === 'original' ? 'border:2px solid #111;border-radius:6px' : 'color:#555'}">${e(MARK[lang][mark])}</div>` : ''}<div class="m">${e(T.date)}: ${e(dateText(s.issuedAt, lang))}<br>${s.refs ? `${e(T.forDocs)}: ${e(s.refs)}` : `${e(T.order)} ${e(s.order.number)}${s.order.table ? ` · ${e(T.table)} ${e(s.order.table)}` : ''}`}${s.customer.name ? `<br><b>${e(T.customer)}: ${e(s.customer.name)}${s.customer.taxId ? ` · ${e(T.taxId)} ${e(s.customer.taxId)}` : ''}</b>` : ''}</div>
+${mark ? `<div style="text-align:center;font-weight:700;font-size:20px;margin:10px auto;padding:4px 18px;width:fit-content;${mark === 'original' ? 'border:2px solid #111;border-radius:6px' : 'color:#555'}">${e(MARK[lang][mark])}</div>` : ''}<div class="m">${e(T.date)}: ${e(dateText(s.issuedAt, lang))}<br>${s.refs ? `${e(T.forDocs)}: ${e(s.refs)}` : `${e(T.order)} ${e(s.order.number)}${s.order.table ? ` · ${e(T.table)} ${e(s.order.table)}` : ''}`}${s.customer.name ? `<br><b>${e(T.customer)}: ${e(s.customer.name)}${s.customer.taxId ? ` · ${e(T.taxId)} ${e(s.customer.taxId)}` : ''}</b>` : ''}${deliveryLines(s, lang).map((t, i) => `<br>${i === 0 ? '<b>' + e(t) + '</b>' : e(t)}`).join('')}</div>
 <table>${hasItems ? `<tr><td></td><td class="n">${e(T.qty)}</td>${priced ? '<td></td>' : ''}</tr>` : ''}${rows}${sums}</table>
 ${s.allocationNumber ? `<div class="m">${e(T.alloc)}: ${e(s.allocationNumber)}</div>` : ''}${s.business.footer ? `<div class="c" style="margin-top:14px">${e(s.business.footer)}</div>` : ''}
 <button onclick="print()">🖨</button></div>${extra}</body></html>`;
