@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { inventoryApi, type InvItem, type InvPo, type InvSupplier } from '@/api';
+import ProfitPanel from '@/components/backoffice/ProfitPanel';
 import RecipesPanel from '@/components/backoffice/RecipesPanel';
 import { AlertsBar, OrdersTab, ReceiveTab, CountTab, CreditsTab } from '@/components/backoffice/InventoryPurchasing';
 import NumInput from '@/components/common/NumInput';
@@ -17,7 +18,7 @@ type Act = { item: InvItem; kind: 'receive' | 'waste' | 'count' };
 export default function InventoryEditor() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'stock' | 'recipes' | 'orders' | 'receive' | 'count' | 'credits' | 'items' | 'suppliers'>('stock');
+  const [tab, setTab] = useState<'stock' | 'recipes' | 'profit' | 'orders' | 'receive' | 'count' | 'credits' | 'items' | 'suppliers'>('stock');
   const [preset, setPreset] = useState<InvPo | null>(null);
   const [act, setAct] = useState<Act | null>(null);
   const [qty, setQty] = useState(''); const [cost, setCost] = useState('');
@@ -41,11 +42,12 @@ export default function InventoryEditor() {
   return (
     <div className="space-y-4 max-w-3xl">
       <div className="flex flex-wrap gap-2">
-        {(['stock', 'recipes', 'orders', 'receive', 'count', 'credits', 'items', 'suppliers'] as const).map((k) => <button key={k} type="button" className={chip(tab === k)} onClick={() => setTab(k)}>{t(`inv.tab.${k}`)}</button>)}
+        {(['stock', 'recipes', 'profit', 'orders', 'receive', 'count', 'credits', 'items', 'suppliers'] as const).map((k) => <button key={k} type="button" className={chip(tab === k)} onClick={() => setTab(k)}>{t(`inv.tab.${k}`)}</button>)}
       </div>
 
       {(items.data ?? []).length === 0 && !items.isLoading && <div className={`${card} flex flex-wrap items-center gap-3`}><span className="flex-1 text-sm text-gray-600 dark:text-gray-300">{t('inv.demoHint')}</span><button type="button" disabled={demo.isPending} className="min-h-[48px] px-5 rounded-xl bg-amber-500 text-white font-bold disabled:opacity-50" onClick={() => demo.mutate()}>✨ {t('inv.loadDemo')}</button></div>}
       {tab === 'recipes' && <RecipesPanel items={items.data ?? []} />}
+      {tab === 'profit' && <ProfitPanel goRecipes={() => setTab('recipes')} />}
       {tab === 'orders' && <OrdersTab items={items.data ?? []} suppliers={sups.data ?? []} goReceive={(p) => { setPreset(p); setTab('receive'); }} />}
       {tab === 'receive' && <ReceiveTab items={items.data ?? []} suppliers={sups.data ?? []} preset={preset} clearPreset={() => setPreset(null)} />}
       {tab === 'count' && <CountTab items={items.data ?? []} />}

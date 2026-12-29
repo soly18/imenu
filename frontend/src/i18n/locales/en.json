@@ -2074,7 +2074,8 @@
       "receive": "Receiving",
       "count": "Count",
       "credits": "Credits",
-      "recipes": "Recipes"
+      "recipes": "Recipes",
+      "profit": "Profit"
     },
     "unit": {
       "kg": "kg",
@@ -2212,6 +2213,32 @@
       "none": "No recipe",
       "over": "Over target",
       "ok": "On target"
+    }
+  },
+  "profit": {
+    "today": "Today",
+    "days7": "7 days",
+    "days30": "30 days",
+    "days90": "90 days",
+    "emptyHelp": "No sales recorded yet. From now on every paid order is recorded here and takes its ingredients off the stock by the recipes. To see how it looks, load sample sales (needs sample recipes).",
+    "loadDemo": "Load sample sales",
+    "demoLoaded": "Sample sales loaded",
+    "needRecipes": "Add recipes first (Recipes tab).",
+    "demoNotEmpty": "There are sales already.",
+    "sampleBanner": "These are sample sales, not real ones.",
+    "clearSample": "Remove sample sales",
+    "revenue": "Sales (before VAT)",
+    "cost": "Ingredient cost",
+    "grossProfit": "Gross profit",
+    "coverage": "{{pct}}% of sales have a recipe.",
+    "coverageHelp": "{{amount}} of sales have no recipe, so their cost is not counted.",
+    "addRecipes": "Add recipes",
+    "byDay": "By day (sales · profit)",
+    "sort": {
+      "profit": "Most profit",
+      "qty": "Most sold",
+      "revenue": "Most sales",
+      "margin": "Best margin"
     }
   }
 }

@@ -14,11 +14,11 @@ async function target(): Promise<number> {
   const v = Number(r[0]?.value); return v > 0 && v < 100 ? v : 30;
 }
 
-type Line = { itemId: number; qty: number; wastePct: number };
-type World = { items: Map<number, { id: number; name: string; unit: string; category: string | null; lastCost: number }>; recipes: Map<number, { id: number; yieldQty: number; lines: Line[] }>; prepByItem: Map<number, number> };
+export type Line = { itemId: number; qty: number; wastePct: number };
+export type World = { items: Map<number, { id: number; name: string; unit: string; category: string | null; lastCost: number }>; recipes: Map<number, { id: number; yieldQty: number; lines: Line[] }>; prepByItem: Map<number, number> };
 
 /** Everything needed to cost recipes, loaded once per request (a branch has hundreds of rows, not millions). */
-async function load(bid: number): Promise<World> {
+export async function load(bid: number): Promise<World> {
   const [it]: any = await pool.execute('SELECT id, name, unit, category, last_cost AS lastCost FROM inv_items WHERE branch_id = ?', [bid]);
   const [rc]: any = await pool.execute('SELECT id, menu_item_id AS menuItemId, prep_item_id AS prepItemId, yield_qty AS yieldQty FROM inv_recipes WHERE branch_id = ?', [bid]);
   const [ln]: any = await pool.execute('SELECT l.recipe_id AS recipeId, l.item_id AS itemId, l.qty, l.waste_pct AS wastePct FROM inv_recipe_lines l JOIN inv_recipes r ON r.id = l.recipe_id WHERE r.branch_id = ? ORDER BY l.id', [bid]);
@@ -30,7 +30,7 @@ async function load(bid: number): Promise<World> {
 }
 
 /** Cost of one unit of a stock item: the last purchase price, or, for a made-in-house item, its recipe cost divided by the batch yield. */
-function unitCost(w: World, itemId: number, depth = 0, seen = new Set<number>()): { cost: number; missing: boolean } {
+export function unitCost(w: World, itemId: number, depth = 0, seen = new Set<number>()): { cost: number; missing: boolean } {
   const it = w.items.get(itemId); if (!it) return { cost: 0, missing: true };
   const rid = w.prepByItem.get(itemId);
   if (rid && depth < 5 && !seen.has(itemId)) {
@@ -44,11 +44,11 @@ function lineCost(w: World, l: Line, depth: number, seen: Set<number>) {
   const u = unitCost(w, l.itemId, depth, seen); const keep = 1 - Math.min(90, Math.max(0, l.wastePct)) / 100;
   return { unitCost: u.cost, cost: (l.qty * u.cost) / keep, missing: u.missing };
 }
-function recipeCost(w: World, lines: Line[], depth = 0, seen = new Set<number>()) {
+export function recipeCost(w: World, lines: Line[], depth = 0, seen = new Set<number>()) {
   let cost = 0, missing = false; for (const l of lines) { const c = lineCost(w, l, depth, seen); cost += c.cost; if (c.missing) missing = true; }
   return { cost, missing };
 }
-const netPrice = (price: number, vat: number) => price / (1 + (Number(vat) || 0) / 100);
+export const netPrice = (price: number, vat: number) => price / (1 + (Number(vat) || 0) / 100);
 
 // ── settings ──
 router.get('/settings', authenticate, async (_req: AuthRequest, res: Response) => { if (!(await needOn(res))) return; res.json({ target: await target() }); });

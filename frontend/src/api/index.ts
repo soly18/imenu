@@ -153,6 +153,12 @@ export interface RecipeLineV { itemId: number; name: string; unit: string; qty: 
 export interface RecipeV { yieldQty: number; lines: RecipeLineV[]; total: number; perPortion: number; net: number; foodCostPct: number | null; profit: number; suggestedPrice: number | null; target: number }
 export interface RecipePrep { itemId: number; name: string; unit: string; yieldQty: number; batchCost: number; unitCost: number; lineCount: number; missingPrices: boolean }
 type RecipeBody = { yieldQty: number; lines: { itemId: number; qty: number; wastePct: number }[] };
+export interface SalesReport { days: number; sample: boolean; totals: { revenue: number; cost: number; profit: number; foodCostPct: number | null; coveragePct: number | null; noRecipeRevenue: number }; dishes: { id: number; name: string; qty: number; revenue: number; cost: number | null; profit: number | null; foodCostPct: number | null; noRecipe: boolean }[]; daily: { day: string; revenue: number; cost: number; profit: number }[] }
+export const salesApi = {
+  report: (days: number) => api.get<SalesReport>('/inventory/sales/report', { params: { days } }).then((r) => r.data),
+  demo: () => api.post('/inventory/sales/demo').then((r) => r.data),
+  clearDemo: () => api.delete('/inventory/sales/demo').then((r) => r.data),
+};
 export const recipesApi = {
   dishes: () => api.get<{ target: number; dishes: RecipeDish[]; summary: { total: number; withRecipe: number; over: number; avgPct: number | null } }>('/inventory/recipes/dishes').then((r) => r.data),
   dish: (id: number) => api.get<RecipeV & { id: number; name: string; price: number; sameItemId: number | null }>(`/inventory/recipes/dish/${id}`).then((r) => r.data),

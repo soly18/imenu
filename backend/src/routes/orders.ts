@@ -13,6 +13,7 @@ import { vatRateAt, effectiveRate } from '../services/vat';
 import { stopSessionsForOrder } from '../services/tableSessions';
 import { printTickets } from '../services/bonPrinter';
 import { getMode } from '../services/printPreview';
+import { recordSale } from './sales';
 import { itemFunctions, optionFunctions, splitByFunction, toPrinters, optionIdsOf, wholePizza } from '../services/printRouting';
 
 const router = Router();
@@ -711,6 +712,7 @@ router.post('/:id/pay', authenticate, async (req: AuthRequest, res: Response) =>
     if (tab) chargeId = await chargeOnAccount(conn, { branchId, customerId: Number(tab.customerId), orderId: Number(req.params.id), amount: Number(tab.amount), employeeId: req.user!.employeeId });
     await conn.execute(`UPDATE orders SET status = 'paid', closed_at = NOW(), tip_total = ? WHERE id = ?`, [round2(tips), req.params.id]);
     await conn.commit();
+    void recordSale(Number(req.params.id));        // back-office stock and profit (a no-op when the module is off; never fails the payment)
     const lang = docLang(req.body?.lang), terminalId = Number(req.body?.terminalId) || null;
     const documents = tab
       ? [await issueTabDocument({ branchId, customerId: Number(tab.customerId), orderId: Number(req.params.id), chargeId, lang, terminalId, employeeId: req.user!.employeeId })].filter(Boolean)

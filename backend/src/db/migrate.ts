@@ -1060,6 +1060,12 @@ async function upgrades(conn: any) {
     id INT AUTO_INCREMENT PRIMARY KEY, recipe_id INT NOT NULL, item_id INT NOT NULL, qty DECIMAL(12,4) NOT NULL, waste_pct DECIMAL(5,2) NOT NULL DEFAULT 0,
     KEY ix_rl_recipe (recipe_id), FOREIGN KEY (recipe_id) REFERENCES inv_recipes(id) ON DELETE CASCADE, FOREIGN KEY (item_id) REFERENCES inv_items(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  // what was sold: one row per paid order line, with net revenue and the recipe cost at that moment (cost NULL = dish has no recipe)
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_sales (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, order_id INT NULL, order_item_id INT NULL, menu_item_id INT NOT NULL, name VARCHAR(200) NOT NULL, qty DECIMAL(10,3) NOT NULL,
+    revenue DECIMAL(12,2) NOT NULL DEFAULT 0, cost DECIMAL(12,2) NULL, sold_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_sale_line (order_item_id), KEY ix_sales_day (branch_id, sold_at), KEY ix_sales_dish (menu_item_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS inv_credits (
     id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, supplier_id INT NOT NULL, receipt_id INT NULL, item_id INT NOT NULL, qty DECIMAL(12,3) NOT NULL DEFAULT 0, amount DECIMAL(12,2) NOT NULL DEFAULT 0,
     reason VARCHAR(10) NOT NULL, status VARCHAR(8) NOT NULL DEFAULT 'open', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, KEY ix_inv_credits (branch_id, status),
