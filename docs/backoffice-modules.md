@@ -10,7 +10,7 @@ Every module is switched on in **Settings → Modules**; a module that is off sh
 | 1c | Goods receiving | delivery note against the order, shortages, partial delivery, price change, credit requests | done |
 | 1d | Lots and expiry | expiry per lot, pull the oldest first, expiry alerts | done (expiry on receipt, alerts; oldest-first picking comes with recipes) |
 | 1e | Stock count | per warehouse, approval, value; transfers between warehouses | done (single warehouse; transfers later) |
-| 2a | Recipes and costing | dish recipe (recipe inside recipe, waste %), cost per dish, suggested price | |
+| 2a | Recipes and costing | dish recipe (recipe inside recipe, waste %), cost per dish, suggested price | | done |
 | 2b | Sales link | every closed order lowers stock by the recipe; gross profit per dish / day | |
 | 2c | Leak detection, menu analysis | theoretical vs counted stock; promote / re-price / remove | |
 | 3a | Staff scheduling | shifts, swaps, leave requests (clock-in and payroll already exist) | |

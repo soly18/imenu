@@ -1050,6 +1050,16 @@ async function upgrades(conn: any) {
     id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, po_id INT NULL, supplier_id INT NOT NULL, doc_no VARCHAR(40) NULL, total DECIMAL(12,2) NOT NULL DEFAULT 0, note VARCHAR(255) NULL,
     employee_id INT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (supplier_id) REFERENCES inv_suppliers(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  // recipes (bill of materials): one per menu dish, or one per made-in-house item (sauce, dough) that other recipes can use
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_recipes (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, menu_item_id INT NULL, prep_item_id INT NULL, yield_qty DECIMAL(12,3) NOT NULL DEFAULT 1, note VARCHAR(255) NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_rec_menu (menu_item_id), UNIQUE KEY uq_rec_prep (prep_item_id), KEY ix_rec_branch (branch_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_recipe_lines (
+    id INT AUTO_INCREMENT PRIMARY KEY, recipe_id INT NOT NULL, item_id INT NOT NULL, qty DECIMAL(12,4) NOT NULL, waste_pct DECIMAL(5,2) NOT NULL DEFAULT 0,
+    KEY ix_rl_recipe (recipe_id), FOREIGN KEY (recipe_id) REFERENCES inv_recipes(id) ON DELETE CASCADE, FOREIGN KEY (item_id) REFERENCES inv_items(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS inv_credits (
     id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, supplier_id INT NOT NULL, receipt_id INT NULL, item_id INT NOT NULL, qty DECIMAL(12,3) NOT NULL DEFAULT 0, amount DECIMAL(12,2) NOT NULL DEFAULT 0,
     reason VARCHAR(10) NOT NULL, status VARCHAR(8) NOT NULL DEFAULT 'open', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, KEY ix_inv_credits (branch_id, status),

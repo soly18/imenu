@@ -211,9 +211,9 @@ async function seedDemo(bid: number, res: Response) {
     if (qty > 0) await pool.execute("INSERT INTO inv_moves (branch_id, item_id, kind, qty, unit_cost, expiry, note) VALUES (?,?,'receive',?,?,?,'sample')", [bid, r.insertId, qty, cost, exp === null ? null : addDays(exp)]);
   };
   for (const x of raw) await add(...x, false);
-  // items from the real menu (finished goods bought ready: they become stock items, cost about 40% of the price)
+  // items from the real menu (finished goods bought ready: they become stock items, cost 20-38% of the price)
   const [menu]: any = await pool.execute('SELECT i.name_primary AS name, g.name_primary AS grp, i.price FROM menu_items i JOIN menu_groups g ON g.id = i.group_id WHERE g.branch_id = ? ORDER BY g.sort_order, i.id LIMIT 12', [bid]);
-  let k = 0; for (const m of menu) { k++; await add(String(m.name).slice(0, 80), 'unit', String(m.grp).slice(0, 40), 'drinks', 12, r2(Number(m.price) * 0.4) || 5, k % 3 === 0 ? 4 : 30 + k, 60); }
+  let k = 0; for (const m of menu) { k++; await add(String(m.name).slice(0, 80), 'unit', String(m.grp).slice(0, 40), 'drinks', 12, r2(Number(m.price) * (0.2 + 0.06 * (k % 4))) || 5, k % 3 === 0 ? 4 : 30 + k, 60); }
   // one order waiting for approval, one sent (late), one delivery already received with a shortage and a price credit
   const mkPo = async (s: string, status: string, expectedDays: number | null, lines: [string, number][], sentDays?: number) => {
     const [r]: any = await pool.execute('INSERT INTO inv_pos (branch_id, supplier_id, status, expected, sent_at) VALUES (?,?,?,?,?)', [bid, sup[s], status, expectedDays === null ? null : addDays(expectedDays), sentDays === undefined ? null : new Date(Date.now() - sentDays * 864e5)]);

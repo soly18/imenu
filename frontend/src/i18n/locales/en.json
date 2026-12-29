@@ -2073,7 +2073,8 @@
       "orders": "Orders",
       "receive": "Receiving",
       "count": "Count",
-      "credits": "Credits"
+      "credits": "Credits",
+      "recipes": "Recipes"
     },
     "unit": {
       "kg": "kg",
@@ -2162,5 +2163,55 @@
       "price": "Price difference"
     },
     "received": "Received"
+  },
+  "rec": {
+    "dishes": "Dishes",
+    "preps": "Made in-house",
+    "cost": "Cost",
+    "foodCost": "Food cost",
+    "profit": "Profit",
+    "price": "Price",
+    "net": "before VAT",
+    "toReach": "To reach {{target}}% the price should be",
+    "missingPrice": "Some ingredients have no price yet. Receive them once, or set a price in Items.",
+    "boughtReady": "Bought ready: same as the stock item",
+    "copyFrom": "Copy a recipe from another dish",
+    "emptyHint": "Tap the ingredients below to build the recipe.",
+    "loss": "Loss %",
+    "makes": "Makes",
+    "portions": "portions",
+    "trimLoss": "Trim loss",
+    "addIngredient": "Add an ingredient",
+    "all": "All",
+    "noMoreItems": "No more items.",
+    "nothingToCopy": "No other dish has a recipe yet.",
+    "cycle": "A made-in-house item cannot contain itself.",
+    "managerOnly": "Only a manager can save recipes.",
+    "batchCost": "Cost of the batch",
+    "costPer": "Cost per {{unit}}",
+    "batchMakes": "Batch makes ({{unit}})",
+    "avgFoodCost": "Average food cost",
+    "target": "Target",
+    "overTarget": "Over target",
+    "noRecipe": "No recipe",
+    "demoHint": "No recipes yet. Load sample recipes (needs the sample stock data) to see how it looks.",
+    "loadDemo": "Load sample recipes",
+    "demoLoaded": "Sample recipes loaded",
+    "demoNotEmpty": "There are recipes already.",
+    "demoNeedsStock": "Load the sample stock data first (Stock tab).",
+    "addRecipe": "Add recipe",
+    "nothingHere": "Nothing here.",
+    "prepHelp": "Sauces, doughs and mixes you make yourself. Build them once, then use them as an ingredient in any dish.",
+    "newPrep": "New made-in-house item",
+    "noPreps": "Nothing yet.",
+    "prepCategory": "Prep",
+    "targetTitle": "Target food cost",
+    "targetHelp": "The share of the price (before VAT) that you want the ingredients to cost.",
+    "f": {
+      "all": "All dishes",
+      "none": "No recipe",
+      "over": "Over target",
+      "ok": "On target"
+    }
   }
 }

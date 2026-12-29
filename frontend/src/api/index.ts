@@ -148,6 +148,22 @@ export interface InvPo { id: number; supplierId: number; supplierName: string; s
 export interface InvPoLine { id?: number; itemId: number; name: string; unit: string; qty: number; unitCost: number; received?: number }
 export interface InvAlerts { low: { itemId: number; name: string; unit: string; qty: number; minQty: number }[]; expiring: { itemId: number; name: string; unit: string; qty: number; expiry: string; days: number }[]; expired: { itemId: number; name: string; unit: string; qty: number; expiry: string; days: number }[]; credits: { count: number; amount: number }; latePos: number }
 export interface InvCredit { id: number; reason: 'shortage' | 'price'; qty: number; amount: number; status: 'open' | 'done'; createdAt: string; supplierName: string; itemName: string; unit: string }
+export interface RecipeDish { id: number; name: string; groupId: number; group: string; price: number; hasRecipe: boolean; cost: number | null; foodCostPct: number | null; missingPrices: boolean }
+export interface RecipeLineV { itemId: number; name: string; unit: string; qty: number; wastePct: number; unitCost: number; cost: number; missingPrice: boolean }
+export interface RecipeV { yieldQty: number; lines: RecipeLineV[]; total: number; perPortion: number; net: number; foodCostPct: number | null; profit: number; suggestedPrice: number | null; target: number }
+export interface RecipePrep { itemId: number; name: string; unit: string; yieldQty: number; batchCost: number; unitCost: number; lineCount: number; missingPrices: boolean }
+type RecipeBody = { yieldQty: number; lines: { itemId: number; qty: number; wastePct: number }[] };
+export const recipesApi = {
+  dishes: () => api.get<{ target: number; dishes: RecipeDish[]; summary: { total: number; withRecipe: number; over: number; avgPct: number | null } }>('/inventory/recipes/dishes').then((r) => r.data),
+  dish: (id: number) => api.get<RecipeV & { id: number; name: string; price: number; sameItemId: number | null }>(`/inventory/recipes/dish/${id}`).then((r) => r.data),
+  saveDish: (id: number, b: RecipeBody) => api.put<RecipeV>(`/inventory/recipes/dish/${id}`, b).then((r) => r.data),
+  copy: (id: number, from: number) => api.post<RecipeV>(`/inventory/recipes/dish/${id}/copy-from/${from}`).then((r) => r.data),
+  preps: () => api.get<RecipePrep[]>('/inventory/recipes/preps').then((r) => r.data),
+  prep: (itemId: number) => api.get<RecipeV & { id: number; name: string; unit: string; perUnit: number }>(`/inventory/recipes/prep/${itemId}`).then((r) => r.data),
+  savePrep: (itemId: number, b: RecipeBody) => api.put<RecipeV & { perUnit: number }>(`/inventory/recipes/prep/${itemId}`, b).then((r) => r.data),
+  setTarget: (target: number) => api.put<{ target: number }>('/inventory/recipes/settings', { target }).then((r) => r.data),
+  demo: () => api.post('/inventory/recipes/demo').then((r) => r.data),
+};
 export const inventoryApi = {
   pos: () => api.get<InvPo[]>('/inventory/pos').then((r) => r.data),
   po: (id: number) => api.get<InvPo & { items: InvPoLine[] }>(`/inventory/pos/${id}`).then((r) => r.data),
