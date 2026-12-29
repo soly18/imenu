@@ -126,7 +126,9 @@ const dto = (r: any) => ({ ...r, fee: Number(r.fee), total: Number(r.total), pai
 
 // the board: everything not finished + what was finished today
 router.get('/board', authenticate, async (req: AuthRequest, res: Response) => {
-  const [rows]: any = await pool.execute(`${SEL} WHERE d.branch_id = ? AND (d.status NOT IN ('delivered','cancelled') OR d.created_at > NOW() - INTERVAL 18 HOUR) ORDER BY d.created_at DESC, d.order_id DESC`, [req.user!.branchId]);
+  const days = [1, 7, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 0;   // 0 = what is open + the last 18 hours
+  const hours = days ? days * 24 : 18;
+  const [rows]: any = await pool.execute(`${SEL} WHERE d.branch_id = ? AND (d.status NOT IN ('delivered','cancelled') OR d.created_at > NOW() - INTERVAL ${hours} HOUR) ORDER BY d.created_at DESC, d.order_id DESC LIMIT 1500`, [req.user!.branchId]);
   const ids = rows.map((r: any) => r.orderId);
   const by = new Map<number, { q: number; n: string }[]>();
   if (ids.length) {

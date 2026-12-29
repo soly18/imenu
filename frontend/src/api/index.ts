@@ -448,7 +448,7 @@ export const deliveryApi = {
   lookup: (phone: string) => api.get<{ contact: { name: string } | null; addresses: { name: string | null; address: string; city: string | null; floorNotes: string | null; zoneId: number | null; orders: number }[] }>('/delivery/lookup', { params: { phone } }).then(r => r.data),
   save: (orderId: number, b: DeliveryInput) => api.put<{ success: boolean; fee: number; gifts?: { kind: string; value: number; name?: string }[] }>(`/delivery/orders/${orderId}`, b).then(r => r.data),
   order: (orderId: number) => api.get<DeliveryInfo | null>(`/delivery/orders/${orderId}`).then(r => r.data),
-  board: () => api.get<DeliveryInfo[]>('/delivery/board').then(r => r.data),
+  board: (days = 0) => api.get<DeliveryInfo[]>('/delivery/board', { params: days ? { days } : undefined }).then(r => r.data),
   sources: () => api.get<DeliverySource[]>('/delivery/sources').then(r => r.data),
   saveSource: (code: string, b: { enabled: boolean; autoAccept: boolean }) => api.put(`/delivery/sources/${code}`, b).then(r => r.data),
   newKey: (code: string) => api.post<{ key: string }>(`/delivery/sources/${code}/key`).then(r => r.data.key),
