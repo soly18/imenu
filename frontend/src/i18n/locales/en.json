@@ -2032,5 +2032,20 @@
       "credit": "Credit",
       "next_item": "Dish for next order"
     }
+  },
+  "boNext": {
+    "title": "New Back Office",
+    "help": "Send the Back Office button to the new Back Office (purchasing, stock, recipes, staff scheduling, finance) instead of the classic screens. The classic screens stay available.",
+    "enabled": "Use the new Back Office",
+    "on": "The Back Office button opens the new Back Office",
+    "off": "The Back Office button opens the classic screens",
+    "where": "Where is the new Back Office?",
+    "builtIn": "On this server",
+    "external": "Another address",
+    "notInstalled": "The new Back Office is not installed on this server yet.",
+    "badUrl": "The address must start with https://",
+    "escape": "If the new Back Office cannot be reached, open the Back Office and press \"Stay in the classic screens\", or add ?classic=1 to the address.",
+    "opening": "Opening the new Back Office…",
+    "stayClassic": "Stay in the classic screens"
   }
 }

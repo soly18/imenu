@@ -136,6 +136,11 @@ export const quickNotesApi = {
 };
 
 export interface CourseInfo { key: string; sort: number; names: { he: string; en: string; ar: string; ru: string } }
+export interface BoNextConfig { enabled: boolean; url: string; builtIn: boolean; available: boolean }
+export const boNextApi = {
+  config: () => api.get<BoNextConfig>('/backoffice-next/config').then((r) => r.data),
+  save: (enabled: boolean, url: string) => api.put<BoNextConfig & { success: boolean }>('/backoffice-next/config', { enabled, url }).then((r) => r.data),
+};
 export const coursesApi = {
   get: () => api.get<{ enabled: boolean; courses: CourseInfo[] }>('/settings/courses').then(r => r.data),
   save: (enabled: boolean) => api.put('/settings/courses', { enabled }).then(r => r.data),
