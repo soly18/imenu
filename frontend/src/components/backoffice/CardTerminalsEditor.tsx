@@ -89,13 +89,13 @@ export default function CardTerminalsEditor() {
       </section>
 
       {pw && (
-        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-3" onClick={() => setPw(null)}>
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-start justify-center p-3 pt-[6vh]" onClick={() => setPw(null)}>
           <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 w-full max-w-sm space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="font-bold text-gray-900 dark:text-gray-100">{t('card.shvaPw', { defaultValue: 'Change Shva password' })}</div>
             <p className="text-sm text-gray-600 dark:text-gray-300">{t('card.shvaPwHelp', { defaultValue: 'New password: 8–16 characters, digits mixed with letters and/or ! @ # $ * ^. It is sent to Shva and kept in the settings.' })}</p>
-            <div className="flex gap-2"><input type={pwShow ? 'text' : 'password'} autoFocus dir="ltr" autoComplete="new-password" className="flex-1 min-h-[44px] rounded-xl border-2 border-gray-300 px-3 dark:bg-gray-900 dark:text-gray-100" value={pw.v} onChange={(e) => setPw({ ...pw, v: e.target.value.replace(/[^A-Za-z0-9!@#$*^]/g, '') })} /><button type="button" className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-gray-300" onClick={() => setPwShow(!pwShow)}>👁</button></div>
+            <div className="flex gap-2"><input type={pwShow ? 'text' : 'password'} autoFocus dir="ltr" autoComplete="new-password" className="flex-1 min-h-[44px] rounded-xl border-2 border-gray-300 px-3 dark:bg-gray-900 dark:text-gray-100" value={pw.v} onChange={(e) => setPw({ ...pw, v: e.target.value.replace(/[^A-Za-z0-9!@#$*^]/g, '') })} /><button type="button" className="min-h-[44px] min-w-[44px] rounded-xl border-2 border-gray-300" onMouseDown={(e) => e.preventDefault()} onClick={() => setPwShow(!pwShow)}>👁</button></div>
             <div className="flex gap-2"><button type="button" className="flex-1 min-h-[44px] rounded-xl border-2 border-gray-300 dark:text-gray-100" onClick={() => setPw(null)}>{t('common.cancel', { defaultValue: 'Cancel' })}</button>
-              <button type="button" disabled={pw.v.length < 8 || pwBusy} className="flex-1 min-h-[44px] rounded-xl bg-blue-600 text-white font-bold disabled:opacity-40" onClick={changePw}>{pwBusy ? '⏳ …' : t('common.save', { defaultValue: 'Save' })}</button></div>
+              <button type="button" disabled={pw.v.length < 8 || pwBusy} onMouseDown={(e) => e.preventDefault()} className="flex-1 min-h-[44px] rounded-xl bg-blue-600 text-white font-bold disabled:opacity-40" onClick={changePw}>{pwBusy ? '⏳ …' : t('common.save', { defaultValue: 'Save' })}</button></div>
           </div>
         </div>)}
 
