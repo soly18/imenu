@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { inventoryApi, type InvItem, type InvSupplier } from '@/api';
+import { inventoryApi, type InvItem, type InvPo, type InvSupplier } from '@/api';
+import { AlertsBar, OrdersTab, ReceiveTab, CountTab, CreditsTab } from '@/components/backoffice/InventoryPurchasing';
 import NumInput from '@/components/common/NumInput';
 
 const UNITS = ['kg', 'g', 'l', 'ml', 'unit', 'box', 'pack'];
@@ -15,7 +16,8 @@ type Act = { item: InvItem; kind: 'receive' | 'waste' | 'count' };
 export default function InventoryEditor() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'stock' | 'items' | 'suppliers'>('stock');
+  const [tab, setTab] = useState<'stock' | 'orders' | 'receive' | 'count' | 'credits' | 'items' | 'suppliers'>('stock');
+  const [preset, setPreset] = useState<InvPo | null>(null);
   const [act, setAct] = useState<Act | null>(null);
   const [qty, setQty] = useState(''); const [cost, setCost] = useState('');
   const [onlyLow, setOnlyLow] = useState(false);
@@ -23,7 +25,8 @@ export default function InventoryEditor() {
   const [sup, setSup] = useState<Partial<InvSupplier> | null>(null);
   const items = useQuery({ queryKey: ['inv-items'], queryFn: inventoryApi.items });
   const sups = useQuery({ queryKey: ['inv-sups'], queryFn: inventoryApi.suppliers });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ['inv-items'] }); qc.invalidateQueries({ queryKey: ['inv-sups'] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ['inv-items'] }); qc.invalidateQueries({ queryKey: ['inv-sups'] }); qc.invalidateQueries({ queryKey: ['inv-alerts'] }); };
+  const demo = useMutation({ mutationFn: () => inventoryApi.demo(), onSuccess: () => { refresh(); for (const k of ['inv-pos', 'inv-credits']) qc.invalidateQueries({ queryKey: [k] }); toast.success(t('inv.demoLoaded')); }, onError: (e: any) => toast.error(e?.response?.data?.code === 'NOT_EMPTY' ? t('inv.demoNotEmpty') : e?.response?.status === 403 ? t('inv.demoAdmin') : t('common.error')) });
   const fail = (e: any) => { const c = e?.response?.data?.code; toast.error(c === 'DUPLICATE_NAME' ? t('inv.duplicate') : c === 'IN_USE' ? t('inv.inUse') : c === 'MODULE_OFF' ? t('inv.off') : t('common.error')); };
   const move = useMutation({ mutationFn: () => inventoryApi.move({ itemId: act!.item.id, kind: act!.kind, qty: Number(qty) || 0, unitCost: act!.kind === 'receive' ? Number(cost) || undefined : undefined }), onSuccess: () => { setAct(null); setQty(''); setCost(''); refresh(); toast.success('✓'); }, onError: fail });
   const saveItem = useMutation({ mutationFn: (d: Partial<InvItem>) => inventoryApi.saveItem(d.id ?? null, d), onSuccess: () => { setEdit(null); refresh(); }, onError: fail });
@@ -37,10 +40,17 @@ export default function InventoryEditor() {
   return (
     <div className="space-y-4 max-w-3xl">
       <div className="flex flex-wrap gap-2">
-        {(['stock', 'items', 'suppliers'] as const).map((k) => <button key={k} type="button" className={chip(tab === k)} onClick={() => setTab(k)}>{t(`inv.tab.${k}`)}</button>)}
+        {(['stock', 'orders', 'receive', 'count', 'credits', 'items', 'suppliers'] as const).map((k) => <button key={k} type="button" className={chip(tab === k)} onClick={() => setTab(k)}>{t(`inv.tab.${k}`)}</button>)}
       </div>
 
+      {(items.data ?? []).length === 0 && !items.isLoading && <div className={`${card} flex flex-wrap items-center gap-3`}><span className="flex-1 text-sm text-gray-600 dark:text-gray-300">{t('inv.demoHint')}</span><button type="button" disabled={demo.isPending} className="min-h-[48px] px-5 rounded-xl bg-amber-500 text-white font-bold disabled:opacity-50" onClick={() => demo.mutate()}>✨ {t('inv.loadDemo')}</button></div>}
+      {tab === 'orders' && <OrdersTab items={items.data ?? []} suppliers={sups.data ?? []} goReceive={(p) => { setPreset(p); setTab('receive'); }} />}
+      {tab === 'receive' && <ReceiveTab items={items.data ?? []} suppliers={sups.data ?? []} preset={preset} clearPreset={() => setPreset(null)} />}
+      {tab === 'count' && <CountTab items={items.data ?? []} />}
+      {tab === 'credits' && <CreditsTab />}
+
       {tab === 'stock' && <div className="space-y-2">
+        <AlertsBar go={(k) => setTab(k as any)} onLow={() => setOnlyLow(true)} />
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={chip(onlyLow)} onClick={() => setOnlyLow(!onlyLow)}>⚠ {t('inv.onlyLow')}</button>
           <span className="text-sm text-gray-600 dark:text-gray-300">{t('inv.totalValue')}: <b>₪{total.toFixed(2)}</b></span>

@@ -107,7 +107,7 @@ router.post('/moves', authenticate, requireRole('admin', 'manager', 'cashier', '
 router.get('/moves', authenticate, async (req: AuthRequest, res: Response) => {
   if (!(await needOn(res))) return;
   const id = Number(req.query.itemId) || null;
-  const [rows]: any = await pool.execute(`SELECT m.id, m.item_id AS itemId, i.name AS itemName, i.unit, m.kind, m.qty, m.unit_cost AS unitCost, m.expiry, m.note, m.created_at AS createdAt,
+  const [rows]: any = await pool.execute(`SELECT m.id, m.item_id AS itemId, i.name AS itemName, i.unit, m.kind, m.qty, m.unit_cost AS unitCost, DATE_FORMAT(m.expiry,'%Y-%m-%d') AS expiry, m.note, m.created_at AS createdAt,
     CONCAT_WS(' ', e.first_name, e.last_name) AS employee FROM inv_moves m JOIN inv_items i ON i.id = m.item_id LEFT JOIN employees e ON e.id = m.employee_id
     WHERE m.branch_id = ? ${id ? 'AND m.item_id = ?' : ''} ORDER BY m.id DESC LIMIT 100`, id ? [req.user!.branchId, id] : [req.user!.branchId]);
   res.json(rows.map((r: any) => ({ ...r, qty: Number(r.qty), unitCost: Number(r.unitCost) })));

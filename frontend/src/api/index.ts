@@ -144,7 +144,23 @@ export const modulesApi = {
 export interface InvSupplier { id: number; name: string; phone: string | null; email: string | null; contact: string | null; payTerms: string | null; deliveryDays: string | null; notes: string | null; isActive: boolean }
 export interface InvItem { id: number; name: string; unit: string; category: string | null; supplierId: number | null; supplierName: string | null; minQty: number; lastCost: number; vatExempt: boolean; isActive: boolean; qty: number; low: boolean; value: number }
 export interface InvMove { id: number; itemId: number; itemName: string; unit: string; kind: string; qty: number; unitCost: number; expiry: string | null; note: string | null; createdAt: string; employee: string | null }
+export interface InvPo { id: number; supplierId: number; supplierName: string; status: 'draft' | 'sent' | 'partial' | 'received' | 'cancelled'; expected: string | null; note: string | null; createdAt: string; sentAt: string | null; lineCount: number; total: number }
+export interface InvPoLine { id?: number; itemId: number; name: string; unit: string; qty: number; unitCost: number; received?: number }
+export interface InvAlerts { low: { itemId: number; name: string; unit: string; qty: number; minQty: number }[]; expiring: { itemId: number; name: string; unit: string; qty: number; expiry: string; days: number }[]; expired: { itemId: number; name: string; unit: string; qty: number; expiry: string; days: number }[]; credits: { count: number; amount: number }; latePos: number }
+export interface InvCredit { id: number; reason: 'shortage' | 'price'; qty: number; amount: number; status: 'open' | 'done'; createdAt: string; supplierName: string; itemName: string; unit: string }
 export const inventoryApi = {
+  pos: () => api.get<InvPo[]>('/inventory/pos').then((r) => r.data),
+  po: (id: number) => api.get<InvPo & { items: InvPoLine[] }>(`/inventory/pos/${id}`).then((r) => r.data),
+  suggest: (supplierId: number) => api.get<{ itemId: number; name: string; unit: string; unitCost: number; qty: number }[]>('/inventory/pos/suggest', { params: { supplierId } }).then((r) => r.data),
+  savePo: (id: number | null, b: { supplierId: number; expected?: string | null; note?: string; lines: { itemId: number; qty: number; unitCost?: number }[] }) => (id ? api.put(`/inventory/pos/${id}`, b) : api.post<{ id: number }>('/inventory/pos', b)).then((r) => r.data),
+  sendPo: (id: number, lang: string) => api.post<{ text: string; whatsapp: string | null; mailto: string | null }>(`/inventory/pos/${id}/send`, { lang }).then((r) => r.data),
+  cancelPo: (id: number) => api.post(`/inventory/pos/${id}/cancel`).then((r) => r.data),
+  receive: (b: { poId?: number; supplierId: number; docNo?: string; lines: { itemId: number; noteQty: number; receivedQty: number; noteCost: number; expiry?: string }[] }) => api.post<{ id: number; total: number; flags: { name: string; kind: string; qty?: number; from?: number; to?: number }[] }>('/inventory/receipts', b).then((r) => r.data),
+  credits: () => api.get<InvCredit[]>('/inventory/credits').then((r) => r.data),
+  creditDone: (id: number) => api.post(`/inventory/credits/${id}/done`).then((r) => r.data),
+  count: (counts: { itemId: number; qty: number }[]) => api.post<{ changes: { itemId: number; name: string; diff: number; value: number }[]; diffValue: number }>('/inventory/count', { counts }).then((r) => r.data),
+  alerts: () => api.get<InvAlerts>('/inventory/alerts').then((r) => r.data),
+  demo: () => api.post('/inventory/demo').then((r) => r.data),
   suppliers: () => api.get<InvSupplier[]>('/inventory/suppliers').then((r) => r.data),
   saveSupplier: (id: number | null, b: Partial<InvSupplier>) => (id ? api.put(`/inventory/suppliers/${id}`, b) : api.post('/inventory/suppliers', b)).then((r) => r.data),
   removeSupplier: (id: number) => api.delete(`/inventory/suppliers/${id}`).then((r) => r.data),

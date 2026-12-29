@@ -1038,6 +1038,24 @@ async function upgrades(conn: any) {
     expiry DATE NULL, note VARCHAR(255) NULL, employee_id INT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     KEY ix_inv_moves_item (item_id), FOREIGN KEY (item_id) REFERENCES inv_items(id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_pos (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, supplier_id INT NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'draft', expected DATE NULL, note VARCHAR(255) NULL,
+    created_by INT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, sent_at DATETIME NULL, KEY ix_inv_pos_branch (branch_id, status), FOREIGN KEY (supplier_id) REFERENCES inv_suppliers(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_po_lines (
+    id INT AUTO_INCREMENT PRIMARY KEY, po_id INT NOT NULL, item_id INT NOT NULL, qty DECIMAL(12,3) NOT NULL, unit_cost DECIMAL(10,2) NOT NULL DEFAULT 0, received DECIMAL(12,3) NOT NULL DEFAULT 0,
+    FOREIGN KEY (po_id) REFERENCES inv_pos(id) ON DELETE CASCADE, FOREIGN KEY (item_id) REFERENCES inv_items(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_receipts (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, po_id INT NULL, supplier_id INT NOT NULL, doc_no VARCHAR(40) NULL, total DECIMAL(12,2) NOT NULL DEFAULT 0, note VARCHAR(255) NULL,
+    employee_id INT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (supplier_id) REFERENCES inv_suppliers(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_credits (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, supplier_id INT NOT NULL, receipt_id INT NULL, item_id INT NOT NULL, qty DECIMAL(12,3) NOT NULL DEFAULT 0, amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+    reason VARCHAR(10) NOT NULL, status VARCHAR(8) NOT NULL DEFAULT 'open', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, KEY ix_inv_credits (branch_id, status),
+    FOREIGN KEY (supplier_id) REFERENCES inv_suppliers(id), FOREIGN KEY (item_id) REFERENCES inv_items(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  if (!(await columnExists(conn, 'inv_moves', 'receipt_id'))) { await conn.execute('ALTER TABLE inv_moves ADD COLUMN receipt_id INT NULL'); console.log('  ↑ inv_moves.receipt_id'); }
   await conn.execute(`CREATE TABLE IF NOT EXISTS tares (
     id         INT AUTO_INCREMENT PRIMARY KEY,
     branch_id  INT NOT NULL,
