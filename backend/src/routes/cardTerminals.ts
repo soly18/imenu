@@ -1,4 +1,5 @@
-import { shvaPending, shvaDeposit, shvaChangePassword } from '../services/shvaWeb';
+import path from 'path';
+import { shvaPending, shvaDeposit, shvaChangePasswordLogged, lastLog } from '../services/shvaWeb';
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
@@ -88,9 +89,14 @@ router.post('/:id(\\d+)/shva/change-password', authenticate, MGR, async (req: Au
   const [[row]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ? AND branch_id = ? AND provider = ?', [req.params.id, req.user!.branchId, 'shva_web']);
   if (!row) return res.status(404).json({ code: 'NOT_FOUND' });
   const np = String(req.body?.newPassword || ''); const cfg = parse(row.config);
-  const r = await shvaChangePassword(cfg, np);
+  const r = await shvaChangePasswordLogged(cfg, np);
   if (r.ok) { cfg.password = np; await pool.execute('UPDATE card_terminals SET config = ? WHERE id = ?', [JSON.stringify(cfg), row.id]); }
-  res.json(r);
+  res.json({ ok: r.ok, message: r.message });
+});
+// the transcript of the last password change attempt, as a file to send to Shva
+router.get('/:id(\\d+)/shva/log', authenticate, MGR, async (_req: AuthRequest, res: Response) => {
+  if (!lastLog) return res.status(404).json({ code: 'NO_LOG' });
+  res.setHeader('content-type', 'text/plain; charset=utf-8'); res.setHeader('content-disposition', `attachment; filename="${path.basename(lastLog.file)}"`); res.send('\ufeff' + lastLog.text.replace(/\n/g, '\r\n'));
 });
 
 // ── Saved cards (tokens) of phone customers ──

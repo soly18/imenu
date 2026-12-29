@@ -29,6 +29,11 @@ function urlOf(cfg: Record<string, any>) {
   return ENV_URL[cfg.environment === 'production' ? 'production' : 'test'][cfg.access === 'certificate' ? 'certificate' : 'fixed_ip'];
 }
 
+/** A readable transcript of one Shva call (for Shva support). Passwords are masked, the certificate password is never written. */
+let trace: string[] | null = null;
+const T = (line: string) => { if (trace) trace.push(`[${new Date().toISOString()}] ${line}`); };
+const mask = (x: string) => x.replace(/<(Password|OldPassword|NewPassword)>([^<]*)<\/\1>/gi, (_m, k, v) => `<${k}>****(${v.length} chars)</${k}>`);
+
 function httpsCall(cfg: Record<string, any>, url: string, method: 'GET' | 'POST', headers: Record<string, string>, body: string | null, ms: number): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
@@ -38,9 +43,22 @@ function httpsCall(cfg: Record<string, any>, url: string, method: 'GET' | 'POST'
       try { opts.pfx = fs.readFileSync(String(cfg.clientCertFile)); opts.passphrase = String(cfg.clientCertPass || ''); }
       catch { return reject(Object.assign(new Error('The Shva certificate file cannot be read on the server'), { code: 'BAD_CONFIG' })); }
     }
-    const req = https.request(opts, (res) => { const chunks: Buffer[] = []; res.on('data', (c) => chunks.push(c)); res.on('end', () => resolve({ status: res.statusCode || 0, text: Buffer.concat(chunks).toString('utf8') })); });
-    req.on('timeout', () => { req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })); });
-    req.on('error', (e: any) => reject(e));    // e never contains the request body
+    T(`--> ${method} ${url}`); if (trace) { for (const [k, v] of Object.entries(headers)) T(`    ${k}: ${v}`); if (body) T(`    BODY: ${mask(body)}`); }
+    const req = https.request(opts, (res) => {
+      T(`<-- HTTP ${res.statusCode} ${res.statusMessage || ''}`); if (trace) { for (const [k, v] of Object.entries(res.headers)) T(`    ${k}: ${v}`); }
+      const chunks: Buffer[] = []; res.on('data', (c) => chunks.push(c));
+      res.on('end', () => { const text = Buffer.concat(chunks).toString('utf8'); if (trace) T(`    BODY: ${mask(text).slice(0, 6000)}`); resolve({ status: res.statusCode || 0, text }); });
+    });
+    req.on('socket', (sock: any) => sock.on('secureConnect', () => {
+      try {
+        const mine = sock.getCertificate?.() || {}, theirs = sock.getPeerCertificate?.() || {};
+        T(`    TLS ${sock.getProtocol?.()} ${sock.getCipher?.()?.name || ''}; from ${sock.localAddress} to ${sock.remoteAddress}:${sock.remotePort}`);
+        T(`    our client certificate: ${mine.subject ? `CN=${mine.subject.CN} serial=${mine.serialNumber} valid ${mine.valid_from} → ${mine.valid_to}` : 'NONE SENT'}`);
+        T(`    Shva server certificate: CN=${theirs.subject?.CN || '?'} issuer=${theirs.issuer?.CN || '?'} valid to ${theirs.valid_to || '?'}`);
+      } catch { /* informational only */ }
+    }));
+    req.on('timeout', () => { T('    TIMEOUT'); req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })); });
+    req.on('error', (e: any) => { T(`    ERROR ${e?.code || ''} ${e?.message || ''}`); reject(e); });    // e never contains the request body
     if (body) req.write(body);
     req.end();
   });
@@ -146,6 +164,28 @@ export async function shvaChangePassword(cfg: Record<string, any>, newPassword: 
     return { ok: false, message: code === 255 ? 'Shva general fault (code 255) — the terminal/user is probably not activated yet on Shva. Contact Shva support.' : `Shva refused the change (code ${isNaN(code) ? '?' : code}). Check the user name and the current password` };
   } catch (e: any) { return { ok: false, message: String(e?.message || e) }; }
 }
+
+/** The first-password change, alone, with a full transcript saved to a file that can be sent to Shva support. */
+export function shvaLogDir(): string {
+  const cands = [process.env.SHVA_LOG_DIR || '', path.resolve(process.cwd(), '..', '..', 'logs'), path.resolve(process.cwd(), 'logs')].filter(Boolean);
+  for (const d of cands) { try { fs.mkdirSync(d, { recursive: true }); return d; } catch { /* next */ } }
+  return process.cwd();
+}
+export async function shvaChangePasswordLogged(cfg: Record<string, any>, newPassword: string): Promise<{ ok: boolean; message: string; file: string }> {
+  const file = path.join(shvaLogDir(), `shva-changepassword-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
+  trace = [];
+  T('Shva ChangePassword — diagnostic log (passwords are masked)');
+  T(`environment=${cfg.environment || 'test'} access=${cfg.access || 'fixed_ip'} url=${urlOf(cfg)}`);
+  T(`merchantNumber=${cleanDigits(cfg.merchantNumber, 10).padStart(10, '0')} userName=${String(cfg.userName || '')} termNo=${String(cfg.termNo || '')}`);
+  T(`certificate file=${cfg.access === 'certificate' ? String(cfg.clientCertFile || '(none)') : '(not used)'}; Node ${process.version}`);
+  let r: { ok: boolean; message: string };
+  try { r = await shvaChangePassword(cfg, newPassword); } catch (e: any) { r = { ok: false, message: String(e?.message || e) }; }
+  T(`RESULT ok=${r.ok}: ${r.message}`);
+  try { fs.writeFileSync(file, trace.join('\r\n') + '\r\n', 'utf8'); } catch { /* the transcript is still returned by the route */ }
+  const text = trace.join('\n'); trace = null; lastLog = { file, text };
+  return { ...r, file };
+}
+export let lastLog: { file: string; text: string } | null = null;
 
 // ── deposit (TransEMV) ──
 export async function shvaPending(terminalId: number): Promise<number> {
