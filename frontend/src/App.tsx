@@ -7,7 +7,7 @@ import LoginPage      from '@/pages/LoginPage';
 import ClockPage from '@/pages/ClockPage';
 import DashboardPage  from '@/pages/DashboardPage';
 import PosPage        from '@/pages/PosPage';
-import BackOfficeGate from '@/pages/BackOfficeGate';
+import BackOfficePage from '@/pages/BackOfficePage';
 import ReportsPage    from '@/pages/ReportsPage';
 import AppLayout      from '@/components/layout/AppLayout';
 import ScreenKeyboard from '@/components/common/ScreenKeyboard';
@@ -78,7 +78,7 @@ export default function App() {
                     <Route path="/migration"  element={
                       <ProtectedRoute feature="migration" roles={['admin']}><MigrationPage /></ProtectedRoute>
                     } />
-                    <Route path="/backoffice" element={<ProtectedRoute feature="backoffice"><BackOfficeGate /></ProtectedRoute>} />
+                    <Route path="/backoffice" element={<ProtectedRoute feature="backoffice"><BackOfficePage /></ProtectedRoute>} />
                     <Route path="*"           element={<Navigate to="/dashboard" replace />} />
                   </Routes>
                 </AppLayout>

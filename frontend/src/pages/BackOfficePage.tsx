@@ -4,7 +4,10 @@ import SnookerPricelists from '@/components/backoffice/SnookerPricelists';
 import FloorEditor from '@/components/backoffice/FloorEditor';
 import MenuEditor from '@/components/backoffice/MenuEditor';
 import CoursesSettings from '@/components/backoffice/CoursesSettings';
-import NewBackofficeSettings from '@/components/backoffice/NewBackofficeSettings';
+import InventoryEditor from '@/components/backoffice/InventoryEditor';
+import ModulesSettings from '@/components/backoffice/ModulesSettings';
+import { modulesApi } from '@/api';
+import { useQuery } from '@tanstack/react-query';
 import TipSettingsEditor from '@/components/backoffice/TipSettingsEditor';
 import PrintersEditor from '@/components/backoffice/PrintersEditor';
 import CardTerminalsEditor from '@/components/backoffice/CardTerminalsEditor';
@@ -14,7 +17,7 @@ import DocumentsEditor from '@/components/backoffice/DocumentsEditor';
 import DiscountsEditor from '@/components/backoffice/DiscountsEditor';
 import EmployeesEditor from '@/components/backoffice/EmployeesEditor';
 import ChoiceGroupsEditor from '@/components/backoffice/ChoiceGroupsEditor';
-import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, CreditCard, Bike, Gift, FileText, Settings, type LucideIcon } from 'lucide-react';
+import { UtensilsCrossed, FolderOpen, ListPlus, Users, Armchair, Tag, BarChart3, User, Printer, CreditCard, Bike, Gift, FileText, Settings, Package, type LucideIcon } from 'lucide-react';
 
 const SECTIONS: { key: string; icon: LucideIcon }[] = [
   { key: 'items',     icon: UtensilsCrossed },
@@ -30,6 +33,7 @@ const SECTIONS: { key: string; icon: LucideIcon }[] = [
   { key: 'delivery',  icon: Bike },
   { key: 'gifts',     icon: Gift },
   { key: 'documents', icon: FileText },
+  { key: 'inventory', icon: Package },
   { key: 'settings',  icon: Settings },
 ];
 
@@ -37,12 +41,14 @@ export default function BackOfficePage() {
   const { t } = useTranslation();
   const [active, setActive] = useState<string>('items');
   const [tab, setTab] = useState<'plan' | 'prices'>('plan');
+  const mods = useQuery({ queryKey: ['modules'], queryFn: modulesApi.get, retry: false });
+  const sections = SECTIONS.filter((s) => s.key !== 'inventory' || mods.data?.inventory);
 
   return (
     <div className="flex flex-col md:flex-row h-[calc(100dvh-112px)] md:h-[calc(100dvh-56px)]">
       {/* Sidebar */}
       <nav className="md:w-52 flex-shrink-0 bg-gray-900 text-white flex flex-row md:flex-col py-2 md:py-4 gap-1 overflow-x-auto md:overflow-x-visible md:overflow-y-auto">
-        {SECTIONS.map((s) => (
+        {sections.map((s) => (
           <button
             key={s.key}
             onClick={() => setActive(s.key)}
@@ -73,7 +79,8 @@ export default function BackOfficePage() {
         active === 'delivery' ? <DeliveryEditor /> :
         active === 'gifts' ? <GiftsEditor /> :
         active === 'documents' ? <DocumentsEditor /> :
-        active === 'settings' ? <><NewBackofficeSettings /><CoursesSettings /><TipSettingsEditor /></> :
+        active === 'inventory' ? <InventoryEditor /> :
+        active === 'settings' ? <><ModulesSettings /><CoursesSettings /><TipSettingsEditor /></> :
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-8 text-center text-gray-400">
           <div className="mb-4 flex justify-center">
             {(() => { const Ic = SECTIONS.find((s) => s.key === active)?.icon; return Ic ? <Ic className="w-14 h-14 text-gray-400 dark:text-gray-500" strokeWidth={1.25} aria-hidden="true" /> : null; })()}

@@ -97,7 +97,8 @@
     "documents": "Documents",
     "cardTerminals": "Card terminals",
     "delivery": "Delivery",
-    "gifts": "Gifts"
+    "gifts": "Gifts",
+    "inventory": "Inventory"
   },
   "common": {
     "save": "Save",
@@ -2033,19 +2034,66 @@
       "next_item": "Dish for next order"
     }
   },
-  "boNext": {
-    "title": "New Back Office",
-    "help": "Send the Back Office button to the new Back Office (purchasing, stock, recipes, staff scheduling, finance) instead of the classic screens. The classic screens stay available.",
-    "enabled": "Use the new Back Office",
-    "on": "The Back Office button opens the new Back Office",
-    "off": "The Back Office button opens the classic screens",
-    "where": "Where is the new Back Office?",
-    "builtIn": "On this server",
-    "external": "Another address",
-    "notInstalled": "The new Back Office is not installed on this server yet.",
-    "badUrl": "The address must start with https://",
-    "escape": "If the new Back Office cannot be reached, open the Back Office and press \"Stay in the classic screens\", or add ?classic=1 to the address.",
-    "opening": "Opening the new Back Office…",
-    "stayClassic": "Stay in the classic screens"
+  "modules": {
+    "title": "Modules",
+    "help": "Switch on the extra back-office modules you use. A module that is off shows nothing anywhere.",
+    "inventory": "Inventory and purchasing",
+    "inventoryHelp": "Items, suppliers and stock: receiving, waste and counts"
+  },
+  "inv": {
+    "off": "The inventory module is off (Settings → Modules).",
+    "duplicate": "This name already exists.",
+    "inUse": "It is in use and cannot be deleted.",
+    "low": "low",
+    "min": "Minimum",
+    "onlyLow": "Low stock only",
+    "totalValue": "Stock value",
+    "empty": "No items yet. Add them in the Items tab.",
+    "receive": "Receive",
+    "waste": "Waste",
+    "count": "Count",
+    "countedQty": "Counted quantity",
+    "qty": "Quantity",
+    "unitCost": "Cost per unit",
+    "newItem": "New item",
+    "newSupplier": "New supplier",
+    "name": "Name",
+    "category": "Category",
+    "supplier": "Supplier",
+    "vatExempt": "No VAT (vegetables, fruit)",
+    "active": "Active",
+    "phone": "Phone",
+    "contact": "Contact person",
+    "payTerms": "Payment terms",
+    "deliveryDays": "Delivery days",
+    "tab": {
+      "stock": "Stock",
+      "items": "Items",
+      "suppliers": "Suppliers"
+    },
+    "unit": {
+      "kg": "kg",
+      "g": "g",
+      "l": "l",
+      "ml": "ml",
+      "unit": "unit",
+      "box": "box",
+      "pack": "pack"
+    },
+    "pt": {
+      "cash": "Cash",
+      "eom30": "End of month +30",
+      "eom60": "End of month +60",
+      "net30": "30 days"
+    },
+    "day": {
+      "0": "Sun",
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat"
+    }
   }
 }

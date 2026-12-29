@@ -136,10 +136,23 @@ export const quickNotesApi = {
 };
 
 export interface CourseInfo { key: string; sort: number; names: { he: string; en: string; ar: string; ru: string } }
-export interface BoNextConfig { enabled: boolean; url: string; builtIn: boolean; available: boolean }
-export const boNextApi = {
-  config: () => api.get<BoNextConfig>('/backoffice-next/config').then((r) => r.data),
-  save: (enabled: boolean, url: string) => api.put<BoNextConfig & { success: boolean }>('/backoffice-next/config', { enabled, url }).then((r) => r.data),
+export type Modules = Record<string, boolean>;
+export const modulesApi = {
+  get: () => api.get<Modules>('/modules').then((r) => r.data),
+  save: (m: Modules) => api.put<Modules>('/modules', m).then((r) => r.data),
+};
+export interface InvSupplier { id: number; name: string; phone: string | null; email: string | null; contact: string | null; payTerms: string | null; deliveryDays: string | null; notes: string | null; isActive: boolean }
+export interface InvItem { id: number; name: string; unit: string; category: string | null; supplierId: number | null; supplierName: string | null; minQty: number; lastCost: number; vatExempt: boolean; isActive: boolean; qty: number; low: boolean; value: number }
+export interface InvMove { id: number; itemId: number; itemName: string; unit: string; kind: string; qty: number; unitCost: number; expiry: string | null; note: string | null; createdAt: string; employee: string | null }
+export const inventoryApi = {
+  suppliers: () => api.get<InvSupplier[]>('/inventory/suppliers').then((r) => r.data),
+  saveSupplier: (id: number | null, b: Partial<InvSupplier>) => (id ? api.put(`/inventory/suppliers/${id}`, b) : api.post('/inventory/suppliers', b)).then((r) => r.data),
+  removeSupplier: (id: number) => api.delete(`/inventory/suppliers/${id}`).then((r) => r.data),
+  items: () => api.get<InvItem[]>('/inventory/items').then((r) => r.data),
+  saveItem: (id: number | null, b: Partial<InvItem>) => (id ? api.put(`/inventory/items/${id}`, b) : api.post('/inventory/items', b)).then((r) => r.data),
+  removeItem: (id: number) => api.delete(`/inventory/items/${id}`).then((r) => r.data),
+  move: (b: { itemId: number; kind: 'receive' | 'waste' | 'count' | 'adjust'; qty: number; unitCost?: number; expiry?: string; note?: string }) => api.post('/inventory/moves', b).then((r) => r.data),
+  moves: (itemId?: number) => api.get<InvMove[]>('/inventory/moves', { params: itemId ? { itemId } : undefined }).then((r) => r.data),
 };
 export const coursesApi = {
   get: () => api.get<{ enabled: boolean; courses: CourseInfo[] }>('/settings/courses').then(r => r.data),

@@ -1023,6 +1023,21 @@ async function upgrades(conn: any) {
   if (!(await columnExists(conn, 'orders', 'line_discount_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN line_discount_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.line_discount_total added'); }
   // Tares (packages of items sold by weight): the weight of the package and its price; the order gets a minus line for it.
   // branches.tare_mode says how the minus line is worked out: 'price' = the price in the tares table, 'weight' = the package weight x the item's price per kg.
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_suppliers (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, name VARCHAR(80) NOT NULL, phone VARCHAR(30) NULL, email VARCHAR(120) NULL, contact VARCHAR(80) NULL,
+    pay_terms VARCHAR(40) NULL, delivery_days VARCHAR(40) NULL, notes VARCHAR(255) NULL, is_active BOOLEAN NOT NULL DEFAULT 1,
+    UNIQUE KEY uq_inv_sup (branch_id, name), FOREIGN KEY (branch_id) REFERENCES branches(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_items (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, name VARCHAR(80) NOT NULL, unit VARCHAR(10) NOT NULL DEFAULT 'unit', category VARCHAR(40) NULL, supplier_id INT NULL,
+    min_qty DECIMAL(12,3) NOT NULL DEFAULT 0, last_cost DECIMAL(10,2) NOT NULL DEFAULT 0, vat_exempt BOOLEAN NOT NULL DEFAULT 0, is_active BOOLEAN NOT NULL DEFAULT 1,
+    UNIQUE KEY uq_inv_item (branch_id, name), FOREIGN KEY (branch_id) REFERENCES branches(id), FOREIGN KEY (supplier_id) REFERENCES inv_suppliers(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS inv_moves (
+    id INT AUTO_INCREMENT PRIMARY KEY, branch_id INT NOT NULL, item_id INT NOT NULL, kind VARCHAR(10) NOT NULL, qty DECIMAL(12,3) NOT NULL, unit_cost DECIMAL(10,2) NOT NULL DEFAULT 0,
+    expiry DATE NULL, note VARCHAR(255) NULL, employee_id INT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    KEY ix_inv_moves_item (item_id), FOREIGN KEY (item_id) REFERENCES inv_items(id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS tares (
     id         INT AUTO_INCREMENT PRIMARY KEY,
     branch_id  INT NOT NULL,
