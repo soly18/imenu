@@ -366,6 +366,9 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
               <label className="text-xs text-gray-500">{t('customers.dateTo')}<TouchDateTime withTime={false} className={`${field} !w-auto block`} value={dTo} onChange={(v) => setDTo(v)} /></label>
               <button onClick={byDates} disabled={!dFrom && !dTo} className={`${btn} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100 disabled:opacity-40`}>{t('customers.pickByDates')}</button>
               <button onClick={() => setSel(new Set(rows.map((r) => r.id)))} className={`${btn} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100`}>{t('customers.selAll')}</button>
+              {([['thisMonth', 0], ['lastMonth', 1], ['last3', 3]] as const).map(([k, n]) => (
+                <button key={k} onClick={() => { const now = new Date(), a = k === 'last3' ? new Date(now.getFullYear(), now.getMonth() - 2, 1) : new Date(now.getFullYear(), now.getMonth() - n, 1), z = k === 'lastMonth' ? new Date(now.getFullYear(), now.getMonth(), 0) : now, f = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; setDFrom(f(a)); setDTo(f(z)); setSel(new Set(rows.filter((r) => dayOf(r.createdAt) >= f(a) && dayOf(r.createdAt) <= f(z)).map((r) => r.id))); }} className={`${btn} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100`}>{t(`customers.${k}`)}</button>
+              ))}
             </div>
             {sel.size > 0 && (
               <div className="flex flex-wrap items-center gap-2">
@@ -374,13 +377,12 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
                 <button onClick={() => setSel(new Set())} className={`${btn} text-gray-600 dark:text-gray-300`}>{t('customers.clearSel')}</button>
               </div>
             )}
-            {sel.size > 0 && (
-              <div className="flex flex-wrap gap-2">
-                <button disabled={busy} onClick={printSt} className={`${btn} bg-brand-500 text-white flex items-center gap-2 disabled:opacity-50`}><Printer className="w-5 h-5" />{t('customers.printStatement')}</button>
-                <button onClick={() => setDlg('send')} className={`${btn} bg-sky-600 text-white flex items-center gap-2`}><Send className="w-5 h-5" />{t('customers.sendStatement')}</button>
-                {c.docMode === 'delivery_note' && <button disabled={noteIds.length === 0} title={noteIds.length === 0 ? t('customers.noNotes') : t('customers.consolidatedHelp')} onClick={() => setDlg('settle')} className={`${btn} bg-green-600 text-white flex items-center gap-2 disabled:opacity-40`}><FileStack className="w-5 h-5" />{t('customers.consolidated')}</button>}
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <button disabled={busy} onClick={printSt} className={`${btn} bg-brand-500 text-white flex items-center gap-2 disabled:opacity-50`}><Printer className="w-5 h-5" />{t('customers.printStatement')}</button>
+              <button onClick={() => setDlg('send')} className={`${btn} bg-sky-600 text-white flex items-center gap-2`}><Send className="w-5 h-5" />{t('customers.sendStatement')}</button>
+              {sel.size > 0 && c.docMode === 'delivery_note' && <button disabled={noteIds.length === 0} title={noteIds.length === 0 ? t('customers.noNotes') : t('customers.consolidatedHelp')} onClick={() => setDlg('settle')} className={`${btn} bg-green-600 text-white flex items-center gap-2 disabled:opacity-40`}><FileStack className="w-5 h-5" />{t('customers.consolidated')}</button>}
+              <span className="text-sm text-gray-600 dark:text-gray-300">{sel.size > 0 ? t('customers.selectedN', { n: sel.size }) : t('customers.wholeStatement')}</span>
+            </div>
             <p className="text-xs text-gray-500">{t('customers.statementNote')}</p>
           </div>
         )}

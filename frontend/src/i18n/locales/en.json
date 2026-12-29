@@ -1074,7 +1074,11 @@
     "noPrinter": "No printer is set up",
     "sendFailed": "Sending failed",
     "statementNote": "The statement has the opening balance, the chosen rows and the closing balance",
-    "noNotes": "The chosen rows have no delivery notes that are not yet on an invoice"
+    "noNotes": "The chosen rows have no delivery notes that are not yet on an invoice",
+    "wholeStatement": "Whole statement",
+    "thisMonth": "This month",
+    "lastMonth": "Last month",
+    "last3": "Last 3 months"
   },
   "rounding": {
     "title": "Bill rounding",
