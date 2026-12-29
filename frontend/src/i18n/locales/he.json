@@ -1947,7 +1947,9 @@
     "allStatus": "כל השלבים",
     "returning": "לקוח חוזר",
     "returningInfo": "{{n}} הזמנות · האחרונה לפני {{d}} ימים · בדרך כלל ₪{{avg}}",
-    "favorites": "מזמין בדרך כלל"
+    "favorites": "מזמין בדרך כלל",
+    "openedAt": "נפתח",
+    "paidAt": "שולם"
   },
   "comp": {
     "title": "מתנה / פיצוי",

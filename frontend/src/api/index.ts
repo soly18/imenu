@@ -432,7 +432,7 @@ export type DeliveryStatus = 'new' | 'accepted' | 'ready' | 'out' | 'delivered' 
 export interface DeliveryInfo {
   orderId: number; orderNo: string; kind: 'delivery' | 'takeaway'; source: string; externalId: string | null; contactName: string | null; phone: string | null; address: string | null; city: string | null; floorNotes: string | null;
   zoneId: number | null; zoneName: string | null; fee: number; promisedAt: string | null; courierId: number | null; courierName: string | null; courierKind: 'own' | 'platform'; payMode: 'prepaid' | 'card_now' | 'at_door';
-  status: DeliveryStatus; createdAt: string; total: number; paid: number; orderStatus: string; unmapped: number; items: { q: number; n: string }[];
+  status: DeliveryStatus; createdAt: string; openedAt: string | null; paidAt: string | null; total: number; paid: number; orderStatus: string; unmapped: number; items: { q: number; n: string }[];
 }
 export interface DeliveryHistory { orderId: number; at: string; total: number; kind: 'delivery' | 'takeaway'; lines: { menuItemId: number; name: string; quantity: number; notes: string | null; choiceIds: number[] }[] }
 export interface DeliverySource { code: string; name: string; configured: boolean; enabled: boolean; autoAccept: boolean; keyTail: string | null }

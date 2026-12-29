@@ -42,6 +42,7 @@ export default function DeliveryPage() {
   const late = (d: DeliveryInfo) => !!d.promisedAt && !['delivered', 'cancelled'].includes(d.status) && new Date(d.promisedAt).getTime() < Date.now();
   const hhmm = (s: string | null) => s ? new Date(s).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : t('delivery.asap');
 
+  const stamp = (s: string | null) => s ? new Date(s).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   const card = (d: DeliveryInfo, row = false) => {
     const next = d.kind === 'takeaway' && d.status === 'ready' ? 'delivered' as DeliveryStatus : NEXT[d.status], open = d.orderStatus === 'open' || d.orderStatus === 'sent', due = Math.max(0, Math.round((d.total - d.paid) * 100) / 100);
     const needsCourier = d.status === 'ready' && d.kind === 'delivery' && d.courierKind === 'own' && (couriers.data ?? []).some((c) => c.isActive);
@@ -49,6 +50,7 @@ export default function DeliveryPage() {
       <div key={d.orderId} className={`relative rounded-2xl border-2 p-3 space-y-2 ${row ? 'md:flex md:flex-wrap md:items-center md:gap-x-5 md:gap-y-1 md:space-y-0' : ''} bg-white dark:bg-gray-800 ${late(d) ? 'border-red-400' : 'border-gray-200 dark:border-gray-700'}`}>
         {view !== 'columns' && <span className="inline-block text-xs font-bold px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-100">{t(`delivery.col.${d.status}`)}</span>}
         <div className="flex justify-between gap-3 font-bold text-gray-900 dark:text-gray-100"><span className="flex items-center gap-2"><SourceLogo code={d.source} size={30} /><span>{d.kind === 'delivery' ? '🛵' : '🥡'} #{d.orderNo}</span></span><span className={late(d) ? 'text-red-600' : ''}>{hhmm(d.promisedAt)}</span></div>
+        <div className="text-xs text-gray-500 dark:text-gray-400 flex flex-wrap gap-x-3" dir="ltr"><span>🕐 {t('delivery.openedAt', { defaultValue: 'Opened' })} {stamp(d.openedAt || d.createdAt)}</span>{d.paidAt && due <= 0 && <span>✓ {t('delivery.paidAt', { defaultValue: 'Paid' })} {stamp(d.paidAt)}</span>}</div>
         <div className="text-sm text-gray-700 dark:text-gray-200">{d.contactName || ''} {d.phone ? <span dir="ltr">· {d.phone}</span> : null}</div>
         {d.items.length > 0 && <div className="text-sm text-gray-800 dark:text-gray-100">{d.items.slice(0, 3).map((i, k) => <div key={k}>{i.q}× {i.n}</div>)}{d.items.length > 3 && <button type="button" className="text-brand-700 dark:text-brand-300 font-semibold" onClick={() => setMore(more === d.orderId ? null : d.orderId)}>{more === d.orderId ? '▲' : `… +${d.items.length - 3}`}</button>}{more === d.orderId && d.items.slice(3).map((i, k) => <div key={`m${k}`}>{i.q}× {i.n}</div>)}</div>}
         {d.unmapped > 0 && <div className="text-sm font-semibold text-amber-700 dark:text-amber-300">⚠ {t('delivery.unmappedWarn', { n: d.unmapped })}</div>}

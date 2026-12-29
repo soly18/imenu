@@ -1947,7 +1947,9 @@
     "allStatus": "All stages",
     "returning": "Returning customer",
     "returningInfo": "{{n}} orders · last one {{d}} days ago · usually ₪{{avg}}",
-    "favorites": "Usually orders"
+    "favorites": "Usually orders",
+    "openedAt": "Opened",
+    "paidAt": "Paid"
   },
   "comp": {
     "title": "Gift / compensation",

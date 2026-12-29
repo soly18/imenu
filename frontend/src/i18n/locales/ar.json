@@ -1947,7 +1947,9 @@
     "allStatus": "كل المراحل",
     "returning": "زبون عائد",
     "returningInfo": "{{n}} طلبات · آخر طلب قبل {{d}} أيام · عادة ₪{{avg}}",
-    "favorites": "يطلب عادة"
+    "favorites": "يطلب عادة",
+    "openedAt": "فُتح",
+    "paidAt": "دُفع"
   },
   "comp": {
     "title": "هدية / تعويض",

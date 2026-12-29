@@ -117,7 +117,8 @@ router.put('/orders/:id(\\d+)', authenticate, async (req: AuthRequest, res: Resp
 
 const SEL = `SELECT d.order_id AS orderId, COALESCE(CAST(o.seq AS CHAR), o.order_number) AS orderNo, d.kind, d.source, d.external_id AS externalId, d.contact_name AS contactName, d.phone, d.address, d.city, d.floor_notes AS floorNotes,
   d.zone_id AS zoneId, z.name AS zoneName, d.fee, d.promised_at AS promisedAt, d.courier_id AS courierId, c.name AS courierName, d.courier_kind AS courierKind, d.pay_mode AS payMode, d.status, d.created_at AS createdAt,
-  o.total, o.status AS orderStatus,
+  o.total, o.status AS orderStatus, o.opened_at AS openedAt,
+  (SELECT MAX(p.processed_at) FROM payments p WHERE p.order_id = o.id) AS paidAt,
   (SELECT COALESCE(SUM(p.amount + p.tip), 0) FROM payments p WHERE p.order_id = o.id) AS paid,
   (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id AND oi.is_voided = 0 AND oi.menu_item_id IS NULL AND oi.name_primary LIKE '⚠%') AS unmapped
   FROM order_delivery d JOIN orders o ON o.id = d.order_id LEFT JOIN delivery_zones z ON z.id = d.zone_id LEFT JOIN couriers c ON c.id = d.courier_id`;
@@ -125,7 +126,7 @@ const dto = (r: any) => ({ ...r, fee: Number(r.fee), total: Number(r.total), pai
 
 // the board: everything not finished + what was finished today
 router.get('/board', authenticate, async (req: AuthRequest, res: Response) => {
-  const [rows]: any = await pool.execute(`${SEL} WHERE d.branch_id = ? AND (d.status NOT IN ('delivered','cancelled') OR d.created_at > NOW() - INTERVAL 18 HOUR) ORDER BY COALESCE(d.promised_at, d.created_at)`, [req.user!.branchId]);
+  const [rows]: any = await pool.execute(`${SEL} WHERE d.branch_id = ? AND (d.status NOT IN ('delivered','cancelled') OR d.created_at > NOW() - INTERVAL 18 HOUR) ORDER BY d.created_at DESC, d.order_id DESC`, [req.user!.branchId]);
   const ids = rows.map((r: any) => r.orderId);
   const by = new Map<number, { q: number; n: string }[]>();
   if (ids.length) {
