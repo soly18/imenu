@@ -4,6 +4,7 @@ import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { newAgentToken, runAgentJob } from '../services/cardAgent';
+import { shvaCancel } from '../services/shvaWeb';
 import { slipLink, sanitizeSlip, newSlipToken, loadSlip, printSlip, slipHtml, slipText, Copy } from '../services/cardSlip';
 import { resolvePrinter, langOf } from '../services/documents';
 import { loadSettings, sendMessage, normalizePhone, Channel } from '../services/messaging';
@@ -112,7 +113,7 @@ router.delete('/saved/:id(\\d+)', authenticate, MGR, async (req: AuthRequest, re
 
 // ── Charging ─────────────────────────────────────────────────────────────
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-const dtoCp = (c: any) => ({ id: c.id, hasSlip: c.status === 'approved', status: c.status, approved: c.status === 'approved', amount: Number(c.amount), authCode: c.auth_code, last4: c.last4, brand: c.brand, installments: c.installments, message: c.message, isTest: !!c.is_test });
+const dtoCp = (c: any) => ({ id: c.id, hasSlip: c.status === 'approved', status: c.status, approved: c.status === 'approved', unknown: c.status === 'unknown', canCancel: c.status === 'approved' && !c.payment_id && c.provider === 'shva_web', amount: Number(c.amount), authCode: c.auth_code, last4: c.last4, brand: c.brand, installments: c.installments, message: c.message, isTest: !!c.is_test });
 
 // POST /api/card-terminals/charge { terminalId, orderId, amount, tip?, installments? } — the terminal asks the customer for the card; waits for the answer.
 router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => {
@@ -136,6 +137,9 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
   // and a charge still running on a terminal blocks a second one.
   const [[done]]: any = await pool.execute("SELECT * FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'approved' AND payment_id IS NULL AND amount = ? AND created_at > NOW() - INTERVAL 30 MINUTE ORDER BY id DESC LIMIT 1", [ord.id, branchId, amount]);
   if (done) return res.json(dtoCp(done));
+  // a charge of this order whose answer never arrived may have gone through: no blind second charge until a manager has checked with Shva
+  const [unk]: any = await pool.execute("SELECT id FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'unknown' AND created_at > NOW() - INTERVAL 180 MINUTE", [ord.id, branchId]);
+  if (unk.length) return res.status(409).json({ code: 'UNKNOWN_PENDING', id: unk[0].id, canResolve: ['admin', 'manager'].includes(req.user!.role) });
   const [[busy]]: any = await pool.execute("SELECT id FROM card_payments WHERE order_id = ? AND branch_id = ? AND status = 'pending' AND created_at > NOW() - INTERVAL 3 MINUTE LIMIT 1", [ord.id, branchId]);
   if (busy) return res.status(409).json({ code: 'CHARGE_IN_PROGRESS', message: 'A card charge for this order is still running on the terminal' });
   const [ins]: any = await pool.execute('INSERT INTO card_payments (branch_id, order_id, terminal_id, provider, status, amount, installments, keyed, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [branchId, ord.id, row.id, p.key, 'pending', amount, inst, isKeyed ? 1 : 0, req.user!.employeeId]);
@@ -152,9 +156,9 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
       if (!saved || !p.tokenCharge) throw Object.assign(new Error('This saved card cannot be used on this terminal'), { code: 'NOT_ALLOWED' });
     }
     const savePhone = phoneKey(keyed?.phone || b.savePhone), wantSave = !!keyed && b.saveCard === true && !!p.tokenCharge && savePhone.length >= 7;
-    const out = await (saved ? p.tokenCharge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, token: saved.token, terminalRowId: row.id, branchId, cardPaymentId: id })
-      : keyed ? p.keyedCharge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, keyed, saveToken: wantSave, terminalRowId: row.id, branchId, cardPaymentId: id })
-      : p.charge!({ amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, terminalRowId: row.id, branchId, cardPaymentId: id }));
+    const out = await (saved ? p.tokenCharge!({ lang: String(b.lang || ''), amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, token: saved.token, terminalRowId: row.id, branchId, cardPaymentId: id })
+      : keyed ? p.keyedCharge!({ lang: String(b.lang || ''), amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, keyed, saveToken: wantSave, terminalRowId: row.id, branchId, cardPaymentId: id })
+      : p.charge!({ lang: String(b.lang || ''), amount, currency: 'ILS', orderId: ord.id, installments: inst, cfg, terminalRowId: row.id, branchId, cardPaymentId: id }));
     keyed = null;
     if (saved) { if (!out.last4) out.last4 = saved.last4; if (!out.brand) out.brand = saved.brand || undefined; if (out.approved) await pool.execute('UPDATE customer_cards SET last_used_at = NOW() WHERE id = ?', [saved.id]); }
     if (wantSave && out.approved && out.token && /^\d{4}$/.test(out.last4 || '')) {      // the customer agreed: only the token, the last 4 and the brand are kept
@@ -168,12 +172,34 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
     // the terminal is set to print the slip by itself: it is printed with the invoice when the order is paid (invoice, customer slip, cut, business slip), see printDocument
     if (out.approved && ['customer', 'both'].includes(String(cfg.autoSlip))) await pool.execute('UPDATE card_payments SET auto_slip = ? WHERE id = ?', [String(cfg.autoSlip), id]);
   } catch (e: any) {
-    await pool.execute("UPDATE card_payments SET status = 'error', message = ? WHERE id = ?", [String(e?.message || e).slice(0, 250), id]);
+    const lost = e?.code === 'UNKNOWN_RESULT';
+    await pool.execute('UPDATE card_payments SET status = ?, message = ? WHERE id = ?', [lost ? 'unknown' : 'error', String(e?.message || e).slice(0, 250), id]);
+    if (lost) console.error(`card payment ${id} (order ${ord.id}): no answer from the acquirer, the result is UNKNOWN`);
     const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [id]);
     return res.status(['NOT_INTEGRATED', 'NOT_ALLOWED'].includes(e?.code) ? 409 : e?.code === 'BAD_CARD' ? 400 : 502).json({ code: e?.code || 'TERMINAL_ERROR', ...dtoCp(cp) });
   }
   const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [id]);
   res.json(dtoCp(cp));
+});
+
+// POST /api/card-terminals/payments/:id/cancel — cancel an approved Shva charge that is not part of a paid order yet (reversal: the customer's card is released and nothing is deposited)
+router.post('/payments/:id(\\d+)/cancel', authenticate, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId;
+  const [[cp]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ? AND branch_id = ?', [Number(req.params.id), branchId]);
+  if (!cp) return res.status(404).json({ code: 'NOT_FOUND' });
+  if (cp.status === 'cancelled') return res.json({ success: true, ...dtoCp(cp) });
+  if (cp.status !== 'approved') return res.status(409).json({ code: 'NOT_APPROVED', ...dtoCp(cp) });
+  if (cp.payment_id) return res.status(409).json({ ...dtoCp(cp), code: 'ATTACHED', message: 'This charge is already part of a paid order: it needs a refund' });
+  if (cp.provider !== 'shva_web') return res.status(409).json({ ...dtoCp(cp), code: 'NOT_SUPPORTED', message: 'This kind of charge is cancelled on the terminal itself' });
+  const r = await shvaCancel(cp.id, String(req.body?.lang || ''));
+  if (r.ok) await pool.execute("UPDATE card_payments SET status = 'cancelled', message = ?, auto_slip = NULL WHERE id = ?", [`Cancelled (employee ${req.user!.employeeId})`, cp.id]);
+  const [[after]]: any = await pool.execute('SELECT * FROM card_payments WHERE id = ?', [cp.id]);
+  return res.status(r.ok ? 200 : r.code === 'ALREADY_DEPOSITED' ? 409 : 502).json({ ...dtoCp(after), success: r.ok, code: r.code, message: r.message });
+});
+// POST /api/card-terminals/payments/:id/resolve — a manager checked with Shva and nothing was charged: the order may be charged again
+router.post('/payments/:id(\\d+)/resolve', authenticate, MGR, async (req: AuthRequest, res: Response) => {
+  const [r]: any = await pool.execute("UPDATE card_payments SET status = 'cancelled', message = ? WHERE id = ? AND branch_id = ? AND status = 'unknown'", [`A manager checked: nothing was charged (employee ${req.user!.employeeId})`, Number(req.params.id), req.user!.branchId]);
+  res.json({ success: r.affectedRows > 0 });
 });
 
 // ── The credit slip of an approved card payment: print it (customer / merchant / both) or send it by SMS / WhatsApp ──

@@ -1860,7 +1860,15 @@
     "savedAsk": "Ask the customer: is the card the one ending in…",
     "savedYes": "Yes — charge",
     "savedNo": "No — another card",
-    "saveForNext": "Save the card for the next order (the customer agrees). Only a token is kept, never the number."
+    "saveForNext": "Save the card for the next order (the customer agrees). Only a token is kept, never the number.",
+    "unknownTitle": "⚠️ Result unknown — do NOT charge again",
+    "unknownBody": "The answer from the credit company did not arrive, so the card may already have been charged. Ask a manager to check at Shva. If the customer was charged, enter the approval by hand. Only if nothing was charged, a manager can allow a new charge.",
+    "cancelCharge": "Cancel this charge",
+    "cancelAsk": "Cancel this charge? The customer's card will be released.",
+    "cancelled": "Charge cancelled",
+    "notCharged": "A manager checked: nothing was charged — allow a new charge",
+    "notChargedAsk": "Confirm: the manager checked at Shva and the customer was NOT charged?",
+    "notChargedDone": "Allowed — you can charge again"
   },
   "delivery": {
     "title": "Take-away / delivery",

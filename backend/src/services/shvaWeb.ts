@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { pool } from '../db/connection';
 import type { ChargeReq, ChargeRes } from './cardTerminals';
+import { explainShva, unknownText } from './shvaMessages';
 
 /**
  * Shva "Ashrait EMV" over the internet (the WEB service, EMVRequest.asmx): card typed by phone / for delivery orders.
@@ -21,6 +22,8 @@ const cleanDigits = (s: any, max = 30) => String(s ?? '').replace(/\D/g, '').sli
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const unesc = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 /** the text between <name>…</name> (case-insensitive, any namespace prefix) */
+/** a numeric result: NaN when the tag is missing or empty (never 0, so a SOAP fault or a half answer can not look like success) */
+const numTag = (xml: string, name: string): number => { const t = tag(xml, name).trim(); return t === '' ? NaN : Number(t); };
 const tag = (xml: string, name: string): string => { const m = new RegExp(`<(?:\\w+:)?${name}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:\\w+:)?${name}>`, 'i').exec(xml); return m ? m[1] : ''; };
 
 function urlOf(cfg: Record<string, any>) {
@@ -44,21 +47,24 @@ function httpsCall(cfg: Record<string, any>, url: string, method: 'GET' | 'POST'
       catch { return reject(Object.assign(new Error('The Shva certificate file cannot be read on the server'), { code: 'BAD_CONFIG' })); }
     }
     T(`--> ${method} ${url}`); if (trace) { for (const [k, v] of Object.entries(headers)) T(`    ${k}: ${v}`); if (body) T(`    BODY: ${mask(body)}`); }
+    let connected = false;                                                      // true once the TLS connection to Shva stood: a failure after this point leaves the result of a charge unknown
     const req = https.request(opts, (res) => {
       T(`<-- HTTP ${res.statusCode} ${res.statusMessage || ''}`); if (trace) { for (const [k, v] of Object.entries(res.headers)) T(`    ${k}: ${v}`); }
       const chunks: Buffer[] = []; res.on('data', (c) => chunks.push(c));
+      res.on('error', (e: any) => { e.afterConnect = true; reject(e); }); res.on('aborted', () => reject(Object.assign(new Error('The answer was cut off'), { code: 'ECONNRESET', afterConnect: true })));
       res.on('end', () => { const text = Buffer.concat(chunks).toString('utf8'); if (trace) T(`    BODY: ${mask(text).slice(0, 6000)}`); resolve({ status: res.statusCode || 0, text }); });
     });
-    req.on('socket', (sock: any) => sock.on('secureConnect', () => {
+    req.on('socket', (sock: any) => { if (!sock.connecting && !sock.pending) connected = true; sock.on('secureConnect', () => {
+      connected = true;
       try {
         const mine = sock.getCertificate?.() || {}, theirs = sock.getPeerCertificate?.() || {};
         T(`    TLS ${sock.getProtocol?.()} ${sock.getCipher?.()?.name || ''}; from ${sock.localAddress} to ${sock.remoteAddress}:${sock.remotePort}`);
         T(`    our client certificate: ${mine.subject ? `CN=${mine.subject.CN} serial=${mine.serialNumber} valid ${mine.valid_from} → ${mine.valid_to}` : 'NONE SENT'}`);
         T(`    Shva server certificate: CN=${theirs.subject?.CN || '?'} issuer=${theirs.issuer?.CN || '?'} valid to ${theirs.valid_to || '?'}`);
       } catch { /* informational only */ }
-    }));
+    }); });
     req.on('timeout', () => { T('    TIMEOUT'); req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })); });
-    req.on('error', (e: any) => { T(`    ERROR ${e?.code || ''} ${e?.message || ''}`); reject(e); });    // e never contains the request body
+    req.on('error', (e: any) => { T(`    ERROR ${e?.code || ''} ${e?.message || ''}`); e.afterConnect = connected; reject(e); });    // e never contains the request body
     if (body) req.write(body);
     req.end();
   });
@@ -84,12 +90,17 @@ async function soap(cfg: Record<string, any>, method: string, params: [string, s
   const body = `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${method} xmlns="${ns}">`
     + params.map(([k, v]) => `<${k}>${esc(v)}</${k}>`).join('') + `</${method}></soap:Body></soap:Envelope>`;
   let r;
+  const money = method === 'AshGenXML';                                          // a charge or a reversal: if the answer is lost we cannot know what happened
   try { r = await httpsCall(cfg, url, 'POST', { 'content-type': 'text/xml; charset=utf-8', SOAPAction: `"${ns}${ns.endsWith('/') ? '' : '/'}${method}"`, 'content-length': String(Buffer.byteLength(body)) }, body, ms); }
   catch (e: any) {
     if (e?.code === 'BAD_CONFIG') throw e;
-    throw Object.assign(new Error(e?.code === 'ETIMEDOUT' ? 'UNKNOWN RESULT — no answer from Shva. Check with Shva before charging again' : 'Cannot reach Shva'), { code: 'TERMINAL_ERROR' });
+    if (money && e?.afterConnect) throw Object.assign(new Error('UNKNOWN RESULT — no answer from Shva'), { code: 'UNKNOWN_RESULT' });
+    throw Object.assign(new Error(e?.code === 'ETIMEDOUT' ? 'No answer from Shva. Check the connection and try again' : 'Cannot reach Shva'), { code: 'TERMINAL_ERROR' });
   }
-  if (r.status >= 400 && !/<(?:\w+:)?Envelope/i.test(r.text)) throw Object.assign(new Error(`Shva answered HTTP ${r.status}`), { code: 'TERMINAL_ERROR' });
+  if (r.status >= 400 && !/<(?:\w+:)?Envelope/i.test(r.text)) {
+    if (money && [502, 503, 504].includes(r.status)) throw Object.assign(new Error(`UNKNOWN RESULT — Shva gateway answered HTTP ${r.status}`), { code: 'UNKNOWN_RESULT' });
+    throw Object.assign(new Error(`Shva answered HTTP ${r.status}`), { code: 'TERMINAL_ERROR' });
+  }
   return r.text;
 }
 
@@ -118,26 +129,66 @@ export async function shvaKeyedCharge(r: ChargeReq): Promise<ChargeRes> {
     ['Amount', String(agorot)], ['Currency', '376'], ['CreditTerms', n > 1 ? '8' : '1']];
   const cvv = cleanDigits(k.cvv, 4), id = cleanDigits(k.holderId, 9), ph = cleanDigits(k.phone, 15);
   if (cvv) f.push(['Cvv2', cvv]);
+  const eci = cleanDigits(cfg.eci, 2); if (eci) f.push(['Eci', eci]);      // only for terminals Shva set up as e-commerce (answer 385 without it)
   if (id) f.push(['Id', id.padStart(9, '0')]);
   if (ph) f.push(['Cellular', ph]);
   if (n > 1) { const other = Math.floor(agorot / n), first = agorot - (n - 1) * other; f.push(['FirstPayment', String(first)], ['NotFirstPayment', String(other)], ['NoPayments', String(n - 1)]); }
   const input = `<Request>${f.map(([a, b]) => `<${a}>${esc(b)}</${a}>`).join('')}</Request>`;
   const resp = await soap(cfg, 'AshGenXML', [...creds(cfg), ['Input', input]], Math.max(30, Number(cfg.timeout) || 60) * 1000);
-  const code = Number(tag(resp, 'AshGenXMLResult'));
+  const code = numTag(resp, 'AshGenXMLResult');
   const out = unesc(tag(resp, 'Output'));
-  if (!out) throw Object.assign(new Error(`Shva gave no answer (code ${isNaN(code) ? '?' : code})`), { code: 'TERMINAL_ERROR' });
-  const status = Number(tag(out, 'ashStatus')), des = unesc(tag(out, 'ashStatusDes')).trim();
+  if (code === 280) throw Object.assign(new Error('UNKNOWN RESULT — Shva timed out (280)'), { code: 'UNKNOWN_RESULT' });            // Shva itself waited too long: the charge may or may not have gone through
+  if (!out) throw Object.assign(new Error(isNaN(code) ? explainShva(255, '', r.lang) : explainShva(code, '', r.lang)), { code: 'TERMINAL_ERROR' });
+  const status = numTag(out, 'ashStatus'), des = unesc(tag(out, 'ashStatusDes')).trim();
   const ok = code === 0 && status === 0;
   const last4 = cleanDigits(tag(out, 'pan')).slice(-4) || pan.slice(-4);
   const tran = tag(out, 'tranRecord').trim();
-  let message = ok ? 'Approved' : (des || `Declined (${status || code})`);
+  let message = ok ? 'Approved' : explainShva(isNaN(status) ? code : (status || code), des, r.lang);
   if (ok && tran) {
-    try { await pool.execute('INSERT INTO shva_trans (branch_id, terminal_id, card_payment_id, tran_enc) VALUES (?, ?, ?, ?)', [r.branchId ?? null, r.terminalRowId ?? null, r.cardPaymentId ?? null, seal(tran)]); }
+    try {
+      await pool.execute('INSERT INTO shva_trans (branch_id, terminal_id, card_payment_id, tran_enc, uid, rrn, auth_manpik, auth_code_manpik, amount_agorot, credit_terms, tran_type) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        [r.branchId ?? null, r.terminalRowId ?? null, r.cardPaymentId ?? null, seal(tran), tag(out, 'uid').trim().slice(0, 40) || null, tag(out, 'rrn').trim().slice(0, 30) || null, tag(out, 'authManpikNo').trim().slice(0, 12) || null,
+          tag(out, 'authCodeManpik').trim().slice(0, 4) || null, agorot, n > 1 ? '8' : '1', '01']);
+    }
     catch { console.error('shva: the deposit record of an approved charge could not be saved (card payment', r.cardPaymentId, ')'); message = 'Approved — but the deposit record was not saved: tell a manager'; }
-  }
+  } else if (ok) { console.error('shva: approved charge without a TranRecord (card payment', r.cardPaymentId, ')'); message = 'Approved — but Shva sent no deposit record: tell a manager'; }
   return { approved: ok, txnId: tag(out, 'uid') || undefined, authCode: tag(out, 'authManpikNo').trim() || tag(out, 'authSolekNo').trim() || undefined, last4: /^\d{4}$/.test(last4) ? last4 : undefined,
     brand: unesc(tag(out, 'cardName')).trim() || undefined, installments: n, message,
     slip: ok ? { extra: { Terminal: tag(out, 'terminalName').trim(), Reference: tag(out, 'rrn').trim(), Voucher: tag(out, 'termSeq').trim() } } : undefined };
+}
+
+/**
+ * Cancel an approved charge that was not deposited yet: Shva's "initiated reversal" message (Mti 420, guide 7.14) releases the hold on the
+ * customer's card, and the sale record is never sent in the nightly deposit. It is first put on HOLD, so the deposit can not take it
+ * while the reversal is running or if it fails (a manager can then try again).
+ */
+export async function shvaCancel(cardPaymentId: number, language?: string): Promise<{ ok: boolean; message: string; code?: string }> {
+  const [[t]]: any = await pool.execute('SELECT * FROM shva_trans WHERE card_payment_id = ? ORDER BY id DESC LIMIT 1', [cardPaymentId]);
+  if (!t) return { ok: false, code: 'NO_RECORD', message: 'There is no Shva record for this charge' };
+  if (t.status === 'cancelled') return { ok: true, message: 'Already cancelled' };
+  if (t.status === 'sent') return { ok: false, code: 'ALREADY_DEPOSITED', message: 'This charge was already deposited at Shva. It can only be refunded, not cancelled' };
+  if (t.status === 'bad') return { ok: false, code: 'NO_RECORD', message: 'Shva refused this record at the deposit' };
+  const [[term]]: any = await pool.execute('SELECT config FROM card_terminals WHERE id = ?', [t.terminal_id]);
+  let cfg: Record<string, any> = {}; try { cfg = typeof term?.config === 'string' ? JSON.parse(term.config || '{}') : (term?.config || {}); } catch { /* empty */ }
+  needCreds(cfg);
+  await pool.execute("UPDATE shva_trans SET status = 'hold' WHERE id = ? AND status IN ('pending','hold')", [t.id]);
+  const amount = String(t.amount_agorot ?? '');
+  if (!/^\d+$/.test(amount) || !t.uid) return { ok: false, code: 'NO_RECORD', message: 'The original approval data of this charge is missing: ask Shva to cancel it' };
+  const f: [string, string][] = [['TermNo', cleanDigits(cfg.termNo || '001', 3).padStart(3, '0')], ['Mti', '420'], ['CreditTerms', String(t.credit_terms || '1')], ['TranType', String(t.tran_type || '01')],
+    ['Amount', amount], ['Currency', '376'], ['PanEntryMode', '50'], ['OriginalUid', String(t.uid)], ['OriginalAmount', amount]];
+  if (t.rrn) f.push(['RRN', String(t.rrn)]);
+  if (t.auth_manpik) f.push(['OriginalAuthNum', String(t.auth_manpik)]);
+  if (t.auth_code_manpik) f.push(['OriginalAuthorizationCodeManpik', String(t.auth_code_manpik)]);
+  const input = `<Request>${f.map(([a, b]) => `<${a}>${esc(b)}</${a}>`).join('')}</Request>`;
+  let resp: string;
+  try { resp = await soap(cfg, 'AshGenXML', [...creds(cfg), ['Input', input]], Math.max(30, Number(cfg.timeout) || 60) * 1000); }
+  catch (e: any) { return { ok: false, code: e?.code === 'UNKNOWN_RESULT' ? 'UNKNOWN_RESULT' : 'TERMINAL_ERROR', message: e?.code === 'UNKNOWN_RESULT' ? unknownText(language) : String(e?.message || e) }; }
+  const code = numTag(resp, 'AshGenXMLResult'), out = unesc(tag(resp, 'Output')), status = numTag(out, 'ashStatus');
+  if (code === 0 && (status === 0 || status === 777)) {
+    await pool.execute("UPDATE shva_trans SET status = 'cancelled', tran_enc = '' WHERE id = ?", [t.id]);
+    return { ok: true, message: 'Cancelled at Shva' };
+  }
+  return { ok: false, code: 'REFUSED', message: explainShva(isNaN(status) ? code : (status || code), unesc(tag(out, 'ashStatusDes')).trim(), language) };
 }
 
 /** Does Shva accept the merchant number / user / password? (asks for the terminal's own data: nothing is charged) */
@@ -145,7 +196,7 @@ export async function shvaTest(cfg: Record<string, any>): Promise<{ ok: boolean;
   try {
     needCreds(cfg);
     const resp = await soap(cfg, 'GetTerminalData', [...creds(cfg)], 30000);
-    const code = Number(tag(resp, 'GetTerminalDataResult')), xml = unesc(tag(resp, 'TermDataXML'));
+    const code = numTag(resp, 'GetTerminalDataResult'), xml = unesc(tag(resp, 'TermDataXML'));
     if (code === 0) return { ok: true, message: `Shva accepted the terminal${tag(xml, 'TerminalName') ? ': ' + tag(xml, 'TerminalName') : ''} (${cfg.environment === 'production' ? 'production' : 'TEST environment'})` };
     return { ok: false, message: `Shva refused (code ${isNaN(code) ? '?' : code}). Check the merchant number, user name and password (a first password must be changed with Shva's ChangePassword)` };
   } catch (e: any) { return { ok: false, message: String(e?.message || e) }; }
@@ -155,11 +206,12 @@ export async function shvaTest(cfg: Record<string, any>): Promise<{ ok: boolean;
 export async function shvaChangePassword(cfg: Record<string, any>, newPassword: string): Promise<{ ok: boolean; message: string }> {
   try {
     needCreds(cfg);
-    if (!/^[A-Za-z0-9!@#$*^]{8,16}$/.test(newPassword) || !/\d/.test(newPassword) || !/[A-Za-z!@#$*^]/.test(newPassword))
-      return { ok: false, message: 'The new password: 8-16 characters, digits mixed with letters and/or ! @ # $ * ^ (nothing else)' };
+    // the rules of Shva's guide (section 4.2.7): digits mixed with letters/symbols, the only symbols allowed are ! @ ^ * $ #. No length rule is documented, so Shva decides on length
+    if (!/^[A-Za-z0-9!@#$*^]{2,30}$/.test(newPassword) || !/\d/.test(newPassword) || !/[A-Za-z!@#$*^]/.test(newPassword))
+      return { ok: false, message: 'The new password: digits mixed with letters and/or ! @ # $ * ^ (no other characters, no spaces)' };
     if (newPassword === String(cfg.password)) return { ok: false, message: 'The new password must be different from the current one' };
     const resp = await soap(cfg, 'ChangePassword', [['MerchantNumber', cleanDigits(cfg.merchantNumber, 10).padStart(10, '0')], ['UserName', String(cfg.userName)], ['Password', String(cfg.password)], ['NewPassword', newPassword]], 30000);
-    const code = Number(tag(resp, 'ChangePasswordResult'));
+    const code = numTag(resp, 'ChangePasswordResult');
     if (code === 0) return { ok: true, message: 'Password changed at Shva' };
     return { ok: false, message: code === 255 ? 'Shva general fault (code 255) — the terminal/user is probably not activated yet on Shva. Contact Shva support.' : `Shva refused the change (code ${isNaN(code) ? '?' : code}). Check the user name and the current password` };
   } catch (e: any) { return { ok: false, message: String(e?.message || e) }; }
@@ -207,7 +259,7 @@ export async function shvaDeposit(terminalId: number): Promise<{ ok: boolean; se
     let resp: string;
     try { resp = await soap(cfg, 'TransEMVEx', [...creds(cfg), ['DATA', data], ['UniqueValue', `imenu${terminalId}x${chunk[0].id}`]], 180000); }
     catch (e: any) { return { ok: false, sent, bad, message: String(e?.message || e) }; }
-    const code = Number(tag(resp, 'TransEMVExResult')), ref = tag(resp, 'RefNumber').trim(), badTrans = unesc(tag(resp, 'BadTrans')).trim();
+    const code = numTag(resp, 'TransEMVExResult'), ref = tag(resp, 'RefNumber').trim(), badTrans = unesc(tag(resp, 'BadTrans')).trim();
     if ((code === 0 || code === 262) && ref) {
       const badSet = new Set(badTrans ? badTrans.split(';').filter(Boolean) : []);
       for (let j = 0; j < chunk.length; j++) {

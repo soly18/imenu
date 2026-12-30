@@ -12,7 +12,8 @@
     "apply-template": "ts-node src/db/apply-template.ts",
     "demo-setup": "ts-node src/db/demo-setup.ts",
     "create-business": "ts-node src/db/create-business.ts",
-    "import-woo-menu": "ts-node src/db/import-woo-menu.ts"
+    "import-woo-menu": "ts-node src/db/import-woo-menu.ts",
+    "shva-check": "ts-node scripts/shva-contract-check.ts"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

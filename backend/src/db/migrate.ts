@@ -729,6 +729,15 @@ async function upgrades(conn: any) {
   for (const [col, def] of [['slip', 'MEDIUMTEXT NULL'], ['slip_token', 'CHAR(32) NULL'], ['auto_slip', 'VARCHAR(10) NULL'], ['keyed', 'TINYINT(1) NOT NULL DEFAULT 0']] as [string, string][]) {
     if (!(await columnExists(conn, 'card_payments', col))) { await conn.execute(`ALTER TABLE card_payments ADD COLUMN ${col} ${def}`); console.log(`  ↑ card_payments.${col} added`); }
   }
+  // a charge whose answer never arrived is 'unknown' (the card may have been charged): it blocks a blind second try
+  { const [r]: any = await conn.execute("SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'card_payments' AND COLUMN_NAME = 'status'");
+    if (r[0] && !String(r[0].t).includes("'unknown'")) { await conn.execute("ALTER TABLE card_payments MODIFY COLUMN status ENUM('pending','approved','declined','cancelled','error','unknown') NOT NULL DEFAULT 'pending'"); console.log("  ↑ card_payments.status: unknown added"); } }
+  // Shva: what a reversal (cancel before the nightly deposit) needs from the original approval, and the two new states
+  { const [r]: any = await conn.execute("SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'shva_trans' AND COLUMN_NAME = 'status'");
+    if (r[0] && !String(r[0].t).includes("'hold'")) { await conn.execute("ALTER TABLE shva_trans MODIFY COLUMN status ENUM('pending','sent','bad','hold','cancelled') NOT NULL DEFAULT 'pending'"); console.log("  ↑ shva_trans.status: hold, cancelled added"); } }
+  for (const [col, def] of [['uid', 'VARCHAR(40) NULL'], ['rrn', 'VARCHAR(30) NULL'], ['auth_manpik', 'VARCHAR(12) NULL'], ['auth_code_manpik', 'VARCHAR(4) NULL'], ['amount_agorot', 'INT NULL'], ['credit_terms', 'VARCHAR(2) NULL'], ['tran_type', 'VARCHAR(2) NULL']] as [string, string][]) {
+    if (!(await columnExists(conn, 'shva_trans', col))) { await conn.execute(`ALTER TABLE shva_trans ADD COLUMN ${col} ${def}`); console.log(`  ↑ shva_trans.${col} added`); }
+  }
   await conn.execute(`CREATE TABLE IF NOT EXISTS ai_settings (
     branch_id INT NOT NULL PRIMARY KEY,
     is_on     TINYINT(1) NOT NULL DEFAULT 1,

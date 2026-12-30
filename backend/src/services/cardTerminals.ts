@@ -12,7 +12,7 @@ import { shvaKeyedCharge, shvaTest } from './shvaWeb';
  * No provider ever returns or stores a full card number, expiry or CVV — only last4, brand and the approval.
  */
 export interface Field { key: string; label: string; type: 'text' | 'number' | 'password' | 'select' | 'bool'; secret?: boolean; options?: string[]; default?: string | number | boolean; help?: string }
-export interface ChargeReq { amount: number; currency: string; orderId: number; installments: number; cfg: Record<string, any>; keyed?: KeyedCard; saveToken?: boolean; token?: string; terminalRowId?: number; branchId?: number; cardPaymentId?: number }
+export interface ChargeReq { lang?: string; amount: number; currency: string; orderId: number; installments: number; cfg: Record<string, any>; keyed?: KeyedCard; saveToken?: boolean; token?: string; terminalRowId?: number; branchId?: number; cardPaymentId?: number }
 /** Card typed by hand (phone / delivery orders). Lives only in memory for the one request: never stored, never logged, never returned. */
 export interface KeyedCard { cardNumber: string; expMMYY: string; cvv?: string; holderId?: string; customerName?: string; phone?: string }
 export interface ChargeRes { token?: string; approved: boolean; txnId?: string; authCode?: string; last4?: string; brand?: string; installments?: number; message?: string; isTest?: boolean; slip?: any }
@@ -47,6 +47,12 @@ const NET_COMMON: Field[] = [
 ];
 const netTest = async (cfg: Record<string, any>) => tcpCheck(String(cfg.host || ''), Number(cfg.port));
 /** Checks a hand-typed card before anything is sent anywhere. Never returns or logs the digits. */
+/** Israeli ID number check digit (9 digits, shorter numbers are padded with zeros) */
+export function idOk(raw: string): boolean {
+  const id = raw.padStart(9, '0'); if (!/^\d{9}$/.test(id) || /^0+$/.test(id)) return false;
+  let sum = 0; for (let i = 0; i < 9; i++) { let d = Number(id[i]) * (i % 2 === 0 ? 1 : 2); if (d > 9) d -= 9; sum += d; }
+  return sum % 10 === 0;
+}
 export function checkKeyed(k: KeyedCard | null | undefined): void {
   const bad = (m: string) => Object.assign(new Error(m), { code: 'BAD_CARD' });
   if (!k) throw bad('No card details');
@@ -56,6 +62,8 @@ export function checkKeyed(k: KeyedCard | null | undefined): void {
   const now = new Date(), yy = now.getFullYear() % 100, mm = now.getMonth() + 1, ey = Number(exp.slice(2)), em = Number(exp.slice(0, 2));
   if (ey < yy || (ey === yy && em < mm) || ey > yy + 20) throw bad('The card has expired');
   if (cvv.length < 3 || cvv.length > 4) throw bad('The 3-digit security code (CVV) is required');
+  const id = String(k.holderId || '').replace(/\D/g, '');
+  if (id && (id.length > 9 || !idOk(id))) throw bad('The ID number is not valid (check the digits)');
 }
 
 const notYet = (name: string) => async (): Promise<ChargeRes> => { throw Object.assign(new Error(`${name}: the connection to this terminal is not added yet`), { code: 'NOT_INTEGRATED' }); };
@@ -181,6 +189,7 @@ export const PROVIDERS: Provider[] = [
       { key: 'clientCertFile', label: 'Certificate file on the server (.pfx) — only for access = certificate', type: 'text' }, { key: 'clientCertPass', label: 'Certificate password', type: 'password', secret: true },
       { key: 'baseUrl', label: 'Special address (leave empty)', type: 'text' },
       { key: 'allowKeyed', label: 'Allow typing the card number by hand (phone / delivery orders)', type: 'bool', default: true },
+      { key: 'eci', label: 'Security level (ECI) — leave empty. Only if Shva answers 385 (terminal set as e-commerce)', type: 'text' },
       { key: 'timeout', label: 'Wait for the answer (seconds)', type: 'number', default: 60 }, { key: 'autoSlip', label: 'Print the card slip automatically after approval', type: 'select', options: ['no', 'customer', 'both'], default: 'no' }],
     keyedCharge: shvaKeyedCharge, test: (cfg) => shvaTest(cfg) },
   { key: 'verifone_network', label: 'Verifone (V200c / P400 / VX820 … over the network)', transport: 'network', status: 'needs_integration',

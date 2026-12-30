@@ -1,3 +1,4 @@
+import { useAuthStore } from '../../store/authStore';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -38,6 +39,7 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
   const { t, i18n } = useTranslation();
   const cur = t('common.currency');
   const q = useQuery({ queryKey: ['card-terminals'], queryFn: cardApi.list });
+  const isManager = ['admin', 'manager'].includes(useAuthStore((s) => s.employee?.role) || '');
   const [phase, setPhase] = useState<'pick' | 'wait' | 'result' | 'manual' | 'keyed'>('pick');
   const [term, setTerm] = useState<CardTerminal | null>(null);
   const [res, setRes] = useState<CardResult | null>(null);
@@ -105,15 +107,21 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
 
         {phase === 'result' && res && <div className="space-y-3">
           <div className={`rounded-2xl p-4 text-center ${res.approved ? 'bg-green-50 dark:bg-green-900/30 text-green-800 dark:text-green-200' : 'bg-red-50 dark:bg-red-900/30 text-red-800 dark:text-red-200'}`}>
-            <div className="text-4xl">{res.approved ? '✅' : '❌'}</div>
-            <div className="font-bold text-lg">{res.approved ? t('card.approved') : res.status === 'declined' ? t('card.declined') : t('card.error')}</div>
+            <div className="text-4xl">{res.approved ? '✅' : res.unknown || res.code === 'UNKNOWN_PENDING' ? '⚠️' : '❌'}</div>
+            <div className="font-bold text-lg">{res.approved ? t('card.approved') : res.unknown || res.code === 'UNKNOWN_PENDING' ? t('card.unknownTitle') : res.status === 'declined' ? t('card.declined') : t('card.error')}</div>
             {res.approved && <div className="text-sm mt-1" dir="ltr">{[res.brand, res.last4 && `•••• ${res.last4}`, res.authCode && `${t('card.approval')} ${res.authCode}`].filter(Boolean).join(' · ')}</div>}
             {res.approved && res.isTest && <div className="text-xs mt-1 opacity-80">{t('card.simNote')}</div>}
-            {!res.approved && <div className="text-sm mt-1">{res.code === 'NOT_INTEGRATED' ? t('card.notIntegrated') : res.message}</div>}
+            {!res.approved && <div className="text-sm mt-1">{res.code === 'NOT_INTEGRATED' ? t('card.notIntegrated') : res.unknown || res.code === 'UNKNOWN_PENDING' ? t('card.unknownBody') : res.message}</div>}
           </div>
-          {res.approved ? <button type="button" className="sticky top-0 z-10 w-full min-h-[56px] rounded-xl bg-green-600 text-white font-bold text-lg" onClick={() => onApproved(res)}>{t('card.confirm')}</button>
+          {res.approved ? <div className="grid gap-2"><button type="button" className="sticky top-0 z-10 w-full min-h-[56px] rounded-xl bg-green-600 text-white font-bold text-lg" onClick={() => onApproved(res)}>{t('card.confirm')}</button>
+              {res.canCancel && res.id > 0 && <button type="button" className="min-h-[48px] rounded-xl bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-200 font-semibold" onClick={async () => {
+                if (!window.confirm(t('card.cancelAsk'))) return;
+                try { const c = await cardApi.cancelCharge(res.id, i18n.language); if (c.success) { setRes({ ...res, approved: false, canCancel: false, status: 'cancelled', message: t('card.cancelled') }); } else window.alert(c.message || t('common.error')); }
+                catch (e: any) { window.alert(e?.response?.data?.message || t('common.error')); }
+              }}>↩️ {t('card.cancelCharge')}</button>}</div>
             : <div className="grid gap-2">
-              {term && res.code !== 'NOT_INTEGRATED' && <button type="button" className={chip(false)} onClick={() => (wasKeyed ? setPhase('keyed') : run(term))}>🔄 {t('card.tryAgain')}</button>}
+              {(res.unknown || res.code === 'UNKNOWN_PENDING') && res.id > 0 && isManager && <button type="button" className={chip(false)} onClick={async () => { if (!window.confirm(t('card.notChargedAsk'))) return; try { await cardApi.resolveUnknown(res.id); setRes({ ...res, unknown: false, code: undefined, status: 'cancelled', message: t('card.notChargedDone') }); } catch { window.alert(t('common.error')); } }}>✔️ {t('card.notCharged')}</button>}
+              {term && res.code !== 'NOT_INTEGRATED' && !res.unknown && res.code !== 'UNKNOWN_PENDING' && <button type="button" className={chip(false)} onClick={() => (wasKeyed ? setPhase('keyed') : run(term))}>🔄 {t('card.tryAgain')}</button>}
               {terminals.length > 1 && <button type="button" className={chip(false)} onClick={() => setPhase('pick')}>💳 {t('card.chooseTerminal')}</button>}
               {keyTerms.length > 0 && <button type="button" className={chip(false)} onClick={() => { setTerm(keyTerms[0]); setPhase('keyed'); }}>⌨️ {t('card.keyed')}</button>}
               <button type="button" className={chip(false)} onClick={() => setPhase('manual')}>{t('card.manual')}</button>
