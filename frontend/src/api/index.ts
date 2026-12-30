@@ -501,7 +501,7 @@ export interface DeliveryInfo {
   status: DeliveryStatus; createdAt: string; openedAt: string | null; paidAt: string | null; total: number; paid: number; orderStatus: string; unmapped: number; items: { q: number; n: string }[];
 }
 export interface DeliveryHistory { orderId: number; at: string; total: number; kind: 'delivery' | 'takeaway'; lines: { menuItemId: number; name: string; quantity: number; notes: string | null; choiceIds: number[] }[] }
-export interface DeliverySource { code: string; name: string; configured: boolean; enabled: boolean; autoAccept: boolean; keyTail: string | null; gizra?: { baseUrl: string; tokenSet: boolean; tokenTail: string; secretSet: boolean; webhookPath: string; webhookBase: string } }
+export interface DeliverySource { code: string; name: string; configured: boolean; enabled: boolean; autoAccept: boolean; keyTail: string | null; gizra?: { baseUrl: string; tokenSet: boolean; tokenTail: string; secretSet: boolean; webhookPath: string; publicUrl: string; webhookBase: string } }
 export interface DeliveryMap { id: number; source: string; extId: string; extName: string | null; menuItemId: number | null; menuName: string | null; seen: number }
 export interface DeliveryInput { kind: 'delivery' | 'takeaway'; contactName: string; phone: string; address: string; city: string; floorNotes: string; zoneId: number | null; fee: number | null; promisedAt: string | null; courierId: number | null; payMode: 'prepaid' | 'card_now' | 'at_door' }
 export const deliveryApi = {
@@ -517,7 +517,7 @@ export const deliveryApi = {
   board: (days = 0) => api.get<DeliveryInfo[]>('/delivery/board', { params: days ? { days } : undefined }).then(r => r.data),
   sources: () => api.get<DeliverySource[]>('/delivery/sources').then(r => r.data),
   saveSource: (code: string, b: { enabled: boolean; autoAccept: boolean }) => api.put(`/delivery/sources/${code}`, b).then(r => r.data),
-  saveGizra: (b: { baseUrl?: string; apiToken?: string; signingSecret?: string }) => api.put('/delivery/gizra/config', b).then(r => r.data),
+  saveGizra: (b: { publicUrl?: string; baseUrl?: string; apiToken?: string; signingSecret?: string }) => api.put('/delivery/gizra/config', b).then(r => r.data),
   gizraStatus: () => api.get<{ httpStatus: number; data: any; msg: string | null }>('/delivery/gizra/pause').then(r => r.data),
   gizraPause: (pauseType: string) => api.post('/delivery/gizra/pause', { pauseType }).then(r => r.data),
   gizraResume: () => api.delete('/delivery/gizra/pause').then(r => r.data),

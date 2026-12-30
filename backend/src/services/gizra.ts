@@ -10,21 +10,22 @@ import { loadSettings } from './messaging';
  * Us → Gizra: REST with a Bearer token (accept / reject / ready, restaurant pause). Polling GET /orders?status=pending is the backup for a missed webhook.
  * The token and the signing secret are typed by the manager in the app (Back Office → Delivery → Sources) and never leave the server.
  */
-export interface GizraCfg { baseUrl: string; apiToken: string; signingSecret: string; hookId: string }
+export interface GizraCfg { baseUrl: string; apiToken: string; signingSecret: string; hookId: string; publicUrl: string }
 
 const SENTINEL = 'gizra';
 export async function loadGizra(branchId: number): Promise<(GizraCfg & { enabled: boolean; autoAccept: boolean }) | null> {
   const [[r]]: any = await pool.execute('SELECT enabled, auto_accept AS a, config FROM delivery_sources WHERE branch_id = ? AND code = ?', [branchId, SENTINEL]);
   if (!r) return null;
   let c: any = {}; try { c = JSON.parse(r.config || '{}'); } catch { /* empty */ }
-  return { baseUrl: String(c.baseUrl || '').replace(/\/+$/, ''), apiToken: String(c.apiToken || ''), signingSecret: String(c.signingSecret || ''), hookId: String(c.hookId || ''), enabled: !!r.enabled, autoAccept: !!r.a };
+  return { baseUrl: String(c.baseUrl || '').replace(/\/+$/, ''), apiToken: String(c.apiToken || ''), signingSecret: String(c.signingSecret || ''), hookId: String(c.hookId || ''), publicUrl: String(c.publicUrl || '').replace(/\/+$/, ''), enabled: !!r.enabled, autoAccept: !!r.a };
 }
 export async function saveGizra(branchId: number, patch: Partial<GizraCfg>): Promise<void> {
-  const cur = (await loadGizra(branchId)) || { baseUrl: '', apiToken: '', signingSecret: '', hookId: '' };
+  const cur = (await loadGizra(branchId)) || { baseUrl: '', apiToken: '', signingSecret: '', hookId: '', publicUrl: '' };
   const next: GizraCfg = {
     baseUrl: patch.baseUrl !== undefined ? String(patch.baseUrl).trim().replace(/\/+$/, '') : cur.baseUrl,
     apiToken: patch.apiToken ? String(patch.apiToken).trim() : cur.apiToken,
     signingSecret: patch.signingSecret ? String(patch.signingSecret).trim() : cur.signingSecret,
+    publicUrl: patch.publicUrl !== undefined ? String(patch.publicUrl).trim().replace(/\/+$/, '') : cur.publicUrl,
     hookId: cur.hookId || crypto.randomBytes(16).toString('hex'),
   };
   await pool.execute("INSERT INTO delivery_sources (branch_id, code, name, enabled, config) VALUES (?, 'gizra', 'Gizra', 1, ?) ON DUPLICATE KEY UPDATE config = VALUES(config)", [branchId, JSON.stringify(next)]);

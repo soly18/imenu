@@ -2025,12 +2025,15 @@
       "saved": "Saved",
       "test": "Test connection",
       "connected": "Connected to Gizra",
-      "hookHint": "Give Gizra this webhook address (and the signing secret you typed above):",
+      "hookHint": "Give Gizra exactly this webhook address (copy it, do not retype it) and the signing secret:",
       "pause": "Pause ordering",
       "paused": "Paused at Gizra",
       "earlyClose": "Close early",
       "resume": "Resume",
-      "resumed": "Ordering resumed"
+      "resumed": "Ordering resumed",
+      "publicHint": "Public address of this server (the address Gizra will call):",
+      "baseHint": "Gizra address (their server):",
+      "needPublic": "Type the public address above and press Save: the webhook address for Gizra appears after that."
     }
   },
   "comp": {

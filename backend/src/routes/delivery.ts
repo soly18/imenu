@@ -163,14 +163,15 @@ router.get('/sources', authenticate, requireRole('admin', 'manager'), async (req
   const [rows]: any = await pool.execute('SELECT code, name, enabled, auto_accept AS autoAccept, key_tail AS keyTail FROM delivery_sources WHERE branch_id = ?', [req.user!.branchId]);
   const have = new Map<string, any>(rows.map((r: any) => [r.code, r]));
   const g = await loadGizra(req.user!.branchId);
-  const gizra = g ? { baseUrl: g.baseUrl, tokenSet: !!g.apiToken, tokenTail: g.apiToken.slice(-4), secretSet: !!g.signingSecret, webhookPath: g.hookId ? `/api/webhooks/gizra/${g.hookId}` : '', webhookBase: await webhookBase(req.user!.branchId) } : { baseUrl: '', tokenSet: false, tokenTail: '', secretSet: false, webhookPath: '', webhookBase: await webhookBase(req.user!.branchId) };
+  const gizra = g ? { baseUrl: g.baseUrl, tokenSet: !!g.apiToken, tokenTail: g.apiToken.slice(-4), secretSet: !!g.signingSecret, webhookPath: g.hookId ? `/api/webhooks/gizra/${g.hookId}` : '', publicUrl: g.publicUrl, webhookBase: g.publicUrl || await webhookBase(req.user!.branchId) } : { baseUrl: '', tokenSet: false, tokenTail: '', secretSet: false, webhookPath: '', publicUrl: '', webhookBase: await webhookBase(req.user!.branchId) };
   res.json(PROVIDERS.map((p) => { const r = have.get(p.code); return { code: p.code, name: p.name, configured: !!r, enabled: r ? !!r.enabled : false, autoAccept: r ? !!r.autoAccept : false, keyTail: r?.keyTail ?? null, ...(p.code === 'gizra' ? { gizra } : {}) }; }));
 });
 // Gizra: address, token and signing secret (typed by the manager; a blank token / secret keeps the saved one; they are never sent back)
 router.put('/gizra/config', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const b = req.body || {};
   if (b.baseUrl !== undefined && b.baseUrl !== '' && !/^https:\/\/[^\s/]+/i.test(String(b.baseUrl)) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(String(b.baseUrl))) return res.status(400).json({ code: 'BAD_URL' });
-  await saveGizra(req.user!.branchId, { baseUrl: b.baseUrl, apiToken: b.apiToken, signingSecret: b.signingSecret });
+  if (b.publicUrl !== undefined && b.publicUrl !== '' && !/^https:\/\/[^\s/]+\.[^\s/]+\/?$/i.test(String(b.publicUrl).trim())) return res.status(400).json({ code: 'BAD_URL' });
+  await saveGizra(req.user!.branchId, { publicUrl: b.publicUrl, baseUrl: b.baseUrl, apiToken: b.apiToken, signingSecret: b.signingSecret });
   res.json({ success: true });
 });
 // Gizra: is the token accepted? (reads the pause status)

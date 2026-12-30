@@ -96,20 +96,24 @@ function SourcesSection() {
 function GizraBox({ g }: { g: NonNullable<DeliverySource['gizra']> }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [base, setBase] = useState(g.baseUrl), [tok, setTok] = useState(''), [sec, setSec] = useState('');
+  const [pub, setPub] = useState(g.publicUrl), [base, setBase] = useState(g.baseUrl), [tok, setTok] = useState(''), [sec, setSec] = useState('');
   const run = async (f: () => Promise<any>, ok: string) => { try { await f(); toast.success(ok); } catch (e: any) { toast.error(e?.response?.data?.msg || t('common.error')); } };
-  const hook = g.webhookPath ? `${g.webhookBase || '(https://your-server)'}${g.webhookPath}` : '';
+  const hook = g.webhookPath && g.webhookBase ? `${g.webhookBase}${g.webhookPath}` : '';
   const inp = 'w-full min-h-[44px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100';
   return (
     <div className="rounded-xl bg-gray-50 dark:bg-gray-900/40 p-3 space-y-2 text-sm text-gray-800 dark:text-gray-200">
       <div className="font-semibold">{t('delivery.gizra.title')}</div>
+      <div className="text-xs text-gray-600 dark:text-gray-300">{t('delivery.gizra.publicHint')}</div>
+      <input dir="ltr" className={inp} value={pub} onChange={(e) => setPub(e.target.value)} placeholder="https://pos.analyzadata.co.il" />
+      <div className="text-xs text-gray-600 dark:text-gray-300">{t('delivery.gizra.baseHint')}</div>
       <input dir="ltr" className={inp} value={base} onChange={(e) => setBase(e.target.value)} placeholder="https://backend-dev.gizra.app" />
       <input dir="ltr" type="password" autoComplete="off" className={inp} value={tok} onChange={(e) => setTok(e.target.value)} placeholder={g.tokenSet ? `${t('delivery.gizra.token')} …${g.tokenTail} (${t('delivery.gizra.keep')})` : t('delivery.gizra.token')} />
       <input dir="ltr" type="password" autoComplete="off" className={inp} value={sec} onChange={(e) => setSec(e.target.value)} placeholder={g.secretSet ? `${t('delivery.gizra.secret')} (${t('delivery.gizra.keep')})` : t('delivery.gizra.secret')} />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={chipC(true)} onClick={() => run(async () => { await deliveryApi.saveGizra({ baseUrl: base, apiToken: tok, signingSecret: sec }); setTok(''); setSec(''); qc.invalidateQueries({ queryKey: ['delivery-sources'] }); }, t('delivery.gizra.saved'))}>💾 {t('common.save')}</button>
+        <button type="button" className={chipC(true)} onClick={() => run(async () => { await deliveryApi.saveGizra({ publicUrl: pub, baseUrl: base, apiToken: tok, signingSecret: sec }); setTok(''); setSec(''); qc.invalidateQueries({ queryKey: ['delivery-sources'] }); }, t('delivery.gizra.saved'))}>💾 {t('common.save')}</button>
         <button type="button" className={chipC(false)} onClick={() => run(async () => { const r = await deliveryApi.gizraStatus(); if (r.httpStatus !== 200) throw new Error(); }, t('delivery.gizra.connected'))}>🔌 {t('delivery.gizra.test')}</button>
       </div>
+      {g.webhookPath && !g.webhookBase && <div className="text-amber-700 dark:text-amber-300">{t('delivery.gizra.needPublic')}</div>}
       {hook && <div><div>{t('delivery.gizra.hookHint')}</div><div dir="ltr" className="font-mono break-all select-all text-xs text-gray-900 dark:text-gray-100">{hook}</div></div>}
       <div className="flex flex-wrap gap-2 items-center">
         <span>{t('delivery.gizra.pause')}:</span>
