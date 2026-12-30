@@ -46,6 +46,7 @@ import aiRoutes from './routes/ai';
 import cardTerminalRoutes from './routes/cardTerminals';
 import cardAgentRoutes from './routes/cardAgent';
 import { gizraWebhook, startGizraPoller } from './services/gizra';
+import { startWoltPoller } from './services/wolt';
 import { startReportMailer } from './services/reportMail';
 
 dotenv.config();
@@ -142,6 +143,7 @@ async function main() {
     startMigrationWatcher();
     startReportMailer();
     startGizraPoller();
+    startWoltPoller();
   });
 }
 

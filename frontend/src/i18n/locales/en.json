@@ -2034,6 +2034,12 @@
       "publicHint": "Public address of this server (the address Gizra will call):",
       "baseHint": "Gizra address (their server):",
       "needPublic": "Type the public address above and press Save: the webhook address for Gizra appears after that."
+    },
+    "wolt": {
+      "title": "Wolt connection",
+      "hint": "Wolt only lets us read orders: accept, set the time and mark ready on the Wolt iPad. An order enters here once Wolt shows it as \"in production\" (checked every minute), and is closed here when Wolt delivers or rejects it.",
+      "key": "Merchant API key (this venue)",
+      "connected": "Connected to Wolt · orders in the last 2 days"
     }
   },
   "comp": {

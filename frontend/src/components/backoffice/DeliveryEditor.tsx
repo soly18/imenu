@@ -81,6 +81,7 @@ function SourcesSection() {
             {s.keyTail && <span dir="ltr">…{s.keyTail}</span>}
             <button type="button" className={chipC(false)} onClick={async () => { try { await deliveryApi.simulate(s.code); toast.success(t('delivery.testSent')); qc.invalidateQueries({ queryKey: ['delivery-mapping'] }); } catch { toast.error(t('common.error')); } }}>🧪 {t('delivery.testOrder')}</button>
           </div>}
+          {s.code === 'wolt' && s.enabled && s.wolt && <WoltBox w={s.wolt} />}
           {s.code === 'gizra' && s.enabled && s.gizra && <GizraBox g={s.gizra} />}
           {key?.code === s.code && <div className="rounded-xl bg-amber-50 dark:bg-amber-900/30 p-3 text-sm space-y-1">
             <div>{t('delivery.keyOnce')}</div>
@@ -89,6 +90,25 @@ function SourcesSection() {
           </div>}
         </div>))}
     </section>
+  );
+}
+
+/** Wolt: the venue's API key (typed here, never shown again) and a connection test. Wolt's API is read-only: accept / reject / ready stay on Wolt's iPad. */
+function WoltBox({ w }: { w: NonNullable<DeliverySource['wolt']> }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [key, setKey] = useState('');
+  const inp = 'w-full min-h-[44px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100';
+  return (
+    <div className="rounded-xl bg-gray-50 dark:bg-gray-900/40 p-3 space-y-2 text-sm text-gray-800 dark:text-gray-200">
+      <div className="font-semibold">{t('delivery.wolt.title')}</div>
+      <div className="text-xs text-gray-600 dark:text-gray-300">{t('delivery.wolt.hint')}</div>
+      <input dir="ltr" type="password" autoComplete="off" className={inp} value={key} onChange={(e) => setKey(e.target.value)} placeholder={w.keySet ? `${t('delivery.wolt.key')} …${w.keyTail} (${t('delivery.gizra.keep')})` : t('delivery.wolt.key')} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={chipC(true)} onClick={async () => { try { await deliveryApi.saveWolt(key); setKey(''); qc.invalidateQueries({ queryKey: ['delivery-sources'] }); toast.success(t('delivery.gizra.saved')); } catch { toast.error(t('common.error')); } }}>💾 {t('common.save')}</button>
+        <button type="button" className={chipC(false)} onClick={async () => { try { const r = await deliveryApi.woltTest(); toast.success(`${t('delivery.wolt.connected')} · ${r.count}`); } catch (e: any) { toast.error(e?.response?.data?.msg || t('common.error')); } }}>🔌 {t('delivery.gizra.test')}</button>
+      </div>
+    </div>
   );
 }
 
