@@ -227,7 +227,8 @@
       "confirm": "Yes, run Z",
       "openOrder": "Open order",
       "cancelOrder": "Cancel order",
-      "cancelConfirm": "Cancel this order? Its items will not be charged."
+      "cancelConfirm": "Cancel this order? Its items will not be charged.",
+      "willKeepOpen": "{{count}} open order(s) with items stay open and will be counted in the next report when paid"
     },
     "zSuccess": "Z report #{{number}} created",
     "zBlocked": "Open orders with items must be paid or cancelled first",
@@ -254,7 +255,8 @@
       "manual": "Typed by hand",
       "other": "Not through the card system",
       "unknown": "Unknown card"
-    }
+    },
+    "openOrdersAllowed": "{{count}} open order(s) with items — the Z is allowed and they stay open"
   },
   "orders": {
     "title": "Orders",

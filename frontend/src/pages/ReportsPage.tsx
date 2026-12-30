@@ -220,7 +220,7 @@ export default function ReportsPage() {
           </span>
           {st.openOrders.length > 0 && (
             <span className="text-amber-700 dark:text-amber-300 font-medium">
-              {t('eod.openOrdersBlock', { count: st.openOrders.length })}
+              {st.isZRunnable ? t('eod.openOrdersAllowed', { count: st.openOrders.length }) : t('eod.openOrdersBlock', { count: st.openOrders.length })}
             </span>
           )}
         </div>
@@ -252,7 +252,7 @@ export default function ReportsPage() {
       {confirmZ && (
         <div className="no-print fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-gray-800 rounded-3xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
-            {st && st.openOrders.length > 0 ? (
+            {st && st.openOrders.length > 0 && !st.isZRunnable ? (
               <>
                 <h2 className="text-xl font-bold text-red-700 dark:text-red-300 mb-2">{t('eod.zModal.blockedTitle')}</h2>
                 <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">{t('eod.zModal.blockedHelp')}</p>
@@ -293,6 +293,9 @@ export default function ReportsPage() {
                 <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">{t('eod.zModal.title')}</h2>
                 <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">{t('eod.zModal.warning')}</p>
                 <ul className="text-sm text-gray-700 dark:text-gray-200 space-y-2 mb-5">
+                  {st && st.openOrders.length > 0 && (
+                    <li>• {t('eod.zModal.willKeepOpen', { count: st.openOrders.length })}</li>
+                  )}
                   {st && st.emptyOpenOrders > 0 && (
                     <li>• {t('eod.zModal.willCancel', { count: st.emptyOpenOrders })}</li>
                   )}
