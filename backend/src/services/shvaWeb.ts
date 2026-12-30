@@ -158,7 +158,7 @@ export async function shvaChangePassword(cfg: Record<string, any>, newPassword: 
     if (!/^[A-Za-z0-9!@#$*^]{8,16}$/.test(newPassword) || !/\d/.test(newPassword) || !/[A-Za-z!@#$*^]/.test(newPassword))
       return { ok: false, message: 'The new password: 8-16 characters, digits mixed with letters and/or ! @ # $ * ^ (nothing else)' };
     if (newPassword === String(cfg.password)) return { ok: false, message: 'The new password must be different from the current one' };
-    const resp = await soap(cfg, 'ChangePassword', [['MerchantNumber', cleanDigits(cfg.merchantNumber, 10).padStart(10, '0')], ['UserName', String(cfg.userName)], ['OldPassword', String(cfg.password)], ['NewPassword', newPassword]], 30000);
+    const resp = await soap(cfg, 'ChangePassword', [['MerchantNumber', cleanDigits(cfg.merchantNumber, 10).padStart(10, '0')], ['UserName', String(cfg.userName)], ['Password', String(cfg.password)], ['NewPassword', newPassword]], 30000);
     const code = Number(tag(resp, 'ChangePasswordResult'));
     if (code === 0) return { ok: true, message: 'Password changed at Shva' };
     return { ok: false, message: code === 255 ? 'Shva general fault (code 255) — the terminal/user is probably not activated yet on Shva. Contact Shva support.' : `Shva refused the change (code ${isNaN(code) ? '?' : code}). Check the user name and the current password` };
