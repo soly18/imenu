@@ -120,6 +120,7 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
                 catch (e: any) { window.alert(e?.response?.data?.message || t('common.error')); }
               }}>↩️ {t('card.cancelCharge')}</button>}</div>
             : <div className="grid gap-2">
+              {isManager && (term || keyTerms[0]) && <button type="button" className={chip(false)} onClick={async () => { if (!(await cardApi.shvaChargeLog((term || keyTerms[0]).id))) window.alert(t('card.noChargeLog')); }}>{t('card.shvaChargeLog')}</button>}
               {(res.unknown || res.code === 'UNKNOWN_PENDING') && res.id > 0 && isManager && <button type="button" className={chip(false)} onClick={async () => { if (!window.confirm(t('card.notChargedAsk'))) return; try { await cardApi.resolveUnknown(res.id); setRes({ ...res, unknown: false, code: undefined, status: 'cancelled', message: t('card.notChargedDone') }); } catch { window.alert(t('common.error')); } }}>✔️ {t('card.notCharged')}</button>}
               {term && res.code !== 'NOT_INTEGRATED' && !res.unknown && res.code !== 'UNKNOWN_PENDING' && <button type="button" className={chip(false)} onClick={() => (wasKeyed ? setPhase('keyed') : run(term))}>🔄 {t('card.tryAgain')}</button>}
               {terminals.length > 1 && <button type="button" className={chip(false)} onClick={() => setPhase('pick')}>💳 {t('card.chooseTerminal')}</button>}

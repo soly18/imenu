@@ -1,5 +1,5 @@
 import path from 'path';
-import { shvaPending, shvaDeposit, shvaChangePasswordLogged, lastLog } from '../services/shvaWeb';
+import { shvaPending, shvaDeposit, shvaChangePasswordLogged, lastLog, latestChargeLog } from '../services/shvaWeb';
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
@@ -98,6 +98,12 @@ router.post('/:id(\\d+)/shva/change-password', authenticate, MGR, async (req: Au
 router.get('/:id(\\d+)/shva/log', authenticate, MGR, async (_req: AuthRequest, res: Response) => {
   if (!lastLog) return res.status(404).json({ code: 'NO_LOG' });
   res.setHeader('content-type', 'text/plain; charset=utf-8'); res.setHeader('content-disposition', `attachment; filename="${path.basename(lastLog.file)}"`); res.send('\ufeff' + lastLog.text.replace(/\n/g, '\r\n'));
+});
+
+// the newest failed-charge log (the card number is cut to the last 4 digits; no CVV / ID / phone), as a file to send to Shva
+router.get('/:id(\\d+)/shva/charge-log', authenticate, MGR, async (_req: AuthRequest, res: Response) => {
+  const l = latestChargeLog(); if (!l) return res.status(404).json({ code: 'NO_LOG' });
+  res.setHeader('content-type', 'text/plain; charset=utf-8'); res.setHeader('content-disposition', `attachment; filename="${path.basename(l.file)}"`); res.send('\ufeff' + l.text.replace(/\r?\n/g, '\r\n'));
 });
 
 // ── Saved cards (tokens) of phone customers ──

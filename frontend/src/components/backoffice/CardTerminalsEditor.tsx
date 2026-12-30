@@ -73,6 +73,7 @@ export default function CardTerminalsEditor() {
                 <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => act(x, 'setup')}>{t('card.prepare', { defaultValue: 'Prepare terminal' })}</button>
                 <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => act(x, 'eod')}>{t('card.eod', { defaultValue: 'End of day' })}</button></>}
               {x.provider === 'shva_web' && <><button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => { setPwLog(false); setPw({ id: x.id, v: '' }); }}>{t('card.shvaPw', { defaultValue: '🔑 Change Shva password' })}</button>
+              <button type="button" className={chip(false)} onClick={async () => { if (!(await cardApi.shvaChargeLog(x.id))) toast.error(t('card.noChargeLog', { defaultValue: 'No payment log yet' })); }}>{t('card.shvaChargeLog', { defaultValue: '📄 Download Shva log (last payment attempt)' })}</button>
                 <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => sendShva(x)}>{t('card.shvaSend', { defaultValue: 'Send to Shva' })}</button></>}
               {prov(x.provider)?.canTest && <button type="button" disabled={testing === x.id} className={chip(false)} onClick={() => test(x)}>{testing === x.id ? '…' : t('card.test')}</button>}
               <button type="button" className={chip(false)} onClick={() => setEdit({ id: x.id, provider: x.provider, name: x.name, isActive: x.isActive, config: x.config })}>✏️</button>

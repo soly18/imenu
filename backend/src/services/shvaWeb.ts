@@ -35,7 +35,12 @@ function urlOf(cfg: Record<string, any>) {
 /** A readable transcript of one Shva call (for Shva support). Passwords are masked, the certificate password is never written. */
 let trace: string[] | null = null;
 const T = (line: string) => { if (trace) trace.push(`[${new Date().toISOString()}] ${line}`); };
-const mask = (x: string) => x.replace(/<(Password|OldPassword|NewPassword)>([^<]*)<\/\1>/gi, (_m, k, v) => `<${k}>****(${v.length} chars)</${k}>`);
+const mask = (x: string) => x
+  .replace(/<(Password|OldPassword|NewPassword)>([^<]*)<\/\1>/gi, (_m, k, v) => `<${k}>****(${v.length} chars)</${k}>`)
+  // card data (also inside the escaped <Input> text): only the last 4 digits of a card number survive; CVV, ID, phone, sale records are removed
+  .replace(/(<|&lt;)(ClientInputPan|pan)(>|&gt;)([^<&]*)(<|&lt;)\/\2(>|&gt;)/gi, (_m, a, k, b, v, c, d) => `${a}${k}${b}************${String(v).replace(/\D/g, '').slice(-4)}${c}/${k}${d}`)
+  .replace(/(<|&lt;)(Cvv2|Id|Cellular|tranRecord|track2|DATA)(>|&gt;)([^<&]*)(<|&lt;)\/\2(>|&gt;)/gi, (_m, a, k, b, v, c, d) => `${a}${k}${b}[removed ${String(v).length} chars]${c}/${k}${d}`);
+
 
 function httpsCall(cfg: Record<string, any>, url: string, method: 'GET' | 'POST', headers: Record<string, string>, body: string | null, ms: number): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
@@ -105,6 +110,29 @@ async function soap(cfg: Record<string, any>, method: string, params: [string, s
 }
 
 const creds = (cfg: Record<string, any>): [string, string][] => [['MerchantNumber', cleanDigits(cfg.merchantNumber, 10).padStart(10, '0')], ['UserName', String(cfg.userName || '')], ['Password', String(cfg.password || '')]];
+/** Shva: every function except ChangePassword needs the client certificate when the access is "certificate" */
+function needCert(cfg: Record<string, any>) {
+  if (cfg.access === 'certificate' && !String(cfg.clientCertFile || '').trim()) throw Object.assign(new Error('Access is "certificate": fill the certificate file (.pfx, on the server) and its password in the terminal settings'), { code: 'BAD_CONFIG' });
+}
+/** A transcript of every call of a charge, cancel, test or deposit (card data masked), saved as shva-charge-….log for Shva support */
+let lastChargeLogFile: string | null = null;
+function traceHeader(cfg: Record<string, any>) {
+  T(`environment=${cfg.environment || 'test'} access=${cfg.access || 'fixed_ip'} url=${urlOf(cfg)}`);
+  T(`merchantNumber=${cleanDigits(cfg.merchantNumber, 10).padStart(10, '0')} userName=${String(cfg.userName || '')} termNo=${String(cfg.termNo || '')}`);
+  let readable = '(not used)'; if (cfg.access === 'certificate') { try { fs.accessSync(String(cfg.clientCertFile || '')); readable = 'file found'; } catch { readable = 'FILE NOT FOUND / NOT READABLE'; } }
+  T(`certificate file=${cfg.access === 'certificate' ? String(cfg.clientCertFile || '(none)') : '(not used)'} [${readable}] certificate password=${cfg.clientCertPass ? 'set' : 'EMPTY'}; Node ${process.version}`);
+}
+async function traced<R>(kind: string, cfg: Record<string, any> | null, fn: () => Promise<R>): Promise<R> {
+  if (trace) return fn();
+  trace = []; T(`Shva ${kind} — diagnostic log (card data and passwords are masked)`); if (cfg) traceHeader(cfg);
+  try { const r = await fn(); T(`RESULT ${JSON.stringify(r, (k, v) => (k === 'slip' || k === 'token' ? undefined : v)).slice(0, 600)}`); return r; }
+  catch (e: any) { T(`EXCEPTION code=${e?.code || ''}: ${String(e?.message || e)}`); throw e; }
+  finally {
+    const file = path.join(shvaLogDir(), `shva-charge-${kind}-${new Date().toISOString().replace(/[:.]/g, '-')}.log`);
+    try { fs.writeFileSync(file, trace!.join('\r\n') + '\r\n', 'utf8'); lastChargeLogFile = file; } catch { /* diagnostics only */ }
+    trace = null;
+  }
+}
 function needCreds(cfg: Record<string, any>) { if (!cleanDigits(cfg.merchantNumber) || !cfg.userName || !cfg.password) throw Object.assign(new Error('Fill the Shva merchant number, user name and password in the terminal settings'), { code: 'BAD_CONFIG' }); }
 
 // ── encrypted keeping of TranRecords until they are deposited ──
@@ -119,9 +147,10 @@ const seal = (plain: string) => { const iv = crypto.randomBytes(12), c = crypto.
 const unseal = (b64: string) => { const b = Buffer.from(b64, 'base64'), d = crypto.createDecipheriv('aes-256-gcm', vaultKey(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); };
 
 // ── the charge of a typed card (phone order) ──
-export async function shvaKeyedCharge(r: ChargeReq): Promise<ChargeRes> {
+export function shvaKeyedCharge(r: ChargeReq): Promise<ChargeRes> { return traced('charge', r.cfg, () => keyedChargeInner(r)); }
+async function keyedChargeInner(r: ChargeReq): Promise<ChargeRes> {
   const { cfg, amount, installments, keyed: k } = r; const n = Math.max(1, installments);
-  needCreds(cfg);
+  needCreds(cfg); needCert(cfg);
   if (!k) throw Object.assign(new Error('No card details'), { code: 'BAD_CARD' });
   const pan = cleanDigits(k.cardNumber, 19), mmyy = cleanDigits(k.expMMYY, 4), yymm = mmyy.slice(2) + mmyy.slice(0, 2);
   const agorot = Math.round(amount * 100);
@@ -138,7 +167,6 @@ export async function shvaKeyedCharge(r: ChargeReq): Promise<ChargeRes> {
   const code = numTag(resp, 'AshGenXMLResult');
   const out = unesc(tag(resp, 'Output'));
   if (code === 280) throw Object.assign(new Error('UNKNOWN RESULT — Shva timed out (280)'), { code: 'UNKNOWN_RESULT' });            // Shva itself waited too long: the charge may or may not have gone through
-  if (!out) { chargeDiag(cfg, f, code, NaN, resp); }
   if (!out) throw Object.assign(new Error(isNaN(code) ? explainShva(255, '', r.lang) : explainShva(code, '', r.lang)), { code: 'TERMINAL_ERROR' });
   const status = numTag(out, 'ashStatus'), des = unesc(tag(out, 'ashStatusDes')).trim();
   const ok = code === 0 && status === 0;
@@ -146,7 +174,6 @@ export async function shvaKeyedCharge(r: ChargeReq): Promise<ChargeRes> {
   const tran = tag(out, 'tranRecord').trim();
   let message = ok ? 'Approved' : explainShva(isNaN(status) ? code : (status || code), des, r.lang);
   if (!ok && des && !message.includes(des)) message += ` · ${des.slice(0, 120)}`;             // Shva's own words too, so support can see what was wrong
-  if (!ok) chargeDiag(cfg, f, code, status, resp);
   if (ok && tran) {
     try {
       await pool.execute('INSERT INTO shva_trans (branch_id, terminal_id, card_payment_id, tran_enc, uid, rrn, auth_manpik, auth_code_manpik, amount_agorot, credit_terms, tran_type) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
@@ -160,23 +187,13 @@ export async function shvaKeyedCharge(r: ChargeReq): Promise<ChargeRes> {
     slip: ok ? { extra: { Terminal: tag(out, 'terminalName').trim(), Reference: tag(out, 'rrn').trim(), Voucher: tag(out, 'termSeq').trim() } } : undefined };
 }
 
-/** A safe record of a failed charge for Shva support: what was sent (card number cut to the last 4 digits, no CVV / ID / phone) and what came back. */
-function chargeDiag(cfg: Record<string, any>, f: [string, string][], code: number, status: number, resp: string) {
-  try {
-    const sent = f.filter(([n]) => !/^(cvv2|id|cellular)$/i.test(n)).map(([n, v]) => `${n}=${/^clientinputpan$/i.test(n) ? '************' + v.slice(-4) : v}`).join(' ');
-    const safeResp = mask(resp).replace(/(&lt;|<)(pan|ClientInputPan)(&gt;|>)[^<&]*(&lt;|<)\/(pan|ClientInputPan)(&gt;|>)/gi, '[card number removed]').slice(0, 4000);
-    const text = [`Shva charge not approved — ${new Date().toISOString()}`, `url=${urlOf(cfg)} merchant=${cleanDigits(cfg.merchantNumber, 10).padStart(10, '0')} user=${String(cfg.userName || '')} term=${String(cfg.termNo || '')}`, `request: ${sent}`, `AshGenXMLResult=${code} ashStatus=${status}`, `response: ${safeResp}`].join('\r\n') + '\r\n';
-    fs.writeFileSync(path.join(shvaLogDir(), `shva-charge-fail-${new Date().toISOString().replace(/[:.]/g, '-')}.log`), text, 'utf8');
-    console.error('shva charge not approved: result', code, 'status', status);
-  } catch { /* diagnostics only */ }
-}
-
 /**
  * Cancel an approved charge that was not deposited yet: Shva's "initiated reversal" message (Mti 420, guide 7.14) releases the hold on the
  * customer's card, and the sale record is never sent in the nightly deposit. It is first put on HOLD, so the deposit can not take it
  * while the reversal is running or if it fails (a manager can then try again).
  */
-export async function shvaCancel(cardPaymentId: number, language?: string): Promise<{ ok: boolean; message: string; code?: string }> {
+export function shvaCancel(cardPaymentId: number, language?: string): Promise<{ ok: boolean; message: string; code?: string }> { return traced('cancel', null, () => cancelInner(cardPaymentId, language)); }
+async function cancelInner(cardPaymentId: number, language?: string): Promise<{ ok: boolean; message: string; code?: string }> {
   const [[t]]: any = await pool.execute('SELECT * FROM shva_trans WHERE card_payment_id = ? ORDER BY id DESC LIMIT 1', [cardPaymentId]);
   if (!t) return { ok: false, code: 'NO_RECORD', message: 'There is no Shva record for this charge' };
   if (t.status === 'cancelled') return { ok: true, message: 'Already cancelled' };
@@ -184,7 +201,7 @@ export async function shvaCancel(cardPaymentId: number, language?: string): Prom
   if (t.status === 'bad') return { ok: false, code: 'NO_RECORD', message: 'Shva refused this record at the deposit' };
   const [[term]]: any = await pool.execute('SELECT config FROM card_terminals WHERE id = ?', [t.terminal_id]);
   let cfg: Record<string, any> = {}; try { cfg = typeof term?.config === 'string' ? JSON.parse(term.config || '{}') : (term?.config || {}); } catch { /* empty */ }
-  needCreds(cfg);
+  needCreds(cfg); needCert(cfg); traceHeader(cfg);
   await pool.execute("UPDATE shva_trans SET status = 'hold' WHERE id = ? AND status IN ('pending','hold')", [t.id]);
   const amount = String(t.amount_agorot ?? '');
   if (!/^\d+$/.test(amount) || !t.uid) return { ok: false, code: 'NO_RECORD', message: 'The original approval data of this charge is missing: ask Shva to cancel it' };
@@ -206,9 +223,10 @@ export async function shvaCancel(cardPaymentId: number, language?: string): Prom
 }
 
 /** Does Shva accept the merchant number / user / password? (asks for the terminal's own data: nothing is charged) */
-export async function shvaTest(cfg: Record<string, any>): Promise<{ ok: boolean; message: string }> {
+export function shvaTest(cfg: Record<string, any>): Promise<{ ok: boolean; message: string }> { return traced('test', cfg, () => testInner(cfg)); }
+async function testInner(cfg: Record<string, any>): Promise<{ ok: boolean; message: string }> {
   try {
-    needCreds(cfg);
+    needCreds(cfg); needCert(cfg);
     const resp = await soap(cfg, 'GetTerminalData', [...creds(cfg)], 30000);
     const code = numTag(resp, 'GetTerminalDataResult'), xml = unesc(tag(resp, 'TermDataXML'));
     if (code === 0) return { ok: true, message: `Shva accepted the terminal${tag(xml, 'TerminalName') ? ': ' + tag(xml, 'TerminalName') : ''} (${cfg.environment === 'production' ? 'production' : 'TEST environment'})` };
@@ -258,11 +276,12 @@ export async function shvaPending(terminalId: number): Promise<number> {
   const [[r]]: any = await pool.execute("SELECT COUNT(*) AS n FROM shva_trans WHERE terminal_id = ? AND status = 'pending'", [terminalId]);
   return Number(r.n);
 }
-export async function shvaDeposit(terminalId: number): Promise<{ ok: boolean; sent: number; bad: number; message: string }> {
+export function shvaDeposit(terminalId: number): Promise<{ ok: boolean; sent: number; bad: number; message: string }> { return traced('deposit', null, () => depositInner(terminalId)); }
+async function depositInner(terminalId: number): Promise<{ ok: boolean; sent: number; bad: number; message: string }> {
   const [[t]]: any = await pool.execute('SELECT * FROM card_terminals WHERE id = ?', [terminalId]);
   if (!t) return { ok: false, sent: 0, bad: 0, message: 'No such terminal' };
   let cfg: Record<string, any> = {}; try { cfg = typeof t.config === 'string' ? JSON.parse(t.config || '{}') : (t.config || {}); } catch { /* empty */ }
-  try { needCreds(cfg); } catch (e: any) { return { ok: false, sent: 0, bad: 0, message: e.message }; }
+  try { needCreds(cfg); needCert(cfg); traceHeader(cfg); } catch (e: any) { return { ok: false, sent: 0, bad: 0, message: e.message }; }
   const [rows]: any = await pool.execute("SELECT id, tran_enc FROM shva_trans WHERE terminal_id = ? AND status = 'pending' ORDER BY id LIMIT 500", [terminalId]);
   if (!rows.length) return { ok: true, sent: 0, bad: 0, message: 'Nothing to send' };
   let sent = 0, bad = 0;
@@ -298,4 +317,15 @@ export function startShvaScheduler() {
       for (const t of ts) { const r = await shvaDeposit(t.id); if (!r.ok) console.error('shva deposit', t.id, r.message); }
     } catch (e: any) { console.error('shva deposit job', e?.message || e); }
   }, 5 * 60 * 1000).unref();
+}
+
+/** The newest failed-charge log (for Shva support), or null when there is none */
+export function latestChargeLog(): { file: string; text: string } | null {
+  try {
+    const dir = shvaLogDir();
+    const names = fs.readdirSync(dir).filter((n) => /^shva-charge-.*\.log$/.test(n)).sort();
+    if (!names.length) return null;
+    const file = path.join(dir, names[names.length - 1]);
+    return { file, text: fs.readFileSync(file, 'utf8') };
+  } catch { return null; }
 }
