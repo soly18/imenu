@@ -1868,7 +1868,8 @@
     "cancelled": "Charge cancelled",
     "notCharged": "A manager checked: nothing was charged — allow a new charge",
     "notChargedAsk": "Confirm: the manager checked at Shva and the customer was NOT charged?",
-    "notChargedDone": "Allowed — you can charge again"
+    "notChargedDone": "Allowed — you can charge again",
+    "waitingKeyed": "Sending the payment to the credit company… do not close this screen"
   },
   "delivery": {
     "title": "Take-away / delivery",

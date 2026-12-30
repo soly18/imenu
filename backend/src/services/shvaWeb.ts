@@ -138,12 +138,15 @@ export async function shvaKeyedCharge(r: ChargeReq): Promise<ChargeRes> {
   const code = numTag(resp, 'AshGenXMLResult');
   const out = unesc(tag(resp, 'Output'));
   if (code === 280) throw Object.assign(new Error('UNKNOWN RESULT — Shva timed out (280)'), { code: 'UNKNOWN_RESULT' });            // Shva itself waited too long: the charge may or may not have gone through
+  if (!out) { chargeDiag(cfg, f, code, NaN, resp); }
   if (!out) throw Object.assign(new Error(isNaN(code) ? explainShva(255, '', r.lang) : explainShva(code, '', r.lang)), { code: 'TERMINAL_ERROR' });
   const status = numTag(out, 'ashStatus'), des = unesc(tag(out, 'ashStatusDes')).trim();
   const ok = code === 0 && status === 0;
   const last4 = cleanDigits(tag(out, 'pan')).slice(-4) || pan.slice(-4);
   const tran = tag(out, 'tranRecord').trim();
   let message = ok ? 'Approved' : explainShva(isNaN(status) ? code : (status || code), des, r.lang);
+  if (!ok && des && !message.includes(des)) message += ` · ${des.slice(0, 120)}`;             // Shva's own words too, so support can see what was wrong
+  if (!ok) chargeDiag(cfg, f, code, status, resp);
   if (ok && tran) {
     try {
       await pool.execute('INSERT INTO shva_trans (branch_id, terminal_id, card_payment_id, tran_enc, uid, rrn, auth_manpik, auth_code_manpik, amount_agorot, credit_terms, tran_type) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
@@ -155,6 +158,17 @@ export async function shvaKeyedCharge(r: ChargeReq): Promise<ChargeRes> {
   return { approved: ok, txnId: tag(out, 'uid') || undefined, authCode: tag(out, 'authManpikNo').trim() || tag(out, 'authSolekNo').trim() || undefined, last4: /^\d{4}$/.test(last4) ? last4 : undefined,
     brand: unesc(tag(out, 'cardName')).trim() || undefined, installments: n, message,
     slip: ok ? { extra: { Terminal: tag(out, 'terminalName').trim(), Reference: tag(out, 'rrn').trim(), Voucher: tag(out, 'termSeq').trim() } } : undefined };
+}
+
+/** A safe record of a failed charge for Shva support: what was sent (card number cut to the last 4 digits, no CVV / ID / phone) and what came back. */
+function chargeDiag(cfg: Record<string, any>, f: [string, string][], code: number, status: number, resp: string) {
+  try {
+    const sent = f.filter(([n]) => !/^(cvv2|id|cellular)$/i.test(n)).map(([n, v]) => `${n}=${/^clientinputpan$/i.test(n) ? '************' + v.slice(-4) : v}`).join(' ');
+    const safeResp = mask(resp).replace(/(&lt;|<)(pan|ClientInputPan)(&gt;|>)[^<&]*(&lt;|<)\/(pan|ClientInputPan)(&gt;|>)/gi, '[card number removed]').slice(0, 4000);
+    const text = [`Shva charge not approved — ${new Date().toISOString()}`, `url=${urlOf(cfg)} merchant=${cleanDigits(cfg.merchantNumber, 10).padStart(10, '0')} user=${String(cfg.userName || '')} term=${String(cfg.termNo || '')}`, `request: ${sent}`, `AshGenXMLResult=${code} ashStatus=${status}`, `response: ${safeResp}`].join('\r\n') + '\r\n';
+    fs.writeFileSync(path.join(shvaLogDir(), `shva-charge-fail-${new Date().toISOString().replace(/[:.]/g, '-')}.log`), text, 'utf8');
+    console.error('shva charge not approved: result', code, 'status', status);
+  } catch { /* diagnostics only */ }
 }
 
 /**

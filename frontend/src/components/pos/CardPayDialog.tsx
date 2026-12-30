@@ -103,7 +103,7 @@ export default function CardPayDialog({ orderId, amount, tip, preferKeyed, onApp
 
         {phase === 'wait' && <div className="py-8 text-center space-y-4">
           <div className="mx-auto w-14 h-14 rounded-full border-4 border-brand-500 border-t-transparent animate-spin" />
-          <p className="font-semibold">{term?.name}</p><p className="text-gray-500 dark:text-gray-400">{t('card.waiting')}</p></div>}
+          <p className="font-semibold">{term?.name}</p><p className="text-gray-500 dark:text-gray-400">{t(wasKeyed ? 'card.waitingKeyed' : 'card.waiting')}</p></div>}
 
         {phase === 'result' && res && <div className="space-y-3">
           <div className={`rounded-2xl p-4 text-center ${res.approved ? 'bg-green-50 dark:bg-green-900/30 text-green-800 dark:text-green-200' : 'bg-red-50 dark:bg-red-900/30 text-red-800 dark:text-red-200'}`}>
