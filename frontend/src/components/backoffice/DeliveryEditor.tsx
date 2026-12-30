@@ -105,18 +105,18 @@ function WoltBox({ w }: { w: NonNullable<DeliverySource['wolt']> }) {
     <div className="rounded-xl bg-gray-50 dark:bg-gray-900/40 p-3 space-y-2 text-sm text-gray-800 dark:text-gray-200">
       <div className="font-semibold">{t('delivery.wolt.title')}</div>
       <div className={lbl}>{t('delivery.wolt.hint')}</div>
-      <div className={lbl}>{t('delivery.gizra.publicHint')}</div>
+      <div className={lbl}>{t('delivery.wolt.publicHint')}</div>
       <input dir="ltr" className={inp} value={pub} onChange={(e) => setPub(e.target.value)} placeholder="https://pos.analyzadata.co.il" />
       <div className={lbl}>{t('delivery.wolt.keyLabel')}</div>
-      <input dir="ltr" type="password" autoComplete="off" className={inp} value={key} onChange={(e) => setKey(e.target.value)} placeholder={w.keySet ? `…${w.keyTail} (${t('delivery.gizra.keep')})` : 'WOLT-API-KEY'} />
+      <input dir="ltr" type="password" autoComplete="off" className={inp} value={key} onChange={(e) => setKey(e.target.value)} placeholder={w.keySet ? `…${w.keyTail} (${t('delivery.wolt.keep')})` : 'WOLT-API-KEY'} />
       <div className={lbl}>{t('delivery.wolt.venueLabel')}</div>
       <input dir="ltr" className={inp} value={venue} onChange={(e) => setVenue(e.target.value)} />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={chipC(true)} onClick={async () => { try { await deliveryApi.saveWolt({ apiKey: key, publicUrl: pub, venueId: venue }); setKey(''); qc.invalidateQueries({ queryKey: ['delivery-sources'] }); toast.success(t('delivery.gizra.saved')); } catch { toast.error(t('common.error')); } }}>💾 {t('common.save')}</button>
+        <button type="button" className={chipC(true)} onClick={async () => { try { await deliveryApi.saveWolt({ apiKey: key, publicUrl: pub, venueId: venue }); setKey(''); qc.invalidateQueries({ queryKey: ['delivery-sources'] }); toast.success(t('delivery.wolt.saved')); } catch { toast.error(t('common.error')); } }}>💾 {t('common.save')}</button>
         <button type="button" className={chipC(false)} onClick={async () => { if (w.secretSet && !window.confirm(t('delivery.wolt.newSecretAsk'))) return; try { setSecret(await deliveryApi.woltSecret()); qc.invalidateQueries({ queryKey: ['delivery-sources'] }); } catch { toast.error(t('common.error')); } }}>🔐 {w.secretSet ? t('delivery.wolt.newSecret') : t('delivery.wolt.createSecret')}</button>
       </div>
       {secret && <div className="rounded-xl bg-amber-50 dark:bg-amber-900/30 p-3 space-y-1"><div>{t('delivery.wolt.secretOnce')}</div><div dir="ltr" className="font-mono break-all select-all text-xs text-gray-900 dark:text-gray-100">{secret}</div></div>}
-      {w.webhookPath && !w.webhookBase && <div className="text-amber-700 dark:text-amber-300">{t('delivery.gizra.needPublic')}</div>}
+      {w.webhookPath && !w.webhookBase && <div className="text-amber-700 dark:text-amber-300">{t('delivery.wolt.needPublic')}</div>}
       {hook && <div><div>{t('delivery.wolt.hookHint')}</div><div dir="ltr" className="font-mono break-all select-all text-xs text-gray-900 dark:text-gray-100">{hook}</div></div>}
       {!w.webhookPath && <div className="text-amber-700 dark:text-amber-300">{t('delivery.wolt.saveFirst')}</div>}
     </div>

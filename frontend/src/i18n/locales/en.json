@@ -2045,7 +2045,11 @@
       "newSecretAsk": "A new secret replaces the old one: Wolt must be given the new one. Continue?",
       "secretOnce": "Client secret (shown once): copy it and give it to Wolt with the webhook address.",
       "hookHint": "Give Wolt exactly this https webhook address (copy it, do not retype it):",
-      "saveFirst": "Type the public address and press Save to get the webhook address."
+      "saveFirst": "Type the public address and press Save to get the webhook address.",
+      "publicHint": "Public address of this server (the address Wolt will call):",
+      "needPublic": "Type the public address above and press Save: the webhook address for Wolt appears after that.",
+      "keep": "leave empty to keep",
+      "saved": "Saved"
     }
   },
   "comp": {
