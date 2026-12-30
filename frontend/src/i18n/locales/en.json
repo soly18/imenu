@@ -2037,9 +2037,15 @@
     },
     "wolt": {
       "title": "Wolt connection",
-      "hint": "Wolt only lets us read orders: accept, set the time and mark ready on the Wolt iPad. An order enters here once Wolt shows it as \"in production\" (checked every minute), and is closed here when Wolt delivers or rejects it.",
-      "key": "Merchant API key (this venue)",
-      "connected": "Connected to Wolt · orders in the last 2 days"
+      "hint": "Wolt calls this server when an order reaches \"production\" and the app fetches the order. Accept, set the time and mark ready on the Wolt iPad; delivered / rejected are followed here.",
+      "keyLabel": "API key (WOLT-API-KEY) from Wolt",
+      "venueLabel": "Wolt venue id (optional: take orders of this venue only)",
+      "createSecret": "Create client secret",
+      "newSecret": "New client secret",
+      "newSecretAsk": "A new secret replaces the old one: Wolt must be given the new one. Continue?",
+      "secretOnce": "Client secret (shown once): copy it and give it to Wolt with the webhook address.",
+      "hookHint": "Give Wolt exactly this https webhook address (copy it, do not retype it):",
+      "saveFirst": "Type the public address and press Save to get the webhook address."
     }
   },
   "comp": {

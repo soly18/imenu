@@ -46,7 +46,7 @@ import aiRoutes from './routes/ai';
 import cardTerminalRoutes from './routes/cardTerminals';
 import cardAgentRoutes from './routes/cardAgent';
 import { gizraWebhook, startGizraPoller } from './services/gizra';
-import { startWoltPoller } from './services/wolt';
+import { woltWebhook } from './services/wolt';
 import { startReportMailer } from './services/reportMail';
 
 dotenv.config();
@@ -109,6 +109,7 @@ app.use('/api/inventory/recipes', recipesRoutes);
 app.use('/api/inventory/sales', salesRoutes);
 app.use('/api/inbound', inboundRoutes);
 app.use('/api/webhooks/gizra', gizraWebhook);
+app.use('/api/webhooks/wolt', woltWebhook);
 app.use('/api/print-preview', printPreviewRoutes);
 app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);
@@ -143,7 +144,6 @@ async function main() {
     startMigrationWatcher();
     startReportMailer();
     startGizraPoller();
-    startWoltPoller();
   });
 }
 

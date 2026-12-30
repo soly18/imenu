@@ -4,7 +4,7 @@ import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { recalcOrderTotals } from './orders';
 import { vatRateAt } from '../services/vat';
-import { loadWolt, saveWolt, woltFetch } from '../services/wolt';
+import { loadWolt, saveWolt, newWoltSecret, woltWebhookBase } from '../services/wolt';
 import { loadGizra, saveGizra, gizraCall, webhookBase } from '../services/gizra';
 import { PROVIDERS, newSourceKey, hashSourceKey, ingest, acceptOrder, tell, type InboundOrder } from '../services/inbound';
 
@@ -164,8 +164,9 @@ router.get('/sources', authenticate, requireRole('admin', 'manager'), async (req
   const [rows]: any = await pool.execute('SELECT code, name, enabled, auto_accept AS autoAccept, key_tail AS keyTail FROM delivery_sources WHERE branch_id = ?', [req.user!.branchId]);
   const have = new Map<string, any>(rows.map((r: any) => [r.code, r]));
   const g = await loadGizra(req.user!.branchId), wolt = await loadWolt(req.user!.branchId);
+  const woltBase = wolt ? await woltWebhookBase(req.user!.branchId) : '';
   const gizra = g ? { baseUrl: g.baseUrl, tokenSet: !!g.apiToken, tokenTail: g.apiToken.slice(-4), secretSet: !!g.signingSecret, webhookPath: g.hookId ? `/api/webhooks/gizra/${g.hookId}` : '', publicUrl: g.publicUrl, webhookBase: g.publicUrl || await webhookBase(req.user!.branchId) } : { baseUrl: '', tokenSet: false, tokenTail: '', secretSet: false, webhookPath: '', publicUrl: '', webhookBase: await webhookBase(req.user!.branchId) };
-  res.json(PROVIDERS.map((p) => { const r = have.get(p.code); return { code: p.code, name: p.name, configured: !!r, enabled: r ? !!r.enabled : false, autoAccept: r ? !!r.autoAccept : false, keyTail: r?.keyTail ?? null, ...(p.code === 'gizra' ? { gizra } : {}), ...(p.code === 'wolt' ? { wolt: { keySet: !!wolt?.apiKey, keyTail: (wolt?.apiKey || '').slice(-4) } } : {}) }; }));
+  res.json(PROVIDERS.map((p) => { const r = have.get(p.code); return { code: p.code, name: p.name, configured: !!r, enabled: r ? !!r.enabled : false, autoAccept: r ? !!r.autoAccept : false, keyTail: r?.keyTail ?? null, ...(p.code === 'gizra' ? { gizra } : {}), ...(p.code === 'wolt' ? { wolt: { keySet: !!wolt?.apiKey, keyTail: (wolt?.apiKey || '').slice(-4), secretSet: !!wolt?.clientSecret, venueId: wolt?.venueId || '', publicUrl: wolt?.publicUrl || '', webhookPath: wolt?.hookId ? `/api/webhooks/wolt/${wolt.hookId}` : '', webhookBase: woltBase } } : {}) }; }));
 });
 // Gizra: address, token and signing secret (typed by the manager; a blank token / secret keeps the saved one; they are never sent back)
 router.put('/gizra/config', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
@@ -175,12 +176,14 @@ router.put('/gizra/config', authenticate, requireRole('admin', 'manager'), async
   await saveGizra(req.user!.branchId, { publicUrl: b.publicUrl, baseUrl: b.baseUrl, apiToken: b.apiToken, signingSecret: b.signingSecret });
   res.json({ success: true });
 });
-// Wolt: the venue's API key (typed by the manager, never sent back) and a connection test (one read of the last 2 days)
-router.put('/wolt/config', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => { await saveWolt(req.user!.branchId, String(req.body?.apiKey || '')); res.json({ success: true }); });
-router.get('/wolt/test', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
-  try { const r = await woltFetch(req.user!.branchId, 48); return res.status(r.status === 200 ? 200 : 502).json({ httpStatus: r.status, count: r.purchases.length, msg: r.msg || null }); }
-  catch (e: any) { return res.status(502).json({ code: e?.code || 'ERROR', msg: String(e?.message || e).slice(0, 150) }); }
+// Wolt: the API key from Wolt (typed by the manager, never sent back), our public address and Wolt's venue id; the client secret is made here and shown once
+router.put('/wolt/config', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const b = req.body || {};
+  if (b.publicUrl !== undefined && b.publicUrl !== '' && !/^https:\/\/[^\s/]+\.[^\s/]+\/?$/i.test(String(b.publicUrl).trim())) return res.status(400).json({ code: 'BAD_URL' });
+  await saveWolt(req.user!.branchId, { apiKey: b.apiKey, publicUrl: b.publicUrl, venueId: b.venueId });
+  res.json({ success: true });
 });
+router.post('/wolt/secret', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => { res.json({ secret: await newWoltSecret(req.user!.branchId) }); });
 // Gizra: is the token accepted? (reads the pause status)
 router.get('/gizra/pause', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   try { const r = await gizraCall(req.user!.branchId, 'GET', '/restaurant/temporary-pause'); return res.status(r.status === 200 ? 200 : 502).json({ httpStatus: r.status, data: r.json?.data ?? null, msg: r.json?.msg || r.json?.message || null }); }
