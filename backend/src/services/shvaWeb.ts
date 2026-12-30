@@ -35,6 +35,8 @@ function urlOf(cfg: Record<string, any>) {
 /** A readable transcript of one Shva call (for Shva support). Passwords are masked, the certificate password is never written. */
 let trace: string[] | null = null;
 const T = (line: string) => { if (trace) trace.push(`[${new Date().toISOString()}] ${line}`); };
+/** the answer text of AshGenXML: the asmx page names the out parameter xmlOutStr (older guide: Output) */
+const outTag = (resp: string): string => tag(resp, 'xmlOutStr') || tag(resp, 'Output');
 const mask = (x: string) => x
   .replace(/<(Password|OldPassword|NewPassword)>([^<]*)<\/\1>/gi, (_m, k, v) => `<${k}>****(${v.length} chars)</${k}>`)
   // card data (also inside the escaped <Input> text): only the last 4 digits of a card number survive; CVV, ID, phone, sale records are removed
@@ -163,9 +165,9 @@ async function keyedChargeInner(r: ChargeReq): Promise<ChargeRes> {
   if (ph) f.push(['Cellular', ph]);
   if (n > 1) { const other = Math.floor(agorot / n), first = agorot - (n - 1) * other; f.push(['FirstPayment', String(first)], ['NotFirstPayment', String(other)], ['NoPayments', String(n - 1)]); }
   const input = `<Request>${f.map(([a, b]) => `<${a}>${esc(b)}</${a}>`).join('')}</Request>`;
-  const resp = await soap(cfg, 'AshGenXML', [...creds(cfg), ['Input', input]], Math.max(30, Number(cfg.timeout) || 60) * 1000);
+  const resp = await soap(cfg, 'AshGenXML', [...creds(cfg), ['xmlStr', input]], Math.max(30, Number(cfg.timeout) || 60) * 1000);
   const code = numTag(resp, 'AshGenXMLResult');
-  const out = unesc(tag(resp, 'Output'));
+  const out = unesc(outTag(resp));
   if (code === 280) throw Object.assign(new Error('UNKNOWN RESULT — Shva timed out (280)'), { code: 'UNKNOWN_RESULT' });            // Shva itself waited too long: the charge may or may not have gone through
   if (!out) throw Object.assign(new Error(isNaN(code) ? explainShva(255, '', r.lang) : explainShva(code, '', r.lang)), { code: 'TERMINAL_ERROR' });
   const status = numTag(out, 'ashStatus'), des = unesc(tag(out, 'ashStatusDes')).trim();
@@ -212,9 +214,9 @@ async function cancelInner(cardPaymentId: number, language?: string): Promise<{ 
   if (t.auth_code_manpik) f.push(['OriginalAuthorizationCodeManpik', String(t.auth_code_manpik)]);
   const input = `<Request>${f.map(([a, b]) => `<${a}>${esc(b)}</${a}>`).join('')}</Request>`;
   let resp: string;
-  try { resp = await soap(cfg, 'AshGenXML', [...creds(cfg), ['Input', input]], Math.max(30, Number(cfg.timeout) || 60) * 1000); }
+  try { resp = await soap(cfg, 'AshGenXML', [...creds(cfg), ['xmlStr', input]], Math.max(30, Number(cfg.timeout) || 60) * 1000); }
   catch (e: any) { return { ok: false, code: e?.code === 'UNKNOWN_RESULT' ? 'UNKNOWN_RESULT' : 'TERMINAL_ERROR', message: e?.code === 'UNKNOWN_RESULT' ? unknownText(language) : String(e?.message || e) }; }
-  const code = numTag(resp, 'AshGenXMLResult'), out = unesc(tag(resp, 'Output')), status = numTag(out, 'ashStatus');
+  const code = numTag(resp, 'AshGenXMLResult'), out = unesc(outTag(resp)), status = numTag(out, 'ashStatus');
   if (code === 0 && (status === 0 || status === 777)) {
     await pool.execute("UPDATE shva_trans SET status = 'cancelled', tran_enc = '' WHERE id = ?", [t.id]);
     return { ok: true, message: 'Cancelled at Shva' };
@@ -282,9 +284,9 @@ async function depositInner(terminalId: number): Promise<{ ok: boolean; sent: nu
   if (!t) return { ok: false, sent: 0, bad: 0, message: 'No such terminal' };
   let cfg: Record<string, any> = {}; try { cfg = typeof t.config === 'string' ? JSON.parse(t.config || '{}') : (t.config || {}); } catch { /* empty */ }
   try { needCreds(cfg); needCert(cfg); traceHeader(cfg); } catch (e: any) { return { ok: false, sent: 0, bad: 0, message: e.message }; }
-  const [rows]: any = await pool.execute("SELECT id, tran_enc FROM shva_trans WHERE terminal_id = ? AND status = 'pending' ORDER BY id LIMIT 500", [terminalId]);
+  const [rows]: any = await pool.execute("SELECT id, tran_enc, amount_agorot, tran_type FROM shva_trans WHERE terminal_id = ? AND status = 'pending' ORDER BY id LIMIT 500", [terminalId]);
   if (!rows.length) return { ok: true, sent: 0, bad: 0, message: 'Nothing to send' };
-  let sent = 0, bad = 0;
+  let sent = 0, bad = 0; const totals: string[] = []; let diff = false;
   for (let i = 0; i < rows.length; i += 100) {
     const chunk = rows.slice(i, i + 100), recs: string[] = [];
     for (const r of chunk) { try { recs.push(unseal(r.tran_enc)); } catch { recs.push(''); } }
@@ -295,6 +297,16 @@ async function depositInner(terminalId: number): Promise<{ ok: boolean; sent: nu
     const code = numTag(resp, 'TransEMVExResult'), ref = tag(resp, 'RefNumber').trim(), badTrans = unesc(tag(resp, 'BadTrans')).trim();
     if ((code === 0 || code === 262) && ref) {
       const badSet = new Set(badTrans ? badTrans.split(';').filter(Boolean) : []);
+      // Shva's own totals of what it received, compared with what we sent (the unit — shekels or agorot — is not in the guide, so both are accepted; the first real deposit shows which one it is)
+      const shvaDebit = numTag(resp, 'TotalDebitTransSum'), shvaCredit = numTag(resp, 'TotalCreditTransSum');
+      let ourDebit = 0, ourCredit = 0;
+      chunk.forEach((c: any, j: number) => { if (!recs[j] || badSet.has(recs[j])) return; const a = Number(c.amount_agorot) || 0; if (String(c.tran_type) === '53') ourCredit += a; else ourDebit += a; });
+      const same = (x: number, y: number) => x === y || x === Math.round(y / 100);
+      const known = rows.slice(i, i + 100).every((c: any) => c.amount_agorot != null);
+      const match = !known || (same(shvaDebit, ourDebit) && same(shvaCredit, ourCredit));
+      T(`TOTALS Shva debit=${shvaDebit} credit=${shvaCredit} | ours (agorot) debit=${ourDebit} credit=${ourCredit} | ${match ? 'match' : 'DIFFERENT'} | Report: ${unesc(tag(resp, 'Report')).trim().slice(0, 300)}`);
+      totals.push(`Shva totals: debit ${isNaN(shvaDebit) ? '?' : shvaDebit}, credit ${isNaN(shvaCredit) ? '?' : shvaCredit}${match ? '' : ' — DIFFERENT from ours (' + ourDebit + ' / ' + ourCredit + ' agorot): check with Shva'}`);
+      if (!match) diff = true;
       for (let j = 0; j < chunk.length; j++) {
         const isBad = recs[j] ? badSet.has(recs[j]) : true;
         await pool.execute(`UPDATE shva_trans SET status = ?, ref_number = ?, sent_at = NOW(), tran_enc = ${isBad ? 'tran_enc' : "''"} WHERE id = ?`, [isBad ? 'bad' : 'sent', ref, chunk[j].id]);
@@ -302,7 +314,8 @@ async function depositInner(terminalId: number): Promise<{ ok: boolean; sent: nu
       }
     } else return { ok: false, sent, bad, message: `Shva did not accept the deposit (code ${isNaN(code) ? '?' : code})` };
   }
-  return { ok: bad === 0, sent, bad, message: bad ? `${sent} sent, ${bad} refused by Shva — see Shva's report` : `${sent} transaction(s) sent to Shva` };
+  const tail = totals.length ? ` · ${totals.join(' · ')}` : '';
+  return { ok: bad === 0 && !diff, sent, bad, message: (bad ? `${sent} sent, ${bad} refused by Shva — see Shva's report` : `${sent} transaction(s) sent to Shva`) + tail };
 }
 
 /** every night at about 03:30 the waiting transactions of every Shva terminal are sent */

@@ -16,7 +16,7 @@ import { shvaChangePassword, shvaChangePasswordLogged, shvaTest, shvaKeyedCharge
 const SPEC: Record<string, string[]> = {
   ChangePassword: ['MerchantNumber', 'UserName', 'Password', 'NewPassword'],           // 4.2.7
   GetTerminalData: ['MerchantNumber', 'UserName', 'Password'],                         // 4.2.8
-  AshGenXML: ['MerchantNumber', 'UserName', 'Password', 'Input'],                      // 4.2.4
+  AshGenXML: ['MerchantNumber', 'UserName', 'Password', 'xmlStr'],                      // as shown on Shva's EmvRequest.asmx page (the guide's C# sample only gives positions)
   TransEMVEx: ['MerchantNumber', 'UserName', 'Password', 'DATA', 'UniqueValue'],       // 4.2.14
 };
 // Field names of the AshGenXML request (the "Request" record of the distributors' document), compared without case
@@ -32,14 +32,14 @@ let failures = 0;
 const check = (ok: boolean, what: string) => { console.log(`${ok ? '  ok ' : ' FAIL'}  ${what}`); if (!ok) failures++; };
 const NS = 'http://shva.co.il/xmlwebservices/';
 
-let mode = '';      // scripted behaviour of the stand-in for the failure scenarios
-const ash = (code: number, status: string, des: string, extra = '') => `<AshGenXMLResult>${code}</AshGenXMLResult><Output>${('<Output><ashStatus>' + status + '</ashStatus><ashStatusDes>' + des + '</ashStatusDes>' + extra + '</Output>').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</Output>`;
+let mode = ''; let depDebit = '10000';      // scripted behaviour of the stand-in for the failure scenarios
+const ash = (code: number, status: string, des: string, extra = '') => `<AshGenXMLResult>${code}</AshGenXMLResult><xmlOutStr>${('<Output><ashStatus>' + status + '</ashStatus><ashStatusDes>' + des + '</ashStatusDes>' + extra + '</Output>').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</xmlOutStr>`;
 function reply(method: string, body: string): string {
   const out: Record<string, string> = {
     ChangePassword: '<ChangePasswordResult>0</ChangePasswordResult>',
     GetTerminalData: `<GetTerminalDataResult>0</GetTerminalDataResult><TermDataXML>${'&lt;TerminalDetails&gt;&lt;TerminalName&gt;stand-in terminal&lt;/TerminalName&gt;&lt;/TerminalDetails&gt;'}</TermDataXML>`,
-    AshGenXML: `<AshGenXMLResult>0</AshGenXMLResult><Output>${'&lt;Output&gt;&lt;ashStatus&gt;0&lt;/ashStatus&gt;&lt;ashStatusDes&gt;OK&lt;/ashStatusDes&gt;&lt;pan&gt;4580000000001234&lt;/pan&gt;&lt;uid&gt;U1&lt;/uid&gt;&lt;authManpikNo&gt;0000541&lt;/authManpikNo&gt;&lt;cardName&gt;Visa&lt;/cardName&gt;&lt;tranRecord&gt;QUJDREVGRw==&lt;/tranRecord&gt;&lt;/Output&gt;'}</Output>`,
-    TransEMVEx: '<TransEMVExResult>0</TransEMVExResult><RefNumber>123456</RefNumber><Report>ok</Report><BadTrans></BadTrans>',
+    AshGenXML: `<AshGenXMLResult>0</AshGenXMLResult><xmlOutStr>${'&lt;Output&gt;&lt;ashStatus&gt;0&lt;/ashStatus&gt;&lt;ashStatusDes&gt;OK&lt;/ashStatusDes&gt;&lt;pan&gt;4580000000001234&lt;/pan&gt;&lt;uid&gt;U1&lt;/uid&gt;&lt;authManpikNo&gt;0000541&lt;/authManpikNo&gt;&lt;cardName&gt;Visa&lt;/cardName&gt;&lt;tranRecord&gt;QUJDREVGRw==&lt;/tranRecord&gt;&lt;/Output&gt;'}</xmlOutStr>`,
+    TransEMVEx: '<TransEMVExResult>0</TransEMVExResult><RefNumber>123456</RefNumber><Report>ok</Report><TotalDebitTransSum>' + depDebit + '</TotalDebitTransSum><TotalCreditTransSum>0</TotalCreditTransSum><TotalXML></TotalXML><BadTrans></BadTrans>',
   };
   return `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${method}Response xmlns="${NS}">${out[method] || ''}</${method}Response></soap:Body></soap:Envelope>`;
 }
@@ -81,6 +81,10 @@ async function main() {
   const [tr]: any = await pool.execute("SELECT id FROM shva_trans WHERE status = 'pending' ORDER BY id DESC LIMIT 1");
   if (tr.length) await pool.execute('UPDATE shva_trans SET terminal_id = ? WHERE id = ?', [ins.insertId, tr[0].id]);
   const dep = await shvaDeposit(ins.insertId); check(dep.ok && dep.sent === 1, `the deposit is accepted (${dep.message})`);
+  check(/Shva totals: debit 10000, credit 0$/.test(dep.message), 'the deposit shows Shva\'s totals and they match ours');
+  const ch2 = await shvaKeyedCharge({ amount: 100, currency: 'ILS', orderId: 1, installments: 1, cfg, branchId: 1, terminalRowId: ins.insertId, keyed: { cardNumber: '4580000000001234', expMMYY: '1230', cvv: '123' } } as any);
+  depDebit = '9999'; const dep2 = await shvaDeposit(ins.insertId); depDebit = '10000';
+  check(ch2.approved && !dep2.ok && /DIFFERENT/.test(dep2.message), `a total that differs from ours is flagged (${dep2.message})`);
   await pool.execute('DELETE FROM shva_trans WHERE terminal_id = ?', [ins.insertId]); await pool.execute('DELETE FROM card_terminals WHERE id = ?', [ins.insertId]);
 
   console.log('5. Phone-order failure scenarios (what the teller sees, and what is never done twice)');
@@ -124,13 +128,13 @@ async function main() {
     check(s.action === `"${NS}${s.method}"`, `${s.method}: SOAPAction ${s.action}`);
     check(s.params.find((p) => p.name === 'MerchantNumber')?.value === '0884272015', `${s.method}: merchant number sent as 10 digits`);
     if (s.method === 'AshGenXML') {
-      const input = s.params.find((p) => p.name === 'Input')!.value.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+      const input = s.params.find((p) => p.name === 'xmlStr')!.value.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
       const fields = [...input.matchAll(/<(\w+)>([^<]*)<\/\1>/g)].map((x) => ({ n: x[1], v: x[2] }));
       const bad = fields.filter((f) => !REQUEST_FIELDS.has(f.n.toLowerCase()));
       check(bad.length === 0, `AshGenXML request fields all exist in the guide: ${fields.map((f) => f.n).join(', ')}${bad.length ? '   UNKNOWN: ' + bad.map((b) => b.n).join(', ') : ''}`);
       const v = (n: string) => fields.find((f) => f.n === n)?.v;
       if (v('Mti')) { check(v('Mti') === '420' && !!v('OriginalUid') && v('OriginalAmount') === v('Amount') && v('PanEntryMode') === '50', 'cancel = reversal (Mti 420) with OriginalUid and the same amount'); continue; }
-      if (v('CreditTerms') === '1') { check(v('PanEntryMode') === '50' && v('Amount') === '5000' && !v('NoPayments'), 'single payment: regular credit (1), no installment fields'); continue; }
+      if (v('CreditTerms') === '1') { check(v('PanEntryMode') === '50' && ['5000', '10000'].includes(v('Amount') || '') && !v('NoPayments'), 'single payment: regular credit (1), no installment fields'); continue; }
       check(v('PanEntryMode') === '50' && v('CreditTerms') === '8' && v('Currency') === '376' && v('Amount') === '10000', 'phone order (50), installments (8), shekel (376), amount in agorot');
       check(v('NoPayments') === '2' && Number(v('FirstPayment')) + 2 * Number(v('NotFirstPayment')) === 10000, 'installments: 2 more payments after the first, and they add up to the total');
     }
