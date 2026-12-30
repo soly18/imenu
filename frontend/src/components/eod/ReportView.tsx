@@ -118,6 +118,23 @@ export default function ReportView({ report }: { report: EodReport }) {
         </Section>
       )}
 
+      {/* Credit cards: terminal / typed by hand, and per card brand */}
+      {report.cardBreakdown && (
+        <Section title={t('eod.sections.cards')}>
+          <table className="w-full text-sm">
+            <thead><tr><th className={TH}>{t('eod.cols.method')}</th><th className={`${TH} text-end`}>{t('eod.cols.count')}</th><th className={`${TH} text-end`}>{t('eod.cols.amount')}</th></tr></thead>
+            <tbody>
+              {([['terminal', report.cardBreakdown.terminal], ['manual', report.cardBreakdown.manual], ['other', report.cardBreakdown.other]] as const).filter(([, v]) => v.count > 0).map(([k, v]) => (
+                <tr key={k} className={ROW}><td className={TXT}>{t(`eod.cardSrc.${k}`)}</td><td className={NUM}>{v.count}</td><td className={NUM}><Money value={v.amount} /></td></tr>
+              ))}
+              {report.cardBreakdown.byBrand.map((b) => (
+                <tr key={b.brand} className={ROW}><td className={`${TXT} ps-6 text-gray-600 dark:text-gray-300`}>{b.brand === 'Unknown' ? t('eod.cardSrc.unknown') : b.brand}</td><td className={NUM}>{b.count}</td><td className={NUM}><Money value={b.amount} /></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+      )}
+
       {/* Sales by kind of order: tables / counter / delivery / take-away */}
       {report.byKind && report.byKind.length > 0 && (
         <Section title={t('eod.sections.byKind')}>

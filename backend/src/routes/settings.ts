@@ -16,6 +16,15 @@ router.put('/courses', authenticate, requireRole('admin', 'manager'), async (req
   await pool.execute('UPDATE branches SET courses_enabled = ? WHERE id = ?', [req.body?.enabled ? 1 : 0, req.user!.branchId]);
   return res.json({ success: true });
 });
+// GET/PUT /api/settings/z-open-orders — may a Z report be run while orders are still open? (default: no)
+export async function zAllowsOpenOrders(): Promise<boolean> {
+  try { const [[r]]: any = await pool.execute("SELECT value FROM app_flags WHERE name = 'z_open_orders'"); return r?.value === 'on'; } catch { return false; }
+}
+router.get('/z-open-orders', authenticate, requireRole('admin', 'manager'), async (_req: AuthRequest, res: Response) => res.json({ enabled: await zAllowsOpenOrders() }));
+router.put('/z-open-orders', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  await pool.execute("INSERT INTO app_flags (name, value) VALUES ('z_open_orders', ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [req.body?.enabled ? 'on' : 'off']);
+  return res.json({ success: true });
+});
 const ROLES = ['admin', 'manager', 'cashier', 'waiter', 'kitchen'];
 
 // GET /api/settings/tips — how tips are shared between the staff

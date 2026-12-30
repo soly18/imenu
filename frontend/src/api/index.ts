@@ -192,6 +192,10 @@ export const inventoryApi = {
   move: (b: { itemId: number; kind: 'receive' | 'waste' | 'count' | 'adjust'; qty: number; unitCost?: number; expiry?: string; note?: string }) => api.post('/inventory/moves', b).then((r) => r.data),
   moves: (itemId?: number) => api.get<InvMove[]>('/inventory/moves', { params: itemId ? { itemId } : undefined }).then((r) => r.data),
 };
+export const zOpenApi = {
+  get: () => api.get<{ enabled: boolean }>('/settings/z-open-orders').then(r => r.data),
+  save: (enabled: boolean) => api.put('/settings/z-open-orders', { enabled }).then(r => r.data),
+};
 export const coursesApi = {
   get: () => api.get<{ enabled: boolean; courses: CourseInfo[] }>('/settings/courses').then(r => r.data),
   save: (enabled: boolean) => api.put('/settings/courses', { enabled }).then(r => r.data),

@@ -107,12 +107,15 @@ function zcResult(j: any, installments: number): ChargeRes {
     last4: digits.length >= 4 ? digits.slice(-4) : undefined, brand: ZC_BRANDS[Number(j.CardBrandCode)] || j.CardName || undefined, installments,
     message: j.IsTelApprovalNeeded ? `Phone approval needed: ${j.ReturnMessage || ''}` : (j.ReturnMessage || (ok ? 'Approved' : `Declined (${j.ReturnCode})`)) };
 }
-async function zcCharge(r: ChargeReq, keyed: boolean): Promise<ChargeRes> {
+async function zcCharge(r: ChargeReq, keyed: boolean, byToken = false): Promise<ChargeRes> {
   const { cfg, amount, installments, cardPaymentId } = r; const n = Math.max(1, installments);
   const base: Record<string, any> = { TransactionSum: Math.round(amount * 100) / 100, NumberOfPayments: String(n), TransactionType: '01', CurrencyType: '1', CreditType: n > 1 ? '8' : '1', J: '0',
     ExtraData: `cp${cardPaymentId ?? ''} order${r.orderId}`, AuthNum: '' };
   if (n > 1) { const sp = zcSplit(amount, n); base.FirstPaymentSum = sp.first; base.OtherPaymentsSum = sp.other; }
-  if (keyed) {
+  if (byToken) {       // a card the customer agreed to keep: Z-Credit's token stands for the card number, expiry and holder ID
+    const tk = String(r.token || ''); if (!/^[0-9A-Za-z-]{20,64}$/.test(tk)) throw Object.assign(new Error('The saved card is not valid any more: ask for the card number'), { code: 'BAD_CARD' });
+    Object.assign(base, { CardNumber: tk, IsCustomerPresent: 'false' });
+  } else if (keyed) {
     const k = r.keyed; if (!k) throw new Error('No card details');
     const num = String(k.cardNumber || '').replace(/\D/g, ''), exp = String(k.expMMYY || '').replace(/\D/g, '');
     if (!luhnOk(num)) throw Object.assign(new Error('The card number is not valid'), { code: 'BAD_CARD' });
@@ -124,7 +127,9 @@ async function zcCharge(r: ChargeReq, keyed: boolean): Promise<ChargeRes> {
     Object.assign(base, { CardNumber: 'PINPAD' + String(cfg.pinpadId).trim(), IsCustomerPresent: 'true' });
   }
   const j = await zcPost(cfg, 'CommitFullTransaction', base, Math.max(30, Number(cfg.timeout) || 120) * 1000);
-  return zcResult(j, n);
+  const out = zcResult(j, n);
+  if (out.approved && j.Token && !byToken) out.token = String(j.Token);    // only kept when the customer agreed (the route decides); never shown
+  return out;
 }
 
 export const PROVIDERS: Provider[] = [
@@ -172,7 +177,7 @@ export const PROVIDERS: Provider[] = [
       { key: 'pinpadId', label: 'Pinpad ID (leave empty if you only key cards)', type: 'text' },
       { key: 'allowKeyed', label: 'Allow typing the card number by hand (phone / delivery orders)', type: 'bool', default: false },
       { key: 'timeout', label: 'Wait for the customer (seconds)', type: 'number', default: 120 }, { key: 'autoSlip', label: 'Print the card slip automatically after approval', type: 'select', options: ['off', 'customer', 'both'], default: 'off' }],
-    charge: (r) => zcCharge(r, false), keyedCharge: (r) => zcCharge(r, true),
+    charge: (r) => zcCharge(r, false), keyedCharge: (r) => zcCharge(r, true), tokenCharge: (r) => zcCharge(r, true, true),
     test: async (cfg) => {   // asks about a transaction that does not exist: the answer tells whether the credentials are accepted, without charging anything
       try { const j = await zcPost(cfg, 'GetTransactionStatusByReferenceId', { ReferenceID: '1' }, 15000); const c = Number(j.ReturnCode);
         if (c <= -1 && c >= -20) return { ok: false, message: `Z-Credit refused the credentials: ${j.ReturnMessage || c}` };

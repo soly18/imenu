@@ -1,3 +1,4 @@
+import { zAllowsOpenOrders } from './settings';
 import { Router, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
@@ -77,7 +78,7 @@ router.get('/status', authenticate, MANAGERS, async (req: AuthRequest, res: Resp
     openOrders,
     emptyOpenOrders: Number(empty.n),
     clockedIn: (await clockedInEmployees(pool, branchId)).map((e) => e.name),
-    isZRunnable: openOrders.length === 0,
+    isZRunnable: openOrders.length === 0 || await zAllowsOpenOrders(),
   };
   return res.json(status);
 });
@@ -166,7 +167,7 @@ router.post('/z', authenticate, MANAGERS, async (req: AuthRequest, res: Response
     }
 
     const blocking = await openOrdersWithItems(conn, branchId);
-    if (blocking.length) {
+    if (blocking.length && !(await zAllowsOpenOrders())) {
       await conn.rollback();
       return res.status(409).json({ error: 'OPEN_ORDERS', orders: blocking });
     }

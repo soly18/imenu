@@ -270,6 +270,7 @@ export interface EodSummary {
   voidsCount: number;
   voidsTotal: number;
 }
+export interface EodCardBreakdown { terminal: { count: number; amount: number }; manual: { count: number; amount: number }; other: { count: number; amount: number }; byBrand: { brand: string; count: number; amount: number }[]; }
 export interface EodPaymentRow { method: PaymentMethod; count: number; amount: number; tips: number; }
 export interface EodGroupRow {
   groupId: number; namePrimary: string; nameSecondary: string | null;
@@ -298,6 +299,7 @@ export interface EodReport {
   generatedBy: string;
   summary: EodSummary;
   byPayment: EodPaymentRow[];
+  cardBreakdown?: EodCardBreakdown;   // credit-card payments: terminal / typed by hand / other, and per card brand
   byGroup: EodGroupRow[];
   byKind?: { kind: "table" | "pos" | "delivery" | "takeaway"; orders: number; amount: number }[];
   byEmployee: EodEmployeeRow[];

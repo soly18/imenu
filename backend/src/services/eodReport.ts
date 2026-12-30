@@ -53,6 +53,22 @@ export interface BuildOptions {
   autoCancelledOrders?: number;
 }
 
+/** A card brand as the teller / manager should read it (the terminals send it in many spellings) */
+export function cardBrandName(raw: string): string {
+  const k = String(raw || '').toLowerCase().replace(/[^a-z\u0590-\u05ff]/g, '');
+  if (!k) return 'Unknown';
+  if (/visa|ויזה/.test(k)) return 'Visa';
+  if (/eurocard|יורוקארד/.test(k)) return 'Eurocard';
+  if (/master|מאסטר/.test(k)) return 'Mastercard';
+  if (/isra|ישראכרט/.test(k)) return 'Isracard';
+  if (/^max|מקס|leumi|לאומי/.test(k)) return 'Max';
+  if (/amex|american|אמריקן/.test(k)) return 'American Express';
+  if (/diners|דיינרס/.test(k)) return 'Diners';
+  if (/discover/.test(k)) return 'Discover';
+  if (/jcb/.test(k)) return 'JCB';
+  if (/unionpay|union/.test(k)) return 'UnionPay';
+  return String(raw).trim().slice(0, 30);
+}
 export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
   const p = [o.branchId];
 
@@ -77,6 +93,18 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
      FROM payments pm JOIN orders o ON o.id = pm.order_id
      WHERE ${PAID} GROUP BY pm.method ORDER BY amount DESC`, p
   );
+
+  // credit cards: where the payment came from (terminal / typed by hand / not through the card system) and which card brand
+  const [cards]: any = await db.execute(
+    `SELECT CASE WHEN cp.id IS NULL THEN 'other' WHEN cp.provider = 'manual' THEN 'manual' ELSE 'terminal' END AS src, COALESCE(NULLIF(TRIM(cp.brand), ''), '') AS brand,
+            COUNT(*) AS count, COALESCE(SUM(pm.amount), 0) AS amount
+     FROM payments pm JOIN orders o ON o.id = pm.order_id LEFT JOIN card_payments cp ON cp.payment_id = pm.id
+     WHERE ${PAID} AND pm.method = 'credit_card' GROUP BY src, brand`, p
+  );
+  const bySrc = (k: string) => { const rs = cards.filter((r: any) => r.src === k); return { count: rs.reduce((n: number, r: any) => n + Number(r.count), 0), amount: round2(rs.reduce((n: number, r: any) => n + Number(r.amount), 0)) }; };
+  const brands = new Map<string, { brand: string; count: number; amount: number }>();
+  for (const r of cards) { const b = cardBrandName(r.brand); const x = brands.get(b) ?? { brand: b, count: 0, amount: 0 }; x.count += Number(r.count); x.amount = round2(x.amount + Number(r.amount)); brands.set(b, x); }
+  const cardBreakdown = cards.length ? { terminal: bySrc('terminal'), manual: bySrc('manual'), other: bySrc('other'), byBrand: [...brands.values()].sort((a, b) => b.amount - a.amount) } : undefined;
 
   // customers settling their account: money in the till (and card slips), but not sales of this period
   const [custPay]: any = await db.execute(
@@ -203,6 +231,7 @@ export async function buildReport(db: Db, o: BuildOptions): Promise<EodReport> {
       voidsTotal: round2(voids.reduce((a: number, v: any) => a + v.amount, 0)),
     },
     byPayment,
+    cardBreakdown,
     customerReceipts: custPay.length ? custPay.map((r: any) => ({ method: r.method, count: Number(r.count), amount: round2(Number(r.amount)) })) : undefined,
     byKind: (['table', 'pos', 'delivery', 'takeaway'] as const).map((k) => { const r = kinds.find((x: any) => x.kind === k); return { kind: k, orders: Number(r?.orders ?? 0), amount: round2(Number(r?.amount ?? 0)) }; }).filter((x) => x.orders > 0),
     byGroup: groups.map((r: any) => ({

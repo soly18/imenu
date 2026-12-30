@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import SnookerPricelists from '@/components/backoffice/SnookerPricelists';
 import FloorEditor from '@/components/backoffice/FloorEditor';
 import MenuEditor from '@/components/backoffice/MenuEditor';
+import ZOpenOrdersSetting from '@/components/backoffice/ZOpenOrdersSetting';
 import CoursesSettings from '@/components/backoffice/CoursesSettings';
 import InventoryEditor from '@/components/backoffice/InventoryEditor';
 import ModulesSettings from '@/components/backoffice/ModulesSettings';
@@ -80,7 +81,7 @@ export default function BackOfficePage() {
         active === 'gifts' ? <GiftsEditor /> :
         active === 'documents' ? <DocumentsEditor /> :
         active === 'inventory' ? <InventoryEditor /> :
-        active === 'settings' ? <><ModulesSettings /><CoursesSettings /><TipSettingsEditor /></> :
+        active === 'settings' ? <><ModulesSettings /><CoursesSettings /><ZOpenOrdersSetting /><TipSettingsEditor /></> :
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-8 text-center text-gray-400">
           <div className="mb-4 flex justify-center">
             {(() => { const Ic = SECTIONS.find((s) => s.key === active)?.icon; return Ic ? <Ic className="w-14 h-14 text-gray-400 dark:text-gray-500" strokeWidth={1.25} aria-hidden="true" /> : null; })()}

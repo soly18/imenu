@@ -172,7 +172,8 @@
       "vat": "VAT by rate",
       "voids": "Voided items",
       "declarations": "Cash declaration vs. expected",
-      "byKind": "Sales by order type"
+      "byKind": "Sales by order type",
+      "cards": "Credit cards"
     },
     "cols": {
       "method": "Method",
@@ -247,6 +248,12 @@
       "pos": "Counter (POS)",
       "delivery": "Delivery",
       "takeaway": "Take-away"
+    },
+    "cardSrc": {
+      "terminal": "Card terminal",
+      "manual": "Typed by hand",
+      "other": "Not through the card system",
+      "unknown": "Unknown card"
     }
   },
   "orders": {
@@ -2251,5 +2258,12 @@
       "revenue": "Most sales",
       "margin": "Best margin"
     }
+  },
+  "zopen": {
+    "title": "Z report with open orders",
+    "help": "Normally a Z report is blocked while orders with items are still open. Allow it when you want to close the day even if some tables are still open. The open orders are not touched: they stay open and are counted in the next report when they are paid.",
+    "enabled": "Allow a Z report even if orders are open",
+    "on": "Allowed — open orders stay open and move to the next report",
+    "off": "Not allowed — the Z is blocked while orders are open"
   }
 }
