@@ -129,9 +129,12 @@ router.post('/charge', authenticate, async (req: AuthRequest, res: Response) => 
   const isKeyed = !!b.keyed || !!b.savedCardId;
   if (isKeyed) {
     // card-testing guard: a few failed typed cards in a short time lock typing for this user / this order (a manager can still take the card on the terminal)
-    const [[f1]]: any = await pool.execute("SELECT COUNT(*) AS n FROM card_payments WHERE branch_id = ? AND keyed = 1 AND status IN ('declined','error') AND created_by = ? AND created_at > NOW() - INTERVAL 15 MINUTE", [branchId, req.user!.employeeId]);
-    const [[f2]]: any = await pool.execute("SELECT COUNT(*) AS n FROM card_payments WHERE order_id = ? AND keyed = 1 AND status IN ('declined','error') AND created_at > NOW() - INTERVAL 30 MINUTE", [ord.id]);
-    if (Number(f1.n) >= 6 || Number(f2.n) >= 4) return res.status(429).json({ code: 'TOO_MANY_ATTEMPTS', message: 'Too many failed card attempts. Wait a few minutes or ask a manager.' });
+    const [[f1]]: any = await pool.execute("SELECT COUNT(*) AS n FROM card_payments WHERE branch_id = ? AND keyed = 1 AND status = 'declined' AND created_by = ? AND created_at > NOW() - INTERVAL 15 MINUTE", [branchId, req.user!.employeeId]);
+    const [[f2]]: any = await pool.execute("SELECT COUNT(*) AS n FROM card_payments WHERE order_id = ? AND keyed = 1 AND status = 'declined' AND created_at > NOW() - INTERVAL 30 MINUTE", [ord.id]);
+    // TESTING PHASE: the lock is OFF. It switches on by itself for a terminal whose environment is "production", or when app_flags 'card_attempt_limit' = 'on'.
+    const [[fl]]: any = await pool.execute("SELECT value FROM app_flags WHERE name = 'card_attempt_limit'");
+    const lockOn = String(parse(row.config)?.environment || '') === 'production' || fl?.value === 'on';
+    if (lockOn && (Number(f1.n) >= 6 || Number(f2.n) >= 4)) return res.status(429).json({ code: 'TOO_MANY_ATTEMPTS', message: ({ he: 'יותר מדי ניסיונות כושלים עם כרטיס. המתינו כמה דקות או פנו למנהל.', ar: 'محاولات فاشلة كثيرة بالبطاقة. انتظر بضع دقائق أو اطلب المدير.', ru: 'Слишком много неудачных попыток с картой. Подождите несколько минут или позовите менеджера.' } as Record<string, string>)[String(b.lang || '')] || 'Too many failed card attempts. Wait a few minutes or ask a manager.' });
   }
   // Never charge twice: an approved charge of this order that is not yet part of a payment is handed back as it is (lost answer, double tap, "try again"),
   // and a charge still running on a terminal blocks a second one.
