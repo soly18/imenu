@@ -2016,6 +2016,21 @@
       "s_amount": "Amount",
       "s_status": "Status",
       "s_source": "Source"
+    },
+    "gizra": {
+      "title": "Gizra connection",
+      "token": "API token (gz_…)",
+      "secret": "Signing secret",
+      "keep": "leave empty to keep",
+      "saved": "Saved",
+      "test": "Test connection",
+      "connected": "Connected to Gizra",
+      "hookHint": "Give Gizra this webhook address (and the signing secret you typed above):",
+      "pause": "Pause ordering",
+      "paused": "Paused at Gizra",
+      "earlyClose": "Close early",
+      "resume": "Resume",
+      "resumed": "Ordering resumed"
     }
   },
   "comp": {

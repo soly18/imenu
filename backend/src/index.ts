@@ -45,6 +45,7 @@ import analyticsRoutes from './routes/analytics';
 import aiRoutes from './routes/ai';
 import cardTerminalRoutes from './routes/cardTerminals';
 import cardAgentRoutes from './routes/cardAgent';
+import { gizraWebhook, startGizraPoller } from './services/gizra';
 import { startReportMailer } from './services/reportMail';
 
 dotenv.config();
@@ -64,7 +65,7 @@ app.use(cors({
     cb(null, !origin || extraOrigins.includes(origin) || lanOrigin.test(origin) || origin === 'capacitor://localhost'),
   credentials: true,
 }));
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '5mb', verify: (req: any, _res, buf) => { if (String(req.url).startsWith('/api/webhooks/')) req.rawBody = buf; } }));
 app.use(morgan('dev'));
 
 // Rate limit auth endpoint
@@ -106,6 +107,7 @@ app.use('/api/inventory', purchasingRoutes);
 app.use('/api/inventory/recipes', recipesRoutes);
 app.use('/api/inventory/sales', salesRoutes);
 app.use('/api/inbound', inboundRoutes);
+app.use('/api/webhooks/gizra', gizraWebhook);
 app.use('/api/print-preview', printPreviewRoutes);
 app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);
@@ -139,6 +141,7 @@ async function main() {
     console.log(`   Environment: ${process.env.NODE_ENV || 'development'}\n`);
     startMigrationWatcher();
     startReportMailer();
+    startGizraPoller();
   });
 }
 

@@ -2016,6 +2016,21 @@
       "s_amount": "סכום",
       "s_status": "סטטוס",
       "s_source": "מקור"
+    },
+    "gizra": {
+      "title": "חיבור ל-Gizra",
+      "token": "טוקן API (gz_…)",
+      "secret": "סוד חתימה",
+      "keep": "השאירו ריק כדי לשמור",
+      "saved": "נשמר",
+      "test": "בדיקת חיבור",
+      "connected": "מחובר ל-Gizra",
+      "hookHint": "מסרו ל-Gizra את כתובת ה-webhook הזו (ואת סוד החתימה שהקלדתם למעלה):",
+      "pause": "הפסקת הזמנות",
+      "paused": "ההזמנות הושהו ב-Gizra",
+      "earlyClose": "סגירה מוקדמת",
+      "resume": "חידוש",
+      "resumed": "ההזמנות חודשו"
     }
   },
   "comp": {

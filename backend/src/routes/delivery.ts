@@ -4,6 +4,7 @@ import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { recalcOrderTotals } from './orders';
 import { vatRateAt } from '../services/vat';
+import { loadGizra, saveGizra, gizraCall, webhookBase } from '../services/gizra';
 import { PROVIDERS, newSourceKey, hashSourceKey, ingest, acceptOrder, tell, type InboundOrder } from '../services/inbound';
 
 const router = Router();
@@ -161,7 +162,30 @@ router.post('/orders/:id(\\d+)/status', authenticate, async (req: AuthRequest, r
 router.get('/sources', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const [rows]: any = await pool.execute('SELECT code, name, enabled, auto_accept AS autoAccept, key_tail AS keyTail FROM delivery_sources WHERE branch_id = ?', [req.user!.branchId]);
   const have = new Map<string, any>(rows.map((r: any) => [r.code, r]));
-  res.json(PROVIDERS.map((p) => { const r = have.get(p.code); return { code: p.code, name: p.name, configured: !!r, enabled: r ? !!r.enabled : false, autoAccept: r ? !!r.autoAccept : false, keyTail: r?.keyTail ?? null }; }));
+  const g = await loadGizra(req.user!.branchId);
+  const gizra = g ? { baseUrl: g.baseUrl, tokenSet: !!g.apiToken, tokenTail: g.apiToken.slice(-4), secretSet: !!g.signingSecret, webhookPath: g.hookId ? `/api/webhooks/gizra/${g.hookId}` : '', webhookBase: await webhookBase(req.user!.branchId) } : { baseUrl: '', tokenSet: false, tokenTail: '', secretSet: false, webhookPath: '', webhookBase: await webhookBase(req.user!.branchId) };
+  res.json(PROVIDERS.map((p) => { const r = have.get(p.code); return { code: p.code, name: p.name, configured: !!r, enabled: r ? !!r.enabled : false, autoAccept: r ? !!r.autoAccept : false, keyTail: r?.keyTail ?? null, ...(p.code === 'gizra' ? { gizra } : {}) }; }));
+});
+// Gizra: address, token and signing secret (typed by the manager; a blank token / secret keeps the saved one; they are never sent back)
+router.put('/gizra/config', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const b = req.body || {};
+  if (b.baseUrl !== undefined && b.baseUrl !== '' && !/^https:\/\/[^\s/]+/i.test(String(b.baseUrl)) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(String(b.baseUrl))) return res.status(400).json({ code: 'BAD_URL' });
+  await saveGizra(req.user!.branchId, { baseUrl: b.baseUrl, apiToken: b.apiToken, signingSecret: b.signingSecret });
+  res.json({ success: true });
+});
+// Gizra: is the token accepted? (reads the pause status)
+router.get('/gizra/pause', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  try { const r = await gizraCall(req.user!.branchId, 'GET', '/restaurant/temporary-pause'); return res.status(r.status === 200 ? 200 : 502).json({ httpStatus: r.status, data: r.json?.data ?? null, msg: r.json?.msg || r.json?.message || null }); }
+  catch (e: any) { return res.status(502).json({ code: e?.code || 'ERROR', msg: String(e?.message || e).slice(0, 150) }); }
+});
+router.post('/gizra/pause', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const t = String(req.body?.pauseType || ''); if (!['PAUSE_30', 'PAUSE_60', 'EARLY_CLOSE'].includes(t)) return res.status(400).json({ code: 'BAD_TYPE' });
+  try { const r = await gizraCall(req.user!.branchId, 'POST', '/restaurant/temporary-pause', { pause_type: t, message_preset: ['busy', 'break', 'early_close', 'kitchen'].includes(req.body?.preset) ? req.body.preset : 'busy' }); return res.status(r.status < 300 ? 200 : 502).json({ httpStatus: r.status, msg: r.json?.msg || r.json?.message || null }); }
+  catch (e: any) { return res.status(502).json({ code: e?.code || 'ERROR', msg: String(e?.message || e).slice(0, 150) }); }
+});
+router.delete('/gizra/pause', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  try { const r = await gizraCall(req.user!.branchId, 'DELETE', '/restaurant/temporary-pause'); return res.status(r.status < 300 ? 200 : 502).json({ httpStatus: r.status }); }
+  catch (e: any) { return res.status(502).json({ code: e?.code || 'ERROR', msg: String(e?.message || e).slice(0, 150) }); }
 });
 router.put('/sources/:code', authenticate, requireRole('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   const p = PROVIDERS.find((x) => x.code === req.params.code); if (!p) return res.status(404).json({ code: 'NOT_FOUND' });

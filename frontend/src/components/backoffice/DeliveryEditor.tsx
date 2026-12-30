@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import NumInput from '@/components/common/NumInput';
-import { deliveryApi, menuApi, type DeliveryZone, type Courier, type DeliveryMap } from '@/api';
+import { deliveryApi, menuApi, type DeliveryZone, type Courier, type DeliveryMap, type DeliverySource } from '@/api';
 type MenuItem = Awaited<ReturnType<typeof menuApi.items>>[number];
 
 const inp = 'w-full min-h-[48px] px-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100';
@@ -81,6 +81,7 @@ function SourcesSection() {
             {s.keyTail && <span dir="ltr">…{s.keyTail}</span>}
             <button type="button" className={chipC(false)} onClick={async () => { try { await deliveryApi.simulate(s.code); toast.success(t('delivery.testSent')); qc.invalidateQueries({ queryKey: ['delivery-mapping'] }); } catch { toast.error(t('common.error')); } }}>🧪 {t('delivery.testOrder')}</button>
           </div>}
+          {s.code === 'gizra' && s.enabled && s.gizra && <GizraBox g={s.gizra} />}
           {key?.code === s.code && <div className="rounded-xl bg-amber-50 dark:bg-amber-900/30 p-3 text-sm space-y-1">
             <div>{t('delivery.keyOnce')}</div>
             <div dir="ltr" className="font-mono break-all select-all text-gray-900 dark:text-gray-100">{key.key}</div>
@@ -88,6 +89,36 @@ function SourcesSection() {
           </div>}
         </div>))}
     </section>
+  );
+}
+
+/** Gizra: address, token and signing secret (typed here, never shown again), the webhook address for Gizra, a connection test and the pause buttons. */
+function GizraBox({ g }: { g: NonNullable<DeliverySource['gizra']> }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [base, setBase] = useState(g.baseUrl), [tok, setTok] = useState(''), [sec, setSec] = useState('');
+  const run = async (f: () => Promise<any>, ok: string) => { try { await f(); toast.success(ok); } catch (e: any) { toast.error(e?.response?.data?.msg || t('common.error')); } };
+  const hook = g.webhookPath ? `${g.webhookBase || '(https://your-server)'}${g.webhookPath}` : '';
+  const inp = 'w-full min-h-[44px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100';
+  return (
+    <div className="rounded-xl bg-gray-50 dark:bg-gray-900/40 p-3 space-y-2 text-sm text-gray-800 dark:text-gray-200">
+      <div className="font-semibold">{t('delivery.gizra.title')}</div>
+      <input dir="ltr" className={inp} value={base} onChange={(e) => setBase(e.target.value)} placeholder="https://backend-dev.gizra.app" />
+      <input dir="ltr" type="password" autoComplete="off" className={inp} value={tok} onChange={(e) => setTok(e.target.value)} placeholder={g.tokenSet ? `${t('delivery.gizra.token')} …${g.tokenTail} (${t('delivery.gizra.keep')})` : t('delivery.gizra.token')} />
+      <input dir="ltr" type="password" autoComplete="off" className={inp} value={sec} onChange={(e) => setSec(e.target.value)} placeholder={g.secretSet ? `${t('delivery.gizra.secret')} (${t('delivery.gizra.keep')})` : t('delivery.gizra.secret')} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={chipC(true)} onClick={() => run(async () => { await deliveryApi.saveGizra({ baseUrl: base, apiToken: tok, signingSecret: sec }); setTok(''); setSec(''); qc.invalidateQueries({ queryKey: ['delivery-sources'] }); }, t('delivery.gizra.saved'))}>💾 {t('common.save')}</button>
+        <button type="button" className={chipC(false)} onClick={() => run(async () => { const r = await deliveryApi.gizraStatus(); if (r.httpStatus !== 200) throw new Error(); }, t('delivery.gizra.connected'))}>🔌 {t('delivery.gizra.test')}</button>
+      </div>
+      {hook && <div><div>{t('delivery.gizra.hookHint')}</div><div dir="ltr" className="font-mono break-all select-all text-xs text-gray-900 dark:text-gray-100">{hook}</div></div>}
+      <div className="flex flex-wrap gap-2 items-center">
+        <span>{t('delivery.gizra.pause')}:</span>
+        <button type="button" className={chipC(false)} onClick={() => run(() => deliveryApi.gizraPause('PAUSE_30'), t('delivery.gizra.paused'))}>30′</button>
+        <button type="button" className={chipC(false)} onClick={() => run(() => deliveryApi.gizraPause('PAUSE_60'), t('delivery.gizra.paused'))}>60′</button>
+        <button type="button" className={chipC(false)} onClick={() => run(() => deliveryApi.gizraPause('EARLY_CLOSE'), t('delivery.gizra.paused'))}>{t('delivery.gizra.earlyClose')}</button>
+        <button type="button" className={chipC(false)} onClick={() => run(() => deliveryApi.gizraResume(), t('delivery.gizra.resumed'))}>▶ {t('delivery.gizra.resume')}</button>
+      </div>
+    </div>
   );
 }
 
