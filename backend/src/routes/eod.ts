@@ -6,6 +6,7 @@ import {
   buildReport, dbNow, getPeriodStart, round2, DECLARABLE_METHODS,
 } from '../services/eodReport';
 import { printReport } from '../services/reportPrint';
+import { shareReport } from '../services/reportShare';
 import { langOf } from '../services/documents';
 import type {
   EodStatus, EodOpenOrder, ZReportListItem, EodReport,
@@ -13,6 +14,8 @@ import type {
 
 const router = Router();
 const MANAGERS = requireRole('admin', 'manager', 'cashier');
+// money figures leave the building only through a manager
+const SENDERS = requireRole('admin', 'manager');
 
 type Db = typeof pool | import('mysql2/promise').PoolConnection;
 
@@ -322,6 +325,30 @@ router.post('/z/:id/print', authenticate, MANAGERS, async (req: AuthRequest, res
   if (!rows.length) return res.status(404).json({ error: 'Z report not found' });
   const data = rows[0].report_data;
   return printAndReply(res, req.user!.branchId, typeof data === 'string' ? JSON.parse(data) : data, req);
+});
+
+/** Who a report can be sent to: staff with an e-mail address / a phone number (the manager picks one; a new address can be typed too) */
+router.get('/recipients', authenticate, SENDERS, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute(`SELECT id, CONCAT(first_name, ' ', last_name) AS name, email, phone FROM employees WHERE branch_id = ? AND is_active = 1 AND ((email IS NOT NULL AND email <> '') OR (phone IS NOT NULL AND phone <> '')) AND role IN ('admin','manager') ORDER BY first_name`, [req.user!.branchId]);
+  res.json(rows);
+});
+async function sendAndReply(res: Response, branchId: number, report: EodReport, req: AuthRequest) {
+  const ch = req.body?.channel === 'sms' ? 'sms' : req.body?.channel === 'whatsapp' ? 'whatsapp' : 'email';
+  const r = await shareReport(branchId, report, String(req.body?.lang || ''), ch, String(req.body?.to || ''));
+  return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
+}
+// POST /api/eod/x/send { channel: 'email'|'sms'|'whatsapp', to, lang } — the live X report
+router.post('/x/send', authenticate, SENDERS, async (req: AuthRequest, res: Response) => {
+  const branchId = req.user!.branchId, now = await dbNow(pool);
+  const report: EodReport = await buildReport(pool, { kind: 'X', branchId, from: await getPeriodStart(pool, branchId), to: now, generatedBy: await employeeName(pool, req.user!.employeeId), generatedAt: now });
+  return sendAndReply(res, branchId, report, req);
+});
+// POST /api/eod/z/:id/send — a closed Z report
+router.post('/z/:id/send', authenticate, SENDERS, async (req: AuthRequest, res: Response) => {
+  const [rows]: any = await pool.execute('SELECT report_data FROM z_reports WHERE id = ? AND branch_id = ?', [req.params.id, req.user!.branchId]);
+  if (!rows.length) return res.status(404).json({ error: 'Z report not found' });
+  const data = rows[0].report_data;
+  return sendAndReply(res, req.user!.branchId, typeof data === 'string' ? JSON.parse(data) : data, req);
 });
 
 export default router;

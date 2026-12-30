@@ -256,7 +256,16 @@
       "other": "Not through the card system",
       "unknown": "Unknown card"
     },
-    "openOrdersAllowed": "{{count}} open order(s) with items — the Z is allowed and they stay open"
+    "openOrdersAllowed": "{{count}} open order(s) with items — the Z is allowed and they stay open",
+    "send": "Send",
+    "sendTitle": "Send the report",
+    "sendDone": "Report sent",
+    "sendFailed": "Not sent",
+    "ch": {
+      "email": "E-mail",
+      "sms": "SMS",
+      "whatsapp": "WhatsApp"
+    }
   },
   "orders": {
     "title": "Orders",

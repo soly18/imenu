@@ -10,6 +10,7 @@ import { fmtDateTime, fmtMoney } from '@/utils/format';
 import PayrollReport from '@/components/attendance/PayrollReport';
 import { useAuthStore } from '@/store/authStore';
 import NumInput from '@/components/common/NumInput';
+import SendReportDialog from '@/components/eod/SendReportDialog';
 import AiAssistant from '@/components/reports/AiAssistant';
 import AnalyticsReports from '@/components/reports/AnalyticsReports';
 
@@ -160,6 +161,7 @@ export default function ReportsPage() {
 
   const status = useQuery({ queryKey: ['eod-status'], queryFn: eodApi.status, refetchInterval: 15_000 });
   // Printed by the server on the thermal printer chosen in Back Office -> Documents (window.print() does nothing inside the Android app)
+  const [sendOpen, setSendOpen] = useState(false);
   const printNow = useMutation({
     mutationFn: () => (tab === 'history' && openZ !== null ? eodApi.printZ(openZ, i18n.language, deviceTerminal.get()) : eodApi.printX(i18n.language, deviceTerminal.get())),
     onSuccess: (r) => toast.success(t('eod.printed', { name: r.printerName || '' })),
@@ -204,11 +206,16 @@ export default function ReportsPage() {
           <button onClick={() => printNow.mutate()} disabled={printNow.isPending} title={t('hints.print')} className="pos-btn px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">
             🖨️ {t('eod.print')}
           </button>
+          <button onClick={() => setSendOpen(true)} className="pos-btn px-4 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">
+            ✉️ {t('eod.send')}
+          </button>
           <button onClick={() => { setConfirmZ(true); }} className="pos-btn px-4 bg-red-600 text-white hover:bg-red-700">
             {t('eod.runZ')}
           </button>
         </div>
       </div>
+
+      {sendOpen && <SendReportDialog zId={tab === 'history' && openZ !== null ? openZ : null} onClose={() => setSendOpen(false)} />}
 
       {/* Status strip */}
       {st && (

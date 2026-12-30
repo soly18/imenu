@@ -534,6 +534,7 @@ const DEMO_GROUPS: Record<string, [string, string]> = {   // English name -> [Ar
 };
 
 async function upgrades(conn: any) {
+  await conn.execute(`CREATE TABLE IF NOT EXISTS shared_reports (token CHAR(32) PRIMARY KEY, branch_id INT NOT NULL, title VARCHAR(120) NOT NULL, html MEDIUMTEXT NOT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   await conn.execute(`CREATE TABLE IF NOT EXISTS app_flags (name VARCHAR(40) PRIMARY KEY, value VARCHAR(255) NOT NULL) ENGINE=InnoDB`);
   try { await conn.execute('ALTER TABLE app_flags MODIFY value VARCHAR(255) NOT NULL'); } catch { /* already wide */ }
   // Pizza: how many slices a pizza is cut into, how an add-on on part of it is priced, and what each add-on covers on an order line

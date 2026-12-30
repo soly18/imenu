@@ -328,6 +328,9 @@ export const eodApi = {
   runZ: (lang: string, terminalId?: number | null) => api.post<{ id: number; report: EodReport; print?: { status: 'printed' | 'error'; printerName?: string | null; code?: string } }>('/eod/z', { lang, terminalId }).then(r => r.data),
   zList: () => api.get<ZReportListItem[]>('/eod/z').then(r => r.data),
   printX: (lang: string, terminalId?: number | null) => api.post<{ status: string; printerName: string | null }>('/eod/x/print', { lang, terminalId }).then(r => r.data),
+  recipients: () => api.get<{ id: number; name: string; email: string | null; phone: string | null }[]>('/eod/recipients').then(r => r.data),
+  sendX: (channel: string, to: string, lang: string) => api.post<{ success: boolean; response: string }>('/eod/x/send', { channel, to, lang }).then(r => r.data),
+  sendZ: (id: number, channel: string, to: string, lang: string) => api.post<{ success: boolean; response: string }>(`/eod/z/${id}/send`, { channel, to, lang }).then(r => r.data),
   printZ: (id: number, lang: string, terminalId?: number | null) => api.post<{ status: string; printerName: string | null }>(`/eod/z/${id}/print`, { lang, terminalId }).then(r => r.data),
   zGet: (id: number) => api.get<{ id: number; report: EodReport }>(`/eod/z/${id}`).then(r => r.data),
 };

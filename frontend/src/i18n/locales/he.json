@@ -256,7 +256,16 @@
       "other": "ללא מסוף",
       "unknown": "כרטיס לא מזוהה"
     },
-    "openOrdersAllowed": "{{count}} הזמנות פתוחות עם פריטים — מותר להפיק Z והן יישארו פתוחות"
+    "openOrdersAllowed": "{{count}} הזמנות פתוחות עם פריטים — מותר להפיק Z והן יישארו פתוחות",
+    "send": "שלח",
+    "sendTitle": "שליחת הדוח",
+    "sendDone": "הדוח נשלח",
+    "sendFailed": "לא נשלח",
+    "ch": {
+      "email": "מייל",
+      "sms": "SMS",
+      "whatsapp": "וואטסאפ"
+    }
   },
   "orders": {
     "title": "הזמנות",

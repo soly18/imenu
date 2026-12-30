@@ -29,6 +29,7 @@ import recipesRoutes from './routes/recipes';
 import purchasingRoutes from './routes/purchasing';
 import inboundRoutes from './routes/inbound';
 import { slipPublicRouter } from './routes/cardTerminals';
+import { publicReportRouter, cleanSharedReports } from './services/reportShare';
 import documentRoutes, { publicRouter as publicDocRoutes, payRouter } from './routes/documents';
 import settingsRoutes from './routes/settings';
 import taresRoutes from './routes/tares';
@@ -110,6 +111,7 @@ app.use('/api/vat',       vatRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/d',             publicDocRoutes);
+app.use('/r',             publicReportRouter);
 app.use('/slip',          slipPublicRouter);   // not under /s: that path belongs to customer statements
 app.use('/pay',           payRouter);
 app.use('/s',             publicStatementRouter);
