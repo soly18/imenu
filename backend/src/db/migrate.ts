@@ -929,6 +929,14 @@ async function upgrades(conn: any) {
     KEY ix_cl_order (order_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'payments', 'customer_id'))) { await conn.execute('ALTER TABLE payments ADD COLUMN customer_id INT NULL'); console.log('  ↑ payments.customer_id added'); }
+  await conn.execute(`CREATE TABLE IF NOT EXISTS ops_alert_settings (
+    id INT PRIMARY KEY, enabled TINYINT(1) NOT NULL DEFAULT 0, phones VARCHAR(255) NOT NULL DEFAULT '',
+    fail_count INT NOT NULL DEFAULT 3, fail_window_min INT NOT NULL DEFAULT 10, relay_grace_min INT NOT NULL DEFAULT 3, repeat_min INT NOT NULL DEFAULT 120,
+    relay_last_seen DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+  await conn.execute(`CREATE TABLE IF NOT EXISTS ops_alerts (
+    id INT AUTO_INCREMENT PRIMARY KEY, alert_key VARCHAR(160) NOT NULL, branch_id INT NULL, kind VARCHAR(20) NOT NULL, title VARCHAR(120) NOT NULL, detail TEXT NULL,
+    opened_at DATETIME DEFAULT CURRENT_TIMESTAMP, last_sent_at DATETIME NULL, resolved_at DATETIME NULL, repeats INT NOT NULL DEFAULT 0, send_response VARCHAR(255) NULL,
+    KEY ix_ops_key (alert_key, resolved_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   if (!(await columnExists(conn, 'documents', 'customer_id'))) { await conn.execute('ALTER TABLE documents ADD COLUMN customer_id INT NULL, ADD KEY ix_doc_customer (customer_id)'); console.log('  ↑ documents.customer_id added'); }
   if (!(await columnExists(conn, 'orders', 'rounding_total'))) { await conn.execute('ALTER TABLE orders ADD COLUMN rounding_total DECIMAL(10,2) NOT NULL DEFAULT 0'); console.log('  ↑ orders.rounding_total added'); }
   if (!(await columnExists(conn, 'menu_groups', 'vat_share'))) { await conn.execute('ALTER TABLE menu_groups ADD COLUMN vat_share DECIMAL(5,2) NULL'); console.log('  ↑ menu_groups.vat_share added'); }

@@ -36,7 +36,16 @@ export function relaySend(host: string, port: number, data: Buffer, timeoutMs = 
 const pending = () => [...jobs.values()].filter((j) => !j.taken);
 
 /** Long poll: jobs waiting for the relay, or an empty list after `waitMs`. */
+let openPolls = 0;
+const overlaps: number[] = [];   // the moments when two or more relays were waiting at once — each relay polls one at a time, so overlap means more than one relay program is running
+/** How many relay programs seem to be running: the most polls waiting at the same time during the last 2 minutes (1 when only one is). */
+export const relayCopies = () => { const t = Date.now() - 120_000; while (overlaps.length && overlaps[0] < t) overlaps.shift(); return overlaps.length ? 2 : relayOnline() ? 1 : 0; };
+
 export async function pollJobs(waitMs: number): Promise<{ id: string; host: string; port: number; data: string; timeoutMs: number }[]> {
+  openPolls++; if (openPolls >= 2) overlaps.push(Date.now());
+  try { return await pollInner(waitMs); } finally { openPolls--; }
+}
+async function pollInner(waitMs: number): Promise<{ id: string; host: string; port: number; data: string; timeoutMs: number }[]> {
   lastSeen = Date.now();
   if (!pending().length && waitMs > 0) {
     await new Promise<void>((resolve) => {

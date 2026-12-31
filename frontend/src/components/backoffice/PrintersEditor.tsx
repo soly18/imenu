@@ -23,14 +23,51 @@ function RelayStatus() {
   const on = data.online;
   return (
     <div className={`rounded-xl border px-3 py-2 text-sm ${on ? 'border-green-300 bg-green-50 text-green-800 dark:border-green-700 dark:bg-green-900/20 dark:text-green-200' : 'border-gray-200 bg-gray-50 text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'}`}>
-      <span className="font-semibold">{t('printers.relay')}:</span> {on ? t('printers.relayOn') : data.configured ? t('printers.relayOff') : t('printers.relayNone')}
+      <span className="font-semibold">{t('printers.relay')}:</span> {on ? `${t('printers.relayOn')}${(data.copies || 0) > 1 ? ' ⚠️ ' + t('printers.relayMany') : ''}` : data.configured ? t('printers.relayOff') : t('printers.relayNone')}
     </div>
+  );
+}
+
+/** The super admin's alerts: an SMS when printing breaks at any client, with the client's details. */
+function AlertsBox() {
+  const { t } = useTranslation(); const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ['ops-alerts'], queryFn: () => printersApi.alerts() });
+  const [on, setOn] = useState<boolean | null>(null); const [p1, setP1] = useState<string | null>(null); const [p2, setP2] = useState<string | null>(null);
+  const enabled = on ?? data?.enabled ?? false, a = p1 ?? (data?.phones[0] || ''), b = p2 ?? (data?.phones[1] || '');
+  const save = useMutation({
+    mutationFn: () => printersApi.saveAlerts(enabled, [a, b].filter((x) => x.trim())),
+    onSuccess: () => { toast.success(t('common.saved')); qc.invalidateQueries({ queryKey: ['ops-alerts'] }); },
+    onError: () => toast.error(t('common.error')),
+  });
+  const test = useMutation({
+    mutationFn: () => printersApi.testAlert(),
+    onSuccess: (r) => (r.success ? toast.success(t('alerts.testSent')) : toast.error(r.response, { duration: 7000 })),
+    onError: (e: any) => toast.error(e?.response?.data?.response || t('common.error'), { duration: 7000 }),
+  });
+  if (!data) return null;
+  const open = data.alerts.filter((x) => !x.resolvedAt);
+  return (
+    <section className="rounded-2xl border border-gray-200 dark:border-gray-700 p-4 space-y-3">
+      <h3 className="font-bold text-gray-900 dark:text-gray-100">{t('alerts.title')}</h3>
+      <p className="text-sm text-gray-600 dark:text-gray-300">{t('alerts.help')}</p>
+      <label className="flex items-center gap-3 min-h-[44px] text-gray-900 dark:text-gray-100"><input type="checkbox" className="w-6 h-6 accent-brand-500" checked={enabled} onChange={(e) => setOn(e.target.checked)} />{t('alerts.enable')}</label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block"><span className={label}>{t('alerts.phone1')}</span><NumInput code dir="ltr" className={field} value={a} onChange={(e) => setP1(e.target.value)} /></label>
+        <label className="block"><span className={label}>{t('alerts.phone2')}</span><NumInput code dir="ltr" className={field} value={b} onChange={(e) => setP2(e.target.value)} /></label>
+      </div>
+      <div className="flex gap-2">
+        <button disabled={save.isPending} onClick={() => save.mutate()} className={btnMain}>{t('common.save')}</button>
+        <button disabled={test.isPending || !data.phones.length} onClick={() => test.mutate()} className={btnGhost}>{t('alerts.test')}</button>
+      </div>
+      {open.length > 0 && <div className="rounded-xl border border-red-300 bg-red-50 dark:bg-red-900/20 p-3 text-sm text-red-800 dark:text-red-200 space-y-1">{open.map((x) => <div key={x.id}>⚠️ {x.title}{x.branchName ? ` · ${x.branchName}` : ''}</div>)}</div>}
+    </section>
   );
 }
 
 export default function PrintersEditor() {
   return (
     <div className="space-y-8 max-w-2xl">
+      <AlertsBox />
       <TerminalsSection />
       <FunctionsSection />
       <PrintersSection />

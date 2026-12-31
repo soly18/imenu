@@ -181,7 +181,13 @@ export function escposRaster(img: { width: number; height: number; bits: Buffer 
   return Buffer.concat(out);
 }
 
+/** Every attempt to print is noted for the alert watch (opsAlerts): a printer that keeps failing is reported to the super admin. */
 export async function sendToPrinter(address: string, data: Buffer, timeoutMs = 5000): Promise<void> {
+  try { await sendToPrinterInner(address, data, timeoutMs); void import('./opsAlerts').then((m) => m.notePrint(address, true)); }
+  catch (e: any) { void import('./opsAlerts').then((m) => m.notePrint(address, false, e?.message)); throw e; }
+}
+
+async function sendToPrinterInner(address: string, data: Buffer, timeoutMs = 5000): Promise<void> {
   const mode = await getMode();                                  // dev preview: keep the bitmap for the on-screen view
   if (mode !== 'off') capture(address, data);
   if (mode === 'only') return;                                   // no printer needed

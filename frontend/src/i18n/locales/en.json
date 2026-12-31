@@ -725,7 +725,8 @@
     "clearAfter": "Remove bons after (days)",
     "clearAfterHelp": "Open bons older than this disappear from the screen by themselves. 0 = never. Default 1.",
     "builtinOf": "Built-in printer of a terminal (● = connected now)",
-    "addressHint": "This is not where a USB port goes. Tap the terminal's name below (terminal:number), or enter IP:port. The USB device is chosen in the 'Built-in printer' screen on the terminal itself."
+    "addressHint": "This is not where a USB port goes. Tap the terminal's name below (terminal:number), or enter IP:port. The USB device is chosen in the 'Built-in printer' screen on the terminal itself.",
+    "relayMany": "more than one relay is running"
   },
   "hints": {
     "qtyMinus": "One less",
@@ -2317,5 +2318,14 @@
     "enabled": "Allow a Z report even if orders are open",
     "on": "Allowed — open orders stay open and move to the next report",
     "off": "Not allowed — the Z is blocked while orders are open"
+  },
+  "alerts": {
+    "title": "Alerts to the system owner",
+    "help": "When printing breaks at any client (a printer that does not answer, or the print relay going down) an SMS is sent with the client details, the problem and when it started. A message is also sent when it is solved. It goes out through the SMS gateway set on this server.",
+    "enable": "Send me an SMS about printing problems",
+    "phone1": "Phone 1",
+    "phone2": "Phone 2",
+    "test": "Send a test message",
+    "testSent": "Test message sent"
   }
 }

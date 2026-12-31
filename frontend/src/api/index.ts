@@ -241,7 +241,10 @@ export const devicePrintApi = {
   online: () => api.get<{ online: number[] }>('/device-print/online').then(r => r.data.online),
 };
 export const printersApi = {
-  relay: () => api.get<{ configured: boolean; online: boolean; lastSeenSec: number | null }>('/printers/relay').then(r => r.data),
+  relay: () => api.get<{ configured: boolean; online: boolean; lastSeenSec: number | null; copies?: number }>('/printers/relay').then(r => r.data),
+  alerts: () => api.get<{ enabled: boolean; phones: string[]; relayEverSeen: boolean; alerts: { id: number; kind: string; title: string; detail: string; openedAt: string; resolvedAt: string | null; branchName: string | null }[] }>('/ops-alerts').then(r => r.data),
+  saveAlerts: (enabled: boolean, phones: string[]) => api.put('/ops-alerts', { enabled, phones }).then(r => r.data),
+  testAlert: () => api.post<{ success: boolean; response: string }>('/ops-alerts/test').then(r => r.data),
   functions: (all = false) => api.get<PrintFunction[]>('/printers/functions', { params: all ? { all: 1 } : {} }).then(r => r.data),
   saveFunction: (id: number | null, d: Partial<PrintFunction>) => (id ? api.put(`/printers/functions/${id}`, d) : api.post('/printers/functions', d)).then(r => r.data),
   removeFunction: (id: number) => api.delete(`/printers/functions/${id}`).then(r => r.data),

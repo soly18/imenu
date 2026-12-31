@@ -47,6 +47,8 @@ import cardTerminalRoutes from './routes/cardTerminals';
 import cardAgentRoutes from './routes/cardAgent';
 import { gizraWebhook, startGizraPoller } from './services/gizra';
 import { startPlatformCloser } from './services/platformBilling';
+import { startOpsWatch } from './services/opsAlerts';
+import opsAlertRoutes from './routes/opsAlerts';
 import { woltWebhook } from './services/wolt';
 import { startReportMailer } from './services/reportMail';
 
@@ -95,6 +97,7 @@ app.use('/api/discounts', discountRoutes);
 app.use('/api/settings',  settingsRoutes);
 app.use('/api/tares',     taresRoutes);
 app.use('/api/printers',  printerRoutes);
+app.use('/api/ops-alerts', opsAlertRoutes);
 app.use('/api/relay',     relayRoutes);
 app.use('/api/device-print', devicePrintRoutes);
 app.use('/api/analytics', analyticsRoutes);
@@ -146,6 +149,7 @@ async function main() {
     startReportMailer();
     startGizraPoller();
     startPlatformCloser();
+    startOpsWatch();
   });
 }
 
