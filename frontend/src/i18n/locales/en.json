@@ -1102,7 +1102,9 @@
     "allocation": "Allocation number (Tax Authority), printed on the invoice - optional",
     "printDoc": "Print",
     "sendDoc": "Send document",
-    "groupByDay": "Group by day, with a total for each day"
+    "groupByDay": "Group by day, with a total for each day",
+    "pendingTitle": "Delivery notes not printed or sent yet",
+    "pendingHelp": "The company's debt is posted the moment the note is printed or sent."
   },
   "rounding": {
     "title": "Bill rounding",

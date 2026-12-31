@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { Plus, Tags, Trash2, Search as SearchIcon, X as XIcon, Pencil, HandCoins, ArrowLeft } from 'lucide-react';
-import { customersApi, settingsApi, documentsApi, deviceTerminal, type Customer, type CustomerGroup, type LedgerLine, type StatementSel } from '@/api';
+import { customersApi, settingsApi, documentsApi, deviceTerminal, type Customer, type CustomerGroup, type LedgerLine, type StatementSel, type PendingNote } from '@/api';
 import { Printer, Send, FileStack } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
@@ -267,14 +267,14 @@ function AdjustModal({ customer, onClose, onDone }: { customer: Customer; onClos
 }
 
 /** One document of the account (a delivery note, an invoice…): sent by SMS / WhatsApp / e-mail, exactly the document that prints. */
-function SendDocModal({ customer, line, onClose }: { customer: Customer; line: LedgerLine; onClose: () => void }) {
-  const { t } = useTranslation();
+function SendDocModal({ customer, line, onClose }: { customer: Customer; line: { documentId: number | null; docType: string | null; docNo: number | null }; onClose: () => void }) {
+  const { t } = useTranslation(); const qc = useQueryClient();
   const [ch, setCh] = useState<'sms' | 'whatsapp' | 'email'>(customer.email && !customer.phone ? 'email' : 'sms');
   const [to, setTo] = useState(ch === 'email' ? (customer.email || '') : (customer.phone || ''));
   const pick = (c: 'sms' | 'whatsapp' | 'email') => { setCh(c); setTo(c === 'email' ? (customer.email || '') : (customer.phone || '')); };
   const go = useMutation({
     mutationFn: () => documentsApi.send(line.documentId!, ch, to.trim()),
-    onSuccess: (r) => { if (r.success) { toast.success(t('customers.sentOk')); onClose(); } else toast.error(`${t('customers.sendFailed')}: ${r.response}`, { duration: 7000 }); },
+    onSuccess: (r) => { if (r.success) { toast.success(t('customers.sentOk')); qc.invalidateQueries({ queryKey: ['customer', customer.id] }); qc.invalidateQueries({ queryKey: ['customers'] }); onClose(); } else toast.error(`${t('customers.sendFailed')}: ${r.response}`, { duration: 7000 }); },
     onError: (e: any) => toast.error(`${t('customers.sendFailed')}${e?.response?.data?.response ? `: ${e.response.data.response}` : ''}`, { duration: 7000 }),
   });
   return (
@@ -335,7 +335,7 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
   const [dFrom, setDFrom] = useState(''); const [dTo, setDTo] = useState('');
   const [busy, setBusy] = useState(false);
   const [byDay, setByDay] = useState(false);
-  const [docLine, setDocLine] = useState<LedgerLine | null>(null);
+  const [docLine, setDocLine] = useState<{ documentId: number | null; docType: string | null; docNo: number | null } | null>(null);
   const errMsg = useErr();
   const refresh = () => { qc.invalidateQueries({ queryKey: ['customer', id] }); qc.invalidateQueries({ queryKey: ['customers'] }); setDlg(null); };
   if (!data) return <div className="p-6 text-gray-500">…</div>;
@@ -357,9 +357,9 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
   };
   const byDates = () => setSel(new Set(rows.filter((r) => (!dFrom || dayOf(r.createdAt) >= dFrom) && (!dTo || dayOf(r.createdAt) <= dTo)).map((r) => r.id)));
   const selection: StatementSel = { ids: [...sel], groupByDay: byDay };
-  const printDoc = async (l: LedgerLine) => {
+  const printDoc = async (l: { documentId: number | null }) => {
     setBusy(true);
-    try { await documentsApi.print(l.documentId!, undefined, deviceTerminal.get()); toast.success(t('customers.printedOk')); }
+    try { await documentsApi.print(l.documentId!, undefined, deviceTerminal.get()); toast.success(t('customers.printedOk')); qc.invalidateQueries({ queryKey: ['customer', id] }); }
     catch (e: any) { toast.error(e?.response?.data?.code === 'NO_PRINTER' ? t('customers.noPrinter') : errMsg(e)); }
     finally { setBusy(false); }
   };
@@ -427,6 +427,21 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
               <span className="text-sm text-gray-600 dark:text-gray-300">{sel.size > 0 ? t('customers.selectedN', { n: sel.size }) : t('customers.wholeStatement')}</span>
             </div>
             <p className="text-xs text-gray-500">{t('customers.statementNote')}</p>
+          </div>
+        )}
+        {data.pending?.length > 0 && (
+          <div className="px-4 py-3 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800 space-y-2">
+            <div className="text-sm font-semibold text-amber-800 dark:text-amber-300">{t('customers.pendingTitle')}</div>
+            <p className="text-xs text-amber-800/80 dark:text-amber-300/80">{t('customers.pendingHelp')}</p>
+            {data.pending.map((p: PendingNote) => (
+              <div key={p.documentId} className="flex flex-wrap items-center justify-between gap-2 text-gray-900 dark:text-gray-100">
+                <div><span className="font-medium">{t(`customers.docs.${p.docType}`)} {p.docNo}</span>{p.orderNo ? ` · ${t('customers.sale', { n: p.orderNo })}` : ''} · <bdi>{fmtDateTime(p.createdAt, lng)}</bdi> · <bdi>{fmtMoney(p.total, lng)}</bdi></div>
+                <div className="flex gap-2">
+                  <button disabled={busy} onClick={() => printDoc(p)} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-sm flex items-center gap-1 disabled:opacity-50"><Printer className="w-4 h-4" />{t('customers.printDoc')}</button>
+                  <button onClick={() => setDocLine(p)} className="min-h-[40px] px-3 rounded-lg border border-sky-500 text-sky-700 dark:text-sky-300 text-sm flex items-center gap-1"><Send className="w-4 h-4" />{t('customers.sendDoc')}</button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
         {data.ledger.length === 0 && <div className="p-6 text-center text-gray-500">{t('customers.noMovements')}</div>}

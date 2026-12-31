@@ -179,6 +179,7 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
     const claimedE = cl.affectedRows === 1, markE = claimedE ? 'original' : 'copy', snapE = JSON.parse(d.snapshot);
     const r = await sendEmail(b, to, `${snapE.business.name} · ${docName(langOf(d.lang), d.doc_type)} ${d.seq}`, docHtml(snapE, markE, await orderSlipsHtml(Number(d.orderId), b, d.lang)), `${docSummary(snapE)}\n${MARK[langOf(d.lang)][markE]}`);
     if (!r.ok && claimedE) await pool.execute('UPDATE documents SET original_printed_at = NULL WHERE id = ?', [d.id]);
+    if (r.ok) void import('../services/platformBilling').then((m) => m.postPlatformCharge(d.id)).catch(() => {});
     return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
   }
   const ph = normalizePhone(String(req.body?.phone || '')); if (!ph) return res.status(400).json({ code: 'BAD_PHONE' });
@@ -209,6 +210,7 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
   if (!r.ok) await giveBack();
   await pool.execute('INSERT INTO document_messages (document_id, channel, phone, status, response) VALUES (?,?,?,?,?)', [d.id, ch, ph.local, r.ok ? 'sent' : 'failed', r.response.slice(0, 500)]);
   if (r.ok) await pool.execute('UPDATE documents SET customer_phone = COALESCE(customer_phone, ?) WHERE id = ?', [ph.local, d.id]);
+  if (r.ok) void import('../services/platformBilling').then((m) => m.postPlatformCharge(d.id)).catch(() => {});
   return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
 });
 

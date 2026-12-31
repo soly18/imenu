@@ -270,6 +270,7 @@ export async function printDocument(docId: number, branchId: number, printerId: 
     throw e;
   }
   if (slips) await printOrderSlips(slips.orderId, branchId, printerId, slips.lang, slips.copies);
+  void import('./platformBilling').then((m) => m.postPlatformCharge(docId)).catch(() => {});   // a delivery company owes from the moment its note is printed
   return { original: claimed };
 }
 

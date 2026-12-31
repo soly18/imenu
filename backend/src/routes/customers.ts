@@ -1,3 +1,4 @@
+import { pendingNotes } from '../services/platformBilling';
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
@@ -103,7 +104,7 @@ router.get('/:id(\\d+)', authenticate, async (req: AuthRequest, res: Response) =
   const c = await getCustomer(b, id);
   if (!c) return res.status(404).json({ code: 'NOT_FOUND' });
   const lines = await statement(b, id);
-  return res.json({ customer: c, ledger: lines, open: [...lines].filter((l: any) => l.kind === 'charge' && l.open > 0.004).reverse() });
+  return res.json({ customer: c, ledger: lines, open: [...lines].filter((l: any) => l.kind === 'charge' && l.open > 0.004).reverse(), pending: await pendingNotes(b, id) });
 });
 
 /** Total owed by everybody + the customers that owe, for the overview strip. */

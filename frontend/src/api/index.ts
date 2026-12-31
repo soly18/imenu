@@ -101,6 +101,7 @@ export interface LedgerLine {
   id: number; kind: 'charge' | 'payment' | 'adjust'; docType: string | null; documentId: number | null; docNo: number | null; orderNo: string | null; invoiceId: number | null; invoiceNo: number | null;
   amount: number; paidAmount: number; open: number; method: string | null; note: string | null; createdAt: string; byName: string | null; balanceAfter: number;
 }
+export interface PendingNote { documentId: number; docType: string; docNo: number; total: number; createdAt: string; orderNo: string | null }
 export interface StatementSel { ids?: number[]; from?: string; to?: string; groupByDay?: boolean }
 export const customersApi = {
   groups: () => api.get<CustomerGroup[]>('/customers/groups').then(r => r.data),
@@ -108,7 +109,7 @@ export const customersApi = {
     (g.id ? api.put(`/customers/groups/${g.id}`, g) : api.post('/customers/groups', g)).then(r => r.data),
   deleteGroup: (id: number) => api.delete(`/customers/groups/${id}`).then(r => r.data),
   list: (q = '', active = false) => api.get<Customer[]>('/customers', { params: { q: q || undefined, active: active ? 1 : undefined } }).then(r => r.data),
-  get: (id: number) => api.get<{ customer: Customer; ledger: LedgerLine[]; open: LedgerLine[] }>(`/customers/${id}`).then(r => r.data),
+  get: (id: number) => api.get<{ customer: Customer; ledger: LedgerLine[]; open: LedgerLine[]; pending: PendingNote[] }>(`/customers/${id}`).then(r => r.data),
   create: (c: Partial<Customer>) => api.post<Customer>('/customers', c).then(r => r.data),
   update: (id: number, c: Partial<Customer>) => api.put<Customer>(`/customers/${id}`, c).then(r => r.data),
   settle: (id: number, d: { chargeIds: number[]; amount: number; method: string; lang?: string; terminalId?: number | null; allocationNumber?: string }) =>
