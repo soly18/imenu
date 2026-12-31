@@ -82,6 +82,8 @@ function dayTotals(rows: any[]) {
 }
 const dayOfRow = (r: any) => ymd(r.date);
 
+/** Like a bank statement: what the customer owes is shown as a negative balance, what he paid as positive. */
+const bank = (n: number) => money(Math.abs(n) < 0.005 ? 0 : -n);
 const status = (n: number, T: any) => (Math.abs(n) < 0.005 ? '' : n > 0 ? T.owes : T.inCredit);
 
 /** The statement as bon lines for a receipt printer. */
@@ -98,14 +100,14 @@ export function statementLines(s: any): BonLine[] {
   if (s.from) line(`${T.period}: ${shortDate(s.from, lang)} - ${shortDate(s.to, lang)}`, { size: 22, gapBefore: 2 });
   line(`${T.issued}: ${dateTime(s.issuedAt, lang)}`, { size: 20, gapBefore: 0 });
   out.push({ text: '', rule: true, gapBefore: 6 });
-  line(T.opening, { size: 24, bold: true, tail: money(s.opening), gapBefore: 4 });
+  line(T.opening, { size: 24, bold: true, tail: bank(s.opening), gapBefore: 4 });
   const dayTot = new Map<string, any>((s.days || []).map((d: any) => [d.day, d]));
   s.rows.forEach((r: any, i: number) => {
     const day = dayOfRow(r);
     if (s.groupByDay && (i === 0 || dayOfRow(s.rows[i - 1]) !== day)) line(shortDate(r.date, lang), { size: 24, bold: true, gapBefore: 10 });
-    line(s.groupByDay ? new Date(r.date).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) : dateTime(r.date, lang), { size: 20, tail: (r.amount > 0 ? '+' : '-') + money(Math.abs(r.amount)), gapBefore: 6 });
+    line(s.groupByDay ? new Date(r.date).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) : dateTime(r.date, lang), { size: 20, tail: (r.amount > 0 ? '-' : '+') + money(Math.abs(r.amount)), gapBefore: 6 });
     line(r.desc, { size: 22, bold: true, gapBefore: 0 });
-    line([r.ref, `${T.balance} ${money(r.balance)}`].filter(Boolean).join(' · '), { size: 18, gapBefore: 0 });
+    line([r.ref, `${T.balance} ${bank(r.balance)}`].filter(Boolean).join(' · '), { size: 18, gapBefore: 0 });
     if (s.groupByDay && (i === s.rows.length - 1 || dayOfRow(s.rows[i + 1]) !== day)) {
       const d = dayTot.get(day); out.push({ text: '', rule: true, gapBefore: 4 });
       line(`${T.dayTotal} (${d.count})`, { size: 22, bold: true, tail: money(d.debit), gapBefore: 2 });
@@ -115,7 +117,7 @@ export function statementLines(s: any): BonLine[] {
   out.push({ text: '', rule: true, gapBefore: 8 });
   line(T.totDebit, { size: 22, tail: money(s.totalDebit), gapBefore: 2 });
   line(T.totCredit, { size: 22, tail: money(s.totalCredit), gapBefore: 2 });
-  line(T.closing, { size: 32, bold: true, tail: money(s.closing), gapBefore: 8 });
+  line(T.closing, { size: 32, bold: true, tail: bank(s.closing), gapBefore: 8 });
   const st = status(s.closing, T); if (st) line(st, { size: 22, gapBefore: 2 });
   out.push({ text: ' ', size: 10 });
   return out;
@@ -125,12 +127,12 @@ export function statementLines(s: any): BonLine[] {
 export function statementHtml(s: any, forMail = false): string {
   const lang: Lang = langOf(s.lang), T = SL[lang], rtl = lang === 'he' || lang === 'ar';
   const dayTot = new Map<string, any>((s.days || []).map((d: any) => [d.day, d]));
-  const rowHtml = (r: any) => `<tr><td class="d">${e(s.groupByDay ? new Date(r.date).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) : dateTime(r.date, lang))}</td><td>${e(r.desc)}${r.ref ? `<div class="o">${e(r.ref)}</div>` : ''}</td><td class="n">${r.amount > 0 ? money(r.amount) : ''}</td><td class="n g">${r.amount < 0 ? money(-r.amount) : ''}</td><td class="n">${money(r.balance)}</td></tr>`;
+  const rowHtml = (r: any) => `<tr><td class="d">${e(s.groupByDay ? new Date(r.date).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) : dateTime(r.date, lang))}</td><td>${e(r.desc)}${r.ref ? `<div class="o">${e(r.ref)}</div>` : ''}</td><td class="n">${r.amount > 0 ? money(r.amount) : ''}</td><td class="n g">${r.amount < 0 ? money(-r.amount) : ''}</td><td class="n">${bank(r.balance)}</td></tr>`;
   const rows = s.rows.map((r: any, i: number) => {
     const day = dayOfRow(r);
     const head = s.groupByDay && (i === 0 || dayOfRow(s.rows[i - 1]) !== day) ? `<tr class="s"><td colspan="5"><b>${e(shortDate(r.date, lang))}</b></td></tr>` : '';
     const d = dayTot.get(day);
-    const foot = s.groupByDay && d && (i === s.rows.length - 1 || dayOfRow(s.rows[i + 1]) !== day) ? `<tr class="s"><td colspan="2"><b>${e(T.dayTotal)} (${d.count})</b></td><td class="n"><b>${money(d.debit)}</b></td><td class="n g"><b>${d.credit > 0 ? money(d.credit) : ''}</b></td><td class="n">${money(d.balance)}</td></tr>` : '';
+    const foot = s.groupByDay && d && (i === s.rows.length - 1 || dayOfRow(s.rows[i + 1]) !== day) ? `<tr class="s"><td colspan="2"><b>${e(T.dayTotal)} (${d.count})</b></td><td class="n"><b>${money(d.debit)}</b></td><td class="n g"><b>${d.credit > 0 ? money(d.credit) : ''}</b></td><td class="n">${bank(d.balance)}</td></tr>` : '';
     return head + rowHtml(r) + foot;
   }).join('');
   return `<!doctype html><html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(T.title)} - ${e(s.customer.name)}</title>
@@ -139,9 +141,9 @@ export function statementHtml(s: any, forMail = false): string {
 <div class="t">${e(T.title)}</div>
 <div class="m"><b>${e(T.att)}: ${e(s.customer.name)}${s.customer.taxId ? ` · ${e(T.taxId)} ${e(s.customer.taxId)}` : ''}</b>${s.from ? `<br>${e(T.period)}: ${e(shortDate(s.from, lang))} - ${e(shortDate(s.to, lang))}` : ''}<br>${e(T.issued)}: ${e(dateTime(s.issuedAt, lang))}</div>
 <table><tr><th>${e(T.date)}</th><th>${e(T.desc)}</th><th class="n">${e(T.debit)}</th><th class="n">${e(T.credit)}</th><th class="n">${e(T.balance)}</th></tr>
-<tr class="s"><td colspan="4">${e(T.opening)}</td><td class="n">${money(s.opening)}</td></tr>${rows}
+<tr class="s"><td colspan="4">${e(T.opening)}</td><td class="n">${bank(s.opening)}</td></tr>${rows}
 <tr class="s"><td colspan="2">${e(T.totDebit)} / ${e(T.totCredit)}</td><td class="n">${money(s.totalDebit)}</td><td class="n g">${money(s.totalCredit)}</td><td></td></tr>
-<tr class="s big"><td colspan="4">${e(T.closing)} ${e(status(s.closing, T))}</td><td class="n">${money(s.closing)}</td></tr></table>
+<tr class="s big"><td colspan="4">${e(T.closing)} ${e(status(s.closing, T))}</td><td class="n">${bank(s.closing)}</td></tr></table>
 ${forMail ? '' : '<button onclick="print()">🖨</button>'}</div></body></html>`;
 }
 
@@ -150,7 +152,7 @@ export function statementSummary(s: any): string {
   const lang: Lang = langOf(s.lang), T = SL[lang];
   const lines = [s.business.name, `${T.title} · ${s.customer.name}`];
   if (s.from) lines.push(`${shortDate(s.from, lang)} - ${shortDate(s.to, lang)}`);
-  lines.push(`${T.opening}: ₪${money(s.opening)}`, `${T.totDebit}: ₪${money(s.totalDebit)}`, `${T.totCredit}: ₪${money(s.totalCredit)}`, `${T.closing}: ₪${money(s.closing)} ${status(s.closing, T)}`.trim());
+  lines.push(`${T.opening}: ₪${bank(s.opening)}`, `${T.totDebit}: ₪${money(s.totalDebit)}`, `${T.totCredit}: ₪${money(s.totalCredit)}`, `${T.closing}: ₪${bank(s.closing)} ${status(s.closing, T)}`.trim());
   return lines.join('\n');
 }
 

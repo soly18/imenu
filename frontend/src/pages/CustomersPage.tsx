@@ -40,7 +40,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
 function BalanceText({ v, lng }: { v: number; lng: string }) {
   const { t } = useTranslation();
   if (Math.abs(v) < 0.005) return <span className="text-gray-500">{t('customers.settled')}</span>;
-  return <span className={`font-bold ${v > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`} dir="ltr">{fmtMoney(Math.abs(v), lng)} <span className="text-xs font-medium">{v > 0 ? t('customers.owes') : t('customers.inCredit')}</span></span>;
+  return <span className={`font-bold ${v > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`} dir="ltr">{fmtMoney(v > 0 ? -v : Math.abs(v), lng)} <span className="text-xs font-medium">{v > 0 ? t('customers.owes') : t('customers.inCredit')}</span></span>;
 }
 
 /** A labelled field. Defined at the top level on purpose: inside the form it would be a new component on every keystroke and the input would lose focus. */
@@ -452,8 +452,8 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
                   )}
                 </div>
                 <div className="text-end shrink-0" dir="ltr">
-                  <div className={`font-bold ${l.amount > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}>{l.amount > 0 ? '+' : '−'}{fmtMoney(Math.abs(l.amount), lng)}</div>
-                  <div className="text-xs text-gray-500">{t('customers.balanceCol')} {fmtMoney(l.balanceAfter, lng)}</div>
+                  <div className={`font-bold ${l.amount > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}>{l.amount > 0 ? '−' : '+'}{fmtMoney(Math.abs(l.amount), lng)}</div>
+                  <div className="text-xs text-gray-500">{t('customers.balanceCol')} {fmtMoney(Math.abs(l.balanceAfter) < 0.005 ? 0 : -l.balanceAfter, lng)}</div>
                 </div>
               </div>
             ))}
