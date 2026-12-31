@@ -49,9 +49,10 @@ export async function buildStatement(branchId: number, customerId: number, sel: 
   const [[b]]: any = await pool.execute('SELECT name, legal_name, tax_id, address, phone FROM branches WHERE id = ?', [branchId]);
   const rows = chosen.map((r: any) => {
     const roundingNote = r.note?.startsWith('rounding:') ? `${T.rounding} ${r.note.slice(9)}` : '';
-    const desc = r.kind === 'charge' ? (r.orderNo ? `${T.sale} ${r.orderNo}` : (r.note && !roundingNote ? r.note : T.openingLine))
+    const dn = r.kind === 'charge' && r.docType === 'delivery_note' && r.docNo;
+    const desc = dn ? `${docName(lang, 'delivery_note')} ${r.docNo}${r.orderNo ? ` · ${T.sale} ${r.orderNo}` : ''}` : r.kind === 'charge' ? (r.orderNo ? `${T.sale} ${r.orderNo}` : (r.note && !roundingNote ? r.note : T.openingLine))
       : r.kind === 'payment' ? `${T.payment}${r.method ? ` · ${T.methods[r.method] || r.method}` : ''}` : (r.note || T.adjustment);
-    const ref = [r.docType && r.docNo ? `${docName(lang, r.docType)} ${r.docNo}` : '', r.invoiceNo ? `${T.inInvoice} ${r.invoiceNo}` : '', roundingNote,
+    const ref = [r.docType && r.docNo && !dn ? `${docName(lang, r.docType)} ${r.docNo}` : '', r.invoiceNo ? `${T.inInvoice} ${r.invoiceNo}` : '', roundingNote,
       r.kind === 'charge' && r.open > 0.004 ? `${T.open} ${money(r.open)}` : ''].filter(Boolean).join(' · ');
     return { id: r.id, date: new Date(r.createdAt).toISOString(), desc, ref, amount: r.amount, balance: r.balanceAfter };
   });

@@ -372,6 +372,7 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
     finally { setBusy(false); }
   };
   const describe = (l: LedgerLine) => {
+    if (l.kind === 'charge' && l.docType === 'delivery_note' && l.docNo) return `${t('customers.docs.delivery_note')} ${l.docNo}${l.orderNo ? ` · ${t('customers.sale', { n: l.orderNo })}` : ''}`;
     if (l.kind === 'charge') return l.orderNo ? t('customers.sale', { n: l.orderNo }) : (l.note && !l.note.startsWith('rounding:') ? l.note : t('customers.opening'));
     if (l.kind === 'payment') return `${t('customers.payment')}${l.method ? ` · ${t(`payments.${l.method}`)}` : ''}`;
     return l.note || t('customers.adjustment');
@@ -438,7 +439,7 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
                   <div className="font-medium break-words">{describe(l)}</div>
                   <div className="text-xs text-gray-500 break-words">
                     <bdi>{fmtDateTime(l.createdAt, lng)}</bdi>
-                    {l.docType && l.docNo ? ` · ${t(`customers.docs.${l.docType}`)} ${l.docNo}` : ''}
+                    {l.docType && l.docNo && !(l.kind === 'charge' && l.docType === 'delivery_note') ? ` · ${t(`customers.docs.${l.docType}`)} ${l.docNo}` : ''}
                     {l.invoiceNo ? ` · ${t('customers.inInvoice', { n: l.invoiceNo })}` : ''}
                   </div>
                   {l.note?.startsWith('rounding:') && <div className="text-xs text-gray-500">{t('customers.roundingNote')} {l.note.slice(9)}</div>}
