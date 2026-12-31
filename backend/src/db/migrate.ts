@@ -890,7 +890,7 @@ async function upgrades(conn: any) {
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
   // Customers on account (הקפה): a customer file, a ledger of everything he owes / paid, and the links to the documents
   for (const [col, ddl] of [['tax_id', 'VARCHAR(30) NULL'], ['address', 'VARCHAR(200) NULL'], ['email', 'VARCHAR(120) NULL'], ['notes', 'VARCHAR(255) NULL'],
-                            ['doc_mode', "VARCHAR(20) NOT NULL DEFAULT 'delivery_note'"], ['lang', "VARCHAR(5) NOT NULL DEFAULT 'he'"]] as const) {
+                            ['doc_mode', "VARCHAR(20) NOT NULL DEFAULT 'delivery_note'"], ['lang', "VARCHAR(5) NOT NULL DEFAULT 'he'"], ['platform', 'VARCHAR(20) NULL']] as const) {
     if (!(await columnExists(conn, 'tab_clients', col))) { await conn.execute(`ALTER TABLE tab_clients ADD COLUMN ${col} ${ddl}`); console.log(`  ↑ tab_clients.${col} added`); }
   }
   // Terminals with a built-in scale (scale terminals): which model, and how the serial port is set

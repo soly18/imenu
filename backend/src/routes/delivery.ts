@@ -4,6 +4,7 @@ import { pool } from '../db/connection';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { recalcOrderTotals } from './orders';
 import { vatRateAt } from '../services/vat';
+import { closeOnPlatformAccount } from '../services/platformBilling';
 import { loadWolt, saveWolt, newWoltSecret, woltWebhookBase } from '../services/wolt';
 import { loadGizra, saveGizra, gizraCall, webhookBase } from '../services/gizra';
 import { PROVIDERS, newSourceKey, hashSourceKey, ingest, acceptOrder, tell, type InboundOrder } from '../services/inbound';
@@ -155,6 +156,7 @@ router.post('/orders/:id(\\d+)/status', authenticate, async (req: AuthRequest, r
   if (st === 'cancelled') await tell(branchId, id, 'rejected', String(req.body?.reason || '').slice(0, 100) || undefined);
   if (['ready', 'out', 'delivered'].includes(st)) await tell(branchId, id, st as any);
   await pool.execute(`UPDATE order_delivery SET status = ?, out_at = IF(? = 'out', NOW(), out_at), delivered_at = IF(? = 'delivered', NOW(), delivered_at) WHERE order_id = ?`, [st, st, st, id]);
+  if (st === 'delivered') void closeOnPlatformAccount(branchId, id);   // a delivery company's order goes on the company's account (delivery note)
   res.json({ success: true });
 });
 

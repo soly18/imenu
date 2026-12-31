@@ -46,6 +46,7 @@ import aiRoutes from './routes/ai';
 import cardTerminalRoutes from './routes/cardTerminals';
 import cardAgentRoutes from './routes/cardAgent';
 import { gizraWebhook, startGizraPoller } from './services/gizra';
+import { startPlatformCloser } from './services/platformBilling';
 import { woltWebhook } from './services/wolt';
 import { startReportMailer } from './services/reportMail';
 
@@ -144,6 +145,7 @@ async function main() {
     startMigrationWatcher();
     startReportMailer();
     startGizraPoller();
+    startPlatformCloser();
   });
 }
 

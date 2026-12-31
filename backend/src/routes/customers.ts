@@ -116,10 +116,13 @@ router.post('/:id(\\d+)/settle', authenticate, async (req: AuthRequest, res: Res
   const b = req.user!.branchId, id = Number(req.params.id);
   const method = String(req.body?.method || 'cash');
   if (!(SETTLE_METHODS as readonly string[]).includes(method)) return res.status(400).json({ code: 'BAD_METHOD' });
+  const alloc = String(req.body?.allocationNumber || '').replace(/\s+/g, '');
+  if (alloc && !/^[0-9]{4,20}$/.test(alloc)) return res.status(400).json({ code: 'BAD_ALLOCATION' });
   try {
     const r = await settle(b, {
       customerId: id, chargeIds: Array.isArray(req.body?.chargeIds) ? req.body.chargeIds : [], amount: Number(req.body?.amount) || 0, method,
       lang: req.body?.lang ? langOf(req.body.lang) : undefined, terminalId: Number(req.body?.terminalId) || null, employeeId: req.user!.employeeId,
+      allocationNumber: alloc || undefined,
     });
     return res.json(r);
   } catch (e: any) {

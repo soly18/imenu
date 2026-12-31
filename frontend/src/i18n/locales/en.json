@@ -1057,7 +1057,8 @@
       "BAD_AMOUNT": "Invalid amount",
       "NOTHING_TO_DO": "Nothing to pay",
       "GROUP_IN_USE": "This group still has customers: move them to another group first.",
-      "BAD_GROUP": "Unknown group."
+      "BAD_GROUP": "Unknown group.",
+      "BAD_ALLOCATION": "The allocation number must be 4-20 digits"
     },
     "pickCustomer": "Choose the customer",
     "onAccountSale": "Sale on account",
@@ -1097,7 +1098,8 @@
     "wholeStatement": "Whole statement",
     "thisMonth": "This month",
     "lastMonth": "Last month",
-    "last3": "Last 3 months"
+    "last3": "Last 3 months",
+    "allocation": "Allocation number (Tax Authority), printed on the invoice - optional"
   },
   "rounding": {
     "title": "Bill rounding",

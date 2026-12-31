@@ -111,7 +111,7 @@ export const customersApi = {
   get: (id: number) => api.get<{ customer: Customer; ledger: LedgerLine[]; open: LedgerLine[] }>(`/customers/${id}`).then(r => r.data),
   create: (c: Partial<Customer>) => api.post<Customer>('/customers', c).then(r => r.data),
   update: (id: number, c: Partial<Customer>) => api.put<Customer>(`/customers/${id}`, c).then(r => r.data),
-  settle: (id: number, d: { chargeIds: number[]; amount: number; method: string; lang?: string; terminalId?: number | null }) =>
+  settle: (id: number, d: { chargeIds: number[]; amount: number; method: string; lang?: string; terminalId?: number | null; allocationNumber?: string }) =>
     api.post<{ documents: AutoDoc[]; applied: number; credit: number; balance: number }>(`/customers/${id}/settle`, d).then(r => r.data),
   printStatement: (id: number, sel: StatementSel, terminalId?: number | null, lang?: string) =>
     api.post(`/customers/${id}/statement/print`, { ...sel, terminalId, lang }).then(r => r.data),

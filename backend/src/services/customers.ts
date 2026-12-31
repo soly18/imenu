@@ -126,7 +126,7 @@ async function baseSnapshot(branchId: number, type: DocType, number: number, lan
   };
 }
 
-export interface SettleInput { customerId: number; chargeIds: number[]; amount: number; method: string; lang?: Lang; terminalId?: number | null; employeeId?: number }
+export interface SettleInput { customerId: number; chargeIds: number[]; amount: number; method: string; lang?: Lang; terminalId?: number | null; employeeId?: number; allocationNumber?: string }
 export interface SettleResult { documents: AutoDoc[]; applied: number; credit: number; balance: number }
 
 /**
@@ -210,6 +210,7 @@ export async function settle(branchId: number, a: SettleInput): Promise<SettleRe
           });
           if (rnd !== 0) snap.net = round2(snap.total - snap.vatTotal);
           snap.consolidated = true;
+          if (a.allocationNumber) snap.allocationNumber = a.allocationNumber;
           snap.refs = refsText(lang, toInvoice.map((l) => ({ type: 'delivery_note', no: l.docNo })));
           if (coversAll) snap.payments = [{ method: a.method, amount, tip: 0, reference: null }];
           return snap;

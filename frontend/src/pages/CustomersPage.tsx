@@ -173,6 +173,7 @@ function SettleModal({ customer, open, onClose, onDone, initial }: { customer: C
   const pickedTotal = useMemo(() => sumOf(picked), [open, picked, step]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [amount, setAmount] = useState(String(pickedTotal));
   const [method, setMethod] = useState<string>('cash');
+  const [alloc, setAlloc] = useState('');
   const toggle = (id: number) => {
     const n = new Set(picked); n.has(id) ? n.delete(id) : n.add(id); setPicked(n);
     setAmount(String(sumOf(n)));
@@ -181,7 +182,7 @@ function SettleModal({ customer, open, onClose, onDone, initial }: { customer: C
   const pay = Number(amount) || 0;
   const left = Math.max(0, Math.round((pay - pickedTotal) * 100) / 100);
   const go = useMutation({
-    mutationFn: () => customersApi.settle(customer.id, { chargeIds: [...picked], amount: pay, method, lang: customer.lang, terminalId: deviceTerminal.get() }),
+    mutationFn: () => customersApi.settle(customer.id, { chargeIds: [...picked], amount: pay, method, lang: customer.lang, terminalId: deviceTerminal.get(), allocationNumber: alloc || undefined }),
     onSuccess: (r) => {
       toast.success(`✅ ${t('customers.saved')}${r.documents.length ? ` · ${r.documents.map((d) => `${t(`customers.docs.${d.type}`)} ${d.number}${d.printed ? '' : ` (${t('customers.notPrinted')})`}`).join(', ')}` : ''}`, { duration: 6000 });
       onDone();
@@ -189,7 +190,7 @@ function SettleModal({ customer, open, onClose, onDone, initial }: { customer: C
     onError: (e) => toast.error(err(e)),
   });
   const invoiceOnly = useMutation({
-    mutationFn: () => customersApi.settle(customer.id, { chargeIds: [...picked], amount: 0, method: 'cash', lang: customer.lang, terminalId: deviceTerminal.get() }),
+    mutationFn: () => customersApi.settle(customer.id, { chargeIds: [...picked], amount: 0, method: 'cash', lang: customer.lang, terminalId: deviceTerminal.get(), allocationNumber: alloc || undefined }),
     onSuccess: (r) => { toast.success(`✅ ${r.documents.map((d) => `${t(`customers.docs.${d.type}`)} ${d.number}${d.printed ? '' : ` (${t('customers.notPrinted')})`}`).join(', ')}`, { duration: 6000 }); onDone(); },
     onError: (e) => toast.error(err(e)),
   });
@@ -230,6 +231,10 @@ function SettleModal({ customer, open, onClose, onDone, initial }: { customer: C
           ))}
         </div>
       </div>
+      {canInvoiceOnly && (
+        <label className="block text-sm mb-2"><span className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">{t('customers.allocation')}</span>
+          <NumInput code className={field} value={alloc} onChange={(e) => setAlloc(e.target.value)} /></label>
+      )}
       {canInvoiceOnly && (
         <button disabled={invoiceOnly.isPending} onClick={() => invoiceOnly.mutate()} className={`${btn} w-full mb-2 border border-brand-500 text-brand-600 dark:text-brand-400 disabled:opacity-50`}>{t('customers.invoiceOnly')}</button>
       )}

@@ -3,6 +3,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/connection';
 import { adapters, ingest, type InboundOrder } from './inbound';
 import { loadSettings } from './messaging';
+import { closeOnPlatformAccount } from './platformBilling';
 
 /**
  * Wolt Order API ("ping + pull"): Wolt calls our webhook with a small signed notification (order id, venue id, status, resource_url);
@@ -113,7 +114,7 @@ woltWebhook.post('/:hookId', async (req: Request, res: Response) => {
       return res.status(200).json({ success: true, orderId: r.orderId, duplicate: r.duplicate });
     }
     if (have && st === 'READY' && ['new', 'accepted'].includes(have.status)) await pool.execute("UPDATE order_delivery SET status = 'ready' WHERE order_id = ?", [have.oid]);
-    else if (have && st === 'DELIVERED' && !['delivered', 'cancelled'].includes(have.status)) await pool.execute("UPDATE order_delivery SET status = 'delivered', delivered_at = NOW() WHERE order_id = ?", [have.oid]);
+    else if (have && st === 'DELIVERED' && !['delivered', 'cancelled'].includes(have.status)) { await pool.execute("UPDATE order_delivery SET status = 'delivered', delivered_at = NOW() WHERE order_id = ?", [have.oid]); await closeOnPlatformAccount(b, have.oid); }
     else if (have && st === 'REJECTED' && !['delivered', 'cancelled'].includes(have.status)) await pool.execute("UPDATE order_delivery SET status = 'cancelled' WHERE order_id = ?", [have.oid]);
     return res.status(200).json({ success: true });
   } catch (e: any) { console.warn('wolt webhook:', String(e?.message || e).slice(0, 150)); return res.status(e?.code === 'BAD_ORDER' ? 400 : 500).json({ code: e?.code || 'ERROR' }); }
