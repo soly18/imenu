@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import { Plus, Tags, Trash2, Search as SearchIcon, X as XIcon, Pencil, HandCoins, ArrowLeft } from 'lucide-react';
-import { customersApi, settingsApi, deviceTerminal, type Customer, type CustomerGroup, type LedgerLine } from '@/api';
+import { customersApi, settingsApi, documentsApi, deviceTerminal, type Customer, type CustomerGroup, type LedgerLine, type StatementSel } from '@/api';
 import { Printer, Send, FileStack } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { fmtDateTime, fmtMoney } from '@/utils/format';
@@ -266,7 +266,35 @@ function AdjustModal({ customer, onClose, onDone }: { customer: Customer; onClos
   );
 }
 
-function SendStatementModal({ customer, selection, onClose }: { customer: Customer; selection: { ids: number[] }; onClose: () => void }) {
+/** One document of the account (a delivery note, an invoice…): sent by SMS / WhatsApp / e-mail, exactly the document that prints. */
+function SendDocModal({ customer, line, onClose }: { customer: Customer; line: LedgerLine; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [ch, setCh] = useState<'sms' | 'whatsapp' | 'email'>(customer.email && !customer.phone ? 'email' : 'sms');
+  const [to, setTo] = useState(ch === 'email' ? (customer.email || '') : (customer.phone || ''));
+  const pick = (c: 'sms' | 'whatsapp' | 'email') => { setCh(c); setTo(c === 'email' ? (customer.email || '') : (customer.phone || '')); };
+  const go = useMutation({
+    mutationFn: () => documentsApi.send(line.documentId!, ch, to.trim()),
+    onSuccess: (r) => { if (r.success) { toast.success(t('customers.sentOk')); onClose(); } else toast.error(`${t('customers.sendFailed')}: ${r.response}`, { duration: 7000 }); },
+    onError: (e: any) => toast.error(`${t('customers.sendFailed')}${e?.response?.data?.response ? `: ${e.response.data.response}` : ''}`, { duration: 7000 }),
+  });
+  return (
+    <Modal title={`${t('customers.sendDoc')} · ${t(`customers.docs.${line.docType}`)} ${line.docNo}`} onClose={onClose}>
+      <div className="space-y-3">
+        <div className="flex gap-2">
+          {(['sms', 'whatsapp', 'email'] as const).map((c) => (
+            <button key={c} onClick={() => pick(c)} className={`${btn} flex-1 border ${ch === c ? 'bg-brand-500 text-white border-brand-500' : 'border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100'}`}>{t(`customers.${c}`)}</button>
+          ))}
+        </div>
+        <label className="block text-sm text-gray-500">{t('customers.sendTo')}
+          <input className={`${field} mt-1`} dir="ltr" inputMode={ch === 'email' ? 'email' : 'tel'} value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+        <button disabled={go.isPending || !to.trim()} onClick={() => go.mutate()} className={`${btn} w-full bg-sky-600 text-white disabled:opacity-50`}>{t('customers.sendDoc')}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function SendStatementModal({ customer, selection, onClose }: { customer: Customer; selection: StatementSel; onClose: () => void }) {
   const { t } = useTranslation();
   const [ch, setCh] = useState<'sms' | 'whatsapp' | 'email'>('sms');
   const [to, setTo] = useState(customer.phone || '');
@@ -306,6 +334,8 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
   const [last, setLast] = useState<number | null>(null);
   const [dFrom, setDFrom] = useState(''); const [dTo, setDTo] = useState('');
   const [busy, setBusy] = useState(false);
+  const [byDay, setByDay] = useState(false);
+  const [docLine, setDocLine] = useState<LedgerLine | null>(null);
   const errMsg = useErr();
   const refresh = () => { qc.invalidateQueries({ queryKey: ['customer', id] }); qc.invalidateQueries({ queryKey: ['customers'] }); setDlg(null); };
   if (!data) return <div className="p-6 text-gray-500">…</div>;
@@ -326,7 +356,13 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
     setSel(new Set(rows.slice(idx[0], idx[idx.length - 1] + 1).map((r) => r.id)));
   };
   const byDates = () => setSel(new Set(rows.filter((r) => (!dFrom || dayOf(r.createdAt) >= dFrom) && (!dTo || dayOf(r.createdAt) <= dTo)).map((r) => r.id)));
-  const selection = { ids: [...sel] };
+  const selection: StatementSel = { ids: [...sel], groupByDay: byDay };
+  const printDoc = async (l: LedgerLine) => {
+    setBusy(true);
+    try { await documentsApi.print(l.documentId!, undefined, deviceTerminal.get()); toast.success(t('customers.printedOk')); }
+    catch (e: any) { toast.error(e?.response?.data?.code === 'NO_PRINTER' ? t('customers.noPrinter') : errMsg(e)); }
+    finally { setBusy(false); }
+  };
   const lowSel = Math.min(...sel), highSel = Math.max(...sel);
   const noteIds = c.docMode === 'delivery_note' ? data.open.filter((o) => o.docType === 'delivery_note' && !o.invoiceId && sel.size > 0 && o.id >= lowSel && o.id <= highSel).map((o) => o.id) : [];
   const printSt = async () => {
@@ -382,6 +418,7 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
                 <button onClick={() => setSel(new Set())} className={`${btn} text-gray-600 dark:text-gray-300`}>{t('customers.clearSel')}</button>
               </div>
             )}
+            <label className="flex items-center gap-3 min-h-[44px] text-sm font-medium text-gray-900 dark:text-gray-100"><input type="checkbox" className="w-6 h-6 accent-brand-500" checked={byDay} onChange={(e) => setByDay(e.target.checked)} />{t('customers.groupByDay')}</label>
             <div className="flex flex-wrap items-center gap-2">
               <button disabled={busy} onClick={printSt} className={`${btn} bg-brand-500 text-white flex items-center gap-2 disabled:opacity-50`}><Printer className="w-5 h-5" />{t('customers.printStatement')}</button>
               <button onClick={() => setDlg('send')} className={`${btn} bg-sky-600 text-white flex items-center gap-2`}><Send className="w-5 h-5" />{t('customers.sendStatement')}</button>
@@ -406,6 +443,12 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
                   </div>
                   {l.note?.startsWith('rounding:') && <div className="text-xs text-gray-500">{t('customers.roundingNote')} {l.note.slice(9)}</div>}
                   {l.kind === 'charge' && l.open > 0.004 && <div className="text-xs font-medium text-amber-700 dark:text-amber-400">{t('customers.open')} {fmtMoney(l.open, lng)}</div>}
+                  {l.documentId && l.docType && (
+                    <div className="flex gap-2 mt-1">
+                      <button disabled={busy} onClick={() => printDoc(l)} className="min-h-[40px] px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-sm flex items-center gap-1 disabled:opacity-50"><Printer className="w-4 h-4" />{t('customers.printDoc')}</button>
+                      <button onClick={() => setDocLine(l)} className="min-h-[40px] px-3 rounded-lg border border-sky-500 text-sky-700 dark:text-sky-300 text-sm flex items-center gap-1"><Send className="w-4 h-4" />{t('customers.sendDoc')}</button>
+                    </div>
+                  )}
                 </div>
                 <div className="text-end shrink-0" dir="ltr">
                   <div className={`font-bold ${l.amount > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}>{l.amount > 0 ? '+' : '−'}{fmtMoney(Math.abs(l.amount), lng)}</div>
@@ -418,6 +461,7 @@ function CustomerDetail({ id, onBack }: { id: number; onBack: () => void }) {
       </div>
       {dlg === 'edit' && <CustomerForm customer={c} onClose={() => setDlg(null)} onSaved={refresh} />}
       {dlg === 'settle' && <SettleModal customer={c} open={data.open} initial={noteIds.length ? noteIds : undefined} onClose={() => setDlg(null)} onDone={() => { setSel(new Set()); refresh(); }} />}
+      {docLine && <SendDocModal customer={c} line={docLine} onClose={() => setDocLine(null)} />}
       {dlg === 'send' && <SendStatementModal customer={c} selection={selection} onClose={() => setDlg(null)} />}
       {dlg === 'adjust' && <AdjustModal customer={c} onClose={() => setDlg(null)} onDone={refresh} />}
     </div>

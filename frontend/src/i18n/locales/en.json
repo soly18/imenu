@@ -1099,7 +1099,10 @@
     "thisMonth": "This month",
     "lastMonth": "Last month",
     "last3": "Last 3 months",
-    "allocation": "Allocation number (Tax Authority), printed on the invoice - optional"
+    "allocation": "Allocation number (Tax Authority), printed on the invoice - optional",
+    "printDoc": "Print",
+    "sendDoc": "Send document",
+    "groupByDay": "Group by day, with a total for each day"
   },
   "rounding": {
     "title": "Bill rounding",

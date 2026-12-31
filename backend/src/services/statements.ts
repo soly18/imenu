@@ -9,16 +9,16 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const e = (s: any) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 const SL: Record<Lang, any> = {
-  he: { title: 'כרטסת לקוח', att: 'לכבוד', taxId: 'ע.מ / ח.פ', period: 'לתקופה', from: 'מ-', to: 'עד', opening: 'יתרת פתיחה', closing: 'יתרת סגירה', debit: 'חיוב', credit: 'זכות', balance: 'יתרה', date: 'תאריך', desc: 'תיאור',
+  he: { title: 'כרטסת לקוח', dayTotal: 'סה״כ ליום', att: 'לכבוד', taxId: 'ע.מ / ח.פ', period: 'לתקופה', from: 'מ-', to: 'עד', opening: 'יתרת פתיחה', closing: 'יתרת סגירה', debit: 'חיוב', credit: 'זכות', balance: 'יתרה', date: 'תאריך', desc: 'תיאור',
         sale: 'מכירה · הזמנה', payment: 'תשלום', adjustment: 'התאמה', openingLine: 'יתרת פתיחה', rounding: 'עיגול החשבונית', inInvoice: 'בחשבונית', open: 'פתוח', totDebit: 'סה״כ חיובים', totCredit: 'סה״כ זכויות', owes: 'חייב', inCredit: 'בזכות', issued: 'הופק',
         methods: { cash: 'מזומן', credit_card: 'כרטיס אשראי', cheque: 'שיק', voucher: 'שובר', gift_card: 'כרטיס מתנה' } },
-  en: { title: 'Customer statement', att: 'Att.', taxId: 'Tax ID', period: 'Period', from: 'From', to: 'To', opening: 'Opening balance', closing: 'Closing balance', debit: 'Debit', credit: 'Credit', balance: 'Balance', date: 'Date', desc: 'Description',
+  en: { title: 'Customer statement', dayTotal: 'Day total', att: 'Att.', taxId: 'Tax ID', period: 'Period', from: 'From', to: 'To', opening: 'Opening balance', closing: 'Closing balance', debit: 'Debit', credit: 'Credit', balance: 'Balance', date: 'Date', desc: 'Description',
         sale: 'Sale · order', payment: 'Payment', adjustment: 'Adjustment', openingLine: 'Opening balance', rounding: 'Invoice rounding', inInvoice: 'in invoice', open: 'open', totDebit: 'Total debits', totCredit: 'Total credits', owes: 'owes', inCredit: 'in credit', issued: 'Issued',
         methods: { cash: 'Cash', credit_card: 'Credit card', cheque: 'Cheque', voucher: 'Voucher', gift_card: 'Gift card' } },
-  ar: { title: 'كشف حساب الزبون', att: 'السادة', taxId: 'الرقم الضريبي', period: 'للفترة', from: 'من', to: 'إلى', opening: 'الرصيد الافتتاحي', closing: 'الرصيد الختامي', debit: 'مدين', credit: 'دائن', balance: 'الرصيد', date: 'التاريخ', desc: 'الوصف',
+  ar: { title: 'كشف حساب الزبون', dayTotal: 'مجموع اليوم', att: 'السادة', taxId: 'الرقم الضريبي', period: 'للفترة', from: 'من', to: 'إلى', opening: 'الرصيد الافتتاحي', closing: 'الرصيد الختامي', debit: 'مدين', credit: 'دائن', balance: 'الرصيد', date: 'التاريخ', desc: 'الوصف',
         sale: 'بيع · طلب', payment: 'دفعة', adjustment: 'تسوية', openingLine: 'رصيد افتتاحي', rounding: 'تقريب الفاتورة', inInvoice: 'ضمن الفاتورة', open: 'مفتوح', totDebit: 'مجموع المدين', totCredit: 'مجموع الدائن', owes: 'مدين', inCredit: 'دائن', issued: 'صدر',
         methods: { cash: 'نقداً', credit_card: 'بطاقة ائتمان', cheque: 'شيك', voucher: 'قسيمة', gift_card: 'بطاقة هدية' } },
-  ru: { title: 'Выписка по счёту клиента', att: 'Кому', taxId: 'Налоговый №', period: 'За период', from: 'С', to: 'По', opening: 'Начальное сальдо', closing: 'Конечное сальдо', debit: 'Дебет', credit: 'Кредит', balance: 'Баланс', date: 'Дата', desc: 'Описание',
+  ru: { title: 'Выписка по счёту клиента', dayTotal: 'Итого за день', att: 'Кому', taxId: 'Налоговый №', period: 'За период', from: 'С', to: 'По', opening: 'Начальное сальдо', closing: 'Конечное сальдо', debit: 'Дебет', credit: 'Кредит', balance: 'Баланс', date: 'Дата', desc: 'Описание',
         sale: 'Продажа · заказ', payment: 'Платёж', adjustment: 'Корректировка', openingLine: 'Начальное сальдо', rounding: 'Округление счёта', inInvoice: 'в счёте', open: 'открыто', totDebit: 'Всего дебет', totCredit: 'Всего кредит', owes: 'должен', inCredit: 'в плюсе', issued: 'Выдано',
         methods: { cash: 'Наличные', credit_card: 'Карта', cheque: 'Чек', voucher: 'Ваучер', gift_card: 'Подарочная карта' } },
 };
@@ -28,7 +28,7 @@ const shortDate = (iso: string, lang: Lang) => new Date(iso).toLocaleDateString(
 
 const dateTime = (iso: string, lang: Lang) => `${shortDate(iso, lang)} ${new Date(iso).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' })}`;
 
-export interface StatementSelection { ids?: number[]; from?: string; to?: string }
+export interface StatementSelection { ids?: number[]; from?: string; to?: string; groupByDay?: boolean }
 
 /** The chosen part of a customer's account, frozen: opening balance, the rows between the first and the last one chosen, closing balance. */
 export async function buildStatement(branchId: number, customerId: number, sel: StatementSelection, langIn?: string) {
@@ -64,8 +64,22 @@ export async function buildStatement(branchId: number, customerId: number, sel: 
     totalDebit: round2(rows.filter((r: any) => r.amount > 0).reduce((n: number, r: any) => n + r.amount, 0)),
     totalCredit: round2(-rows.filter((r: any) => r.amount < 0).reduce((n: number, r: any) => n + r.amount, 0)),
     rows,
+    groupByDay: !!sel.groupByDay,
+    days: sel.groupByDay ? dayTotals(rows) : [],
   };
 }
+
+/** Per calendar day: how many lines, the debits (sales) and credits (payments) of the day, and the balance at the end of the day. */
+function dayTotals(rows: any[]) {
+  const out: { day: string; count: number; debit: number; credit: number; balance: number }[] = [];
+  for (const r of rows) {
+    const day = ymd(r.date); let d = out[out.length - 1];
+    if (!d || d.day !== day) { d = { day, count: 0, debit: 0, credit: 0, balance: 0 }; out.push(d); }
+    d.count++; if (r.amount > 0) d.debit = round2(d.debit + r.amount); else d.credit = round2(d.credit - r.amount); d.balance = r.balance;
+  }
+  return out;
+}
+const dayOfRow = (r: any) => ymd(r.date);
 
 const status = (n: number, T: any) => (Math.abs(n) < 0.005 ? '' : n > 0 ? T.owes : T.inCredit);
 
@@ -84,11 +98,19 @@ export function statementLines(s: any): BonLine[] {
   line(`${T.issued}: ${dateTime(s.issuedAt, lang)}`, { size: 20, gapBefore: 0 });
   out.push({ text: '', rule: true, gapBefore: 6 });
   line(T.opening, { size: 24, bold: true, tail: money(s.opening), gapBefore: 4 });
-  for (const r of s.rows) {
-    line(dateTime(r.date, lang), { size: 20, tail: (r.amount > 0 ? '+' : '-') + money(Math.abs(r.amount)), gapBefore: 6 });
+  const dayTot = new Map<string, any>((s.days || []).map((d: any) => [d.day, d]));
+  s.rows.forEach((r: any, i: number) => {
+    const day = dayOfRow(r);
+    if (s.groupByDay && (i === 0 || dayOfRow(s.rows[i - 1]) !== day)) line(shortDate(r.date, lang), { size: 24, bold: true, gapBefore: 10 });
+    line(s.groupByDay ? new Date(r.date).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) : dateTime(r.date, lang), { size: 20, tail: (r.amount > 0 ? '+' : '-') + money(Math.abs(r.amount)), gapBefore: 6 });
     line(r.desc, { size: 22, bold: true, gapBefore: 0 });
     line([r.ref, `${T.balance} ${money(r.balance)}`].filter(Boolean).join(' · '), { size: 18, gapBefore: 0 });
-  }
+    if (s.groupByDay && (i === s.rows.length - 1 || dayOfRow(s.rows[i + 1]) !== day)) {
+      const d = dayTot.get(day); out.push({ text: '', rule: true, gapBefore: 4 });
+      line(`${T.dayTotal} (${d.count})`, { size: 22, bold: true, tail: money(d.debit), gapBefore: 2 });
+      if (d.credit > 0) line(T.credit, { size: 20, tail: money(d.credit), gapBefore: 0 });
+    }
+  });
   out.push({ text: '', rule: true, gapBefore: 8 });
   line(T.totDebit, { size: 22, tail: money(s.totalDebit), gapBefore: 2 });
   line(T.totCredit, { size: 22, tail: money(s.totalCredit), gapBefore: 2 });
@@ -101,7 +123,15 @@ export function statementLines(s: any): BonLine[] {
 /** The statement as a web page (the link in a message, and the body of an email). */
 export function statementHtml(s: any, forMail = false): string {
   const lang: Lang = langOf(s.lang), T = SL[lang], rtl = lang === 'he' || lang === 'ar';
-  const rows = s.rows.map((r: any) => `<tr><td class="d">${e(dateTime(r.date, lang))}</td><td>${e(r.desc)}${r.ref ? `<div class="o">${e(r.ref)}</div>` : ''}</td><td class="n">${r.amount > 0 ? money(r.amount) : ''}</td><td class="n g">${r.amount < 0 ? money(-r.amount) : ''}</td><td class="n">${money(r.balance)}</td></tr>`).join('');
+  const dayTot = new Map<string, any>((s.days || []).map((d: any) => [d.day, d]));
+  const rowHtml = (r: any) => `<tr><td class="d">${e(s.groupByDay ? new Date(r.date).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }) : dateTime(r.date, lang))}</td><td>${e(r.desc)}${r.ref ? `<div class="o">${e(r.ref)}</div>` : ''}</td><td class="n">${r.amount > 0 ? money(r.amount) : ''}</td><td class="n g">${r.amount < 0 ? money(-r.amount) : ''}</td><td class="n">${money(r.balance)}</td></tr>`;
+  const rows = s.rows.map((r: any, i: number) => {
+    const day = dayOfRow(r);
+    const head = s.groupByDay && (i === 0 || dayOfRow(s.rows[i - 1]) !== day) ? `<tr class="s"><td colspan="5"><b>${e(shortDate(r.date, lang))}</b></td></tr>` : '';
+    const d = dayTot.get(day);
+    const foot = s.groupByDay && d && (i === s.rows.length - 1 || dayOfRow(s.rows[i + 1]) !== day) ? `<tr class="s"><td colspan="2"><b>${e(T.dayTotal)} (${d.count})</b></td><td class="n"><b>${money(d.debit)}</b></td><td class="n g"><b>${d.credit > 0 ? money(d.credit) : ''}</b></td><td class="n">${money(d.balance)}</td></tr>` : '';
+    return head + rowHtml(r) + foot;
+  }).join('');
   return `<!doctype html><html lang="${lang}" dir="${rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(T.title)} - ${e(s.customer.name)}</title>
 <style>body{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;background:#f3f4f6;margin:0;padding:16px;color:#111}.p{max-width:680px;margin:0 auto;background:#fff;border-radius:14px;padding:24px;box-shadow:0 1px 6px #0002}h1{margin:0;font-size:22px;text-align:center}.c{text-align:center;color:#555;font-size:13px;margin-top:4px}.t{background:#111;color:#fff;text-align:center;font-weight:700;padding:8px;border-radius:8px;margin:16px 0 8px}.m{font-size:14px;color:#333;line-height:1.7}table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}th{font-size:12px;color:#666;font-weight:600;text-align:start;padding:6px 4px;border-bottom:2px solid #111}td{padding:6px 4px;border-bottom:1px solid #eee;vertical-align:top}.n{text-align:end;white-space:nowrap;direction:ltr}.d{white-space:nowrap;color:#555}.g{color:#15803d}.o{font-size:12px;color:#666}tr.s td{font-weight:700;border-top:2px solid #111}tr.s.big td{font-size:18px}button{display:block;margin:18px auto 0;padding:12px 28px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:16px}@media print{body{background:#fff;padding:0}.p{box-shadow:none}button{display:none}}</style></head><body><div class="p">
 <h1>${e(s.business.name)}</h1><div class="c">${e([s.business.taxId && `${T.taxId}: ${s.business.taxId}`, s.business.address, s.business.phone].filter(Boolean).join(' · '))}</div>

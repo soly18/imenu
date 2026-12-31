@@ -148,6 +148,7 @@ const selOf = (b: any): StatementSelection => ({
   ids: Array.isArray(b?.ids) ? b.ids.map(Number).filter((n: number) => Number.isInteger(n)) : undefined,
   from: /^\d{4}-\d{2}-\d{2}$/.test(String(b?.from || '')) ? String(b.from) : undefined,
   to: /^\d{4}-\d{2}-\d{2}$/.test(String(b?.to || '')) ? String(b.to) : undefined,
+  groupByDay: b?.groupByDay === true,
 });
 
 router.post('/:id(\\d+)/statement/preview', authenticate, async (req: AuthRequest, res: Response) => {

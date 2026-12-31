@@ -1,7 +1,7 @@
 import { pool } from '../db/connection';
 import { PROVIDERS } from './inbound';
 import { chargeOnAccount } from './customers';
-import { issueDocument, type DocType } from './documents';
+import { issueDocument, printIssued, type DocType } from './documents';
 import { recordSale } from '../routes/sales';
 
 /**
@@ -41,7 +41,8 @@ export async function closeOnPlatformAccount(branchId: number, orderId: number):
     const [[c]]: any = await pool.execute('SELECT name, tax_id AS taxId, phone, doc_mode AS docMode, lang FROM tab_clients WHERE id = ?', [customerId]);
     const type: DocType = c.docMode === 'invoice' ? 'invoice' : 'delivery_note';
     const doc = await issueDocument({ branchId, orderId, type, lang: (c.lang as any) || 'he', customer: { name: c.name, taxId: c.taxId, phone: c.phone }, customerId, employeeId: emp ?? undefined });
-    await pool.execute('UPDATE customer_ledger SET doc_type = ?, document_id = ? WHERE id = ?', [type, doc.id, chargeId]);   // no print: the note is for the month-end invoice
+    await pool.execute('UPDATE customer_ledger SET doc_type = ?, document_id = ? WHERE id = ?', [type, doc.id, chargeId]);
+    try { await printIssued(branchId, { id: doc.id, number: doc.number }, type, null); } catch { /* no printer set for this document: it stays in the customer's account, print / send it from there */ }
     return doc.number;
   } catch (e: any) { console.warn('platform note failed:', String(e?.message || e).slice(0, 150)); return null; }
 }

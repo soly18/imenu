@@ -101,7 +101,7 @@ export interface LedgerLine {
   id: number; kind: 'charge' | 'payment' | 'adjust'; docType: string | null; documentId: number | null; docNo: number | null; orderNo: string | null; invoiceId: number | null; invoiceNo: number | null;
   amount: number; paidAmount: number; open: number; method: string | null; note: string | null; createdAt: string; byName: string | null; balanceAfter: number;
 }
-export interface StatementSel { ids?: number[]; from?: string; to?: string }
+export interface StatementSel { ids?: number[]; from?: string; to?: string; groupByDay?: boolean }
 export const customersApi = {
   groups: () => api.get<CustomerGroup[]>('/customers/groups').then(r => r.data),
   saveGroup: (g: { id?: number; name: string; name2?: string; isActive?: boolean }) =>
@@ -425,7 +425,7 @@ export const documentsApi = {
   list: (orderId: number) => api.get<{ id: number; type: DocType; number: number; customerName: string | null; customerPhone: string | null; total: number; sent: number }[]>('/documents', { params: { orderId } }).then(r => r.data),
   issue: (d: { orderId: number; type: DocType; lang: string; customer?: { name?: string; taxId?: string; phone?: string } }) => api.post<{ id: number; number: number }>('/documents', d).then(r => r.data),
   print: (id: number, printerId?: number, terminalId?: number | null) => api.post(`/documents/${id}/print`, { printerId, terminalId }).then(r => r.data),
-  send: (id: number, channel: 'sms' | 'whatsapp', phone: string) => api.post<{ success: boolean; response: string }>(`/documents/${id}/send`, { channel, phone }).then(r => r.data),
+  send: (id: number, channel: 'sms' | 'whatsapp' | 'email', phone: string) => api.post<{ success: boolean; response: string }>(`/documents/${id}/send`, { channel, phone, to: phone }).then(r => r.data),
 };
 
 // ── Management reports (date range) ───────────────────────────

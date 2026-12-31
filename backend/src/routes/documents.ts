@@ -172,6 +172,15 @@ router.post('/:id(\\d+)/send', authenticate, async (req: AuthRequest, res: Respo
   const b = req.user!.branchId, ch: Channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'sms';
   const [[d]]: any = await pool.execute('SELECT id, doc_type, seq, total, token, lang, snapshot, order_id AS orderId FROM documents WHERE id = ? AND branch_id = ?', [req.params.id, b]);
   if (!d) return res.status(404).json({ code: 'NOT_FOUND' });
+  if (req.body?.channel === 'email') {   // e-mail: the document itself is the body of the mail; the first time out is the ORIGINAL, later ones COPY
+    const to = String(req.body?.to || req.body?.phone || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.status(400).json({ code: 'BAD_EMAIL' });
+    const [cl]: any = await pool.execute('UPDATE documents SET original_printed_at = NOW() WHERE id = ? AND original_printed_at IS NULL', [d.id]);
+    const claimedE = cl.affectedRows === 1, markE = claimedE ? 'original' : 'copy', snapE = JSON.parse(d.snapshot);
+    const r = await sendEmail(b, to, `${snapE.business.name} · ${docName(langOf(d.lang), d.doc_type)} ${d.seq}`, docHtml(snapE, markE, await orderSlipsHtml(Number(d.orderId), b, d.lang)), `${docSummary(snapE)}\n${MARK[langOf(d.lang)][markE]}`);
+    if (!r.ok && claimedE) await pool.execute('UPDATE documents SET original_printed_at = NULL WHERE id = ?', [d.id]);
+    return res.status(r.ok ? 200 : 502).json({ success: r.ok, response: r.response });
+  }
   const ph = normalizePhone(String(req.body?.phone || '')); if (!ph) return res.status(400).json({ code: 'BAD_PHONE' });
   const s = await loadSettings(b);
   // A link works only when the system has a public address; otherwise (a till on the local network) the message carries the document as text.
